@@ -1,7 +1,7 @@
 {% from 'partials/ad_slot.html' import bbc_ad_slot with context %}
 {%- set _asset_origin = request.url_root.rstrip('/') -%}
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth" prefix="og: https://ogp.me/ns#">
+<html lang="{{ ui_t.html_lang if ui_t is defined else 'en' }}" class="scroll-smooth" prefix="og: https://ogp.me/ns#">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -39,7 +39,7 @@
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="{{ site_name }}">
-    <meta property="og:locale" content="en_GB">
+    <meta property="og:locale" content="{{ 'yo_NG' if (ui_t is defined and ui_t.html_lang == 'yo') else 'en_GB' }}">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{{ self.title() | striptags }} | {{ site_name }}">
     <meta name="twitter:description" content="{{ site_description }}">
@@ -52,7 +52,7 @@
         "@type": "NewsMediaOrganization",
         "@id": {{ (site_url ~ '/#publisher') | tojson }},
         "name": {{ site_name | tojson }},
-        "alternateName": ["Imole Media House", "Imole News, Radio & TV", "Ìròyìn Akékàká", "Imole TV Yoruba", "The Light"],
+        "alternateName": ["Imole Media House", "Imole News, Radio & TV", "Ìròyìn Akékàká", "Imole TV Yoruba"],
         "description": {{ site_description | tojson }},
         "url": {{ site_url | tojson }},
         "publishingPrinciples": {{ (site_url ~ '/editorial-policy') | tojson }},
@@ -134,7 +134,7 @@
     <!-- Stylesheets -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/site-fixes.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/psg-theme.css', v='24') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/psg-theme.css', v='imole-v3') }}">
 
     {% if google_analytics_id and not private_page %}
     <script async src="https://www.googletagmanager.com/gtag/js?id={{ google_analytics_id }}"></script>
@@ -147,9 +147,9 @@
     {% endif %}
 
     {% block extra_head %}{% endblock %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/edition.css', v='imole-v2') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/edition.css', v='imole-v3') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/reader.css', v='12') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-theme.css', v='imole-v2') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-theme.css', v='imole-v3') }}">
     <script defer src="{{ url_for('static', filename='js/reader.js', v='4') }}"></script>
 </head>
 <body data-reader-page="{{ request.endpoint.split('.')[-1] if request.blueprint == 'main' else '' }}" id="top" class="antialiased min-h-screen flex flex-col">

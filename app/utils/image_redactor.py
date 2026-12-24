@@ -511,55 +511,25 @@ def _apply_psg_badge_region(
     label: str = "NEWS",
 ) -> Image.Image:
     """
-    Cover the exact selected region with an official Imole Media House Obsidian + Crimson + Torch Gold
-    broadcast crest plate. Automatically scales emblem and typography to fit crisply inside any box.
+    Cover the exact selected region with the real circular Imole Media House logo on an obsidian plate.
     """
-    from app.utils.og_image import _load_font, _load_imole_emblem
+    from app.utils.og_image import _load_imole_emblem
 
     rw = max(16, x1 - x0)
     rh = max(12, y1 - y0)
-    clean_label = (label or "NEWS").strip().upper()[:10] or "NEWS"
 
     plate = Image.new("RGBA", (rw, rh), (13, 13, 13, 255))
     draw = ImageDraw.Draw(plate)
-    # Top crimson + gold broadcast accent bar
-    accent_h = max(2, min(4, rh // 14))
-    draw.rectangle([0, 0, rw, accent_h], fill=(200, 16, 46, 255))
-    draw.rectangle([max(1, int(rw * 0.68)), 0, rw, accent_h], fill=(244, 206, 20, 255))
-
-    pad = max(3, min(10, rh // 6))
-    inner_h = max(8, rh - accent_h - pad * 2)
-    emblem_d = max(10, min(inner_h, rw - pad * 2))
+    pad = max(2, min(8, min(rw, rh) // 8))
+    emblem_d = max(12, min(rw - pad * 2, rh - pad * 2))
     emblem = _load_imole_emblem(emblem_d)
 
-    show_text = rw >= int(emblem_d * 2.2) and rh >= 22
-    if show_text:
-        font_sz = max(9, min(int(inner_h * 0.48), 28))
-        font_bold = _load_font("Inter-Bold.ttf", font_sz)
-        txt = f"IMOLE {clean_label}"
-        tb = draw.textbbox((0, 0), txt, font=font_bold)
-        tw, th = tb[2] - tb[0], tb[3] - tb[1]
-        gap = max(4, emblem_d // 5)
-        if emblem_d + gap + tw + pad * 2 > rw:
-            txt = "IMOLE"
-            tb = draw.textbbox((0, 0), txt, font=font_bold)
-            tw, th = tb[2] - tb[0], tb[3] - tb[1]
-        total_w = emblem_d + gap + tw
-        start_x = max(pad, (rw - total_w) // 2)
-        ey = accent_h + max(1, (rh - accent_h - emblem_d) // 2)
-        if emblem is not None:
-            plate.alpha_composite(emblem, (start_x, ey))
-        else:
-            draw.ellipse([start_x, ey, start_x + emblem_d, ey + emblem_d], fill=(244, 206, 20, 255))
-        ty = accent_h + max(1, (rh - accent_h - th) // 2) - tb[1]
-        draw.text((start_x + emblem_d + gap, ty), txt, font=font_bold, fill=(255, 255, 255, 255))
+    ex = max(0, (rw - emblem_d) // 2)
+    ey = max(0, (rh - emblem_d) // 2)
+    if emblem is not None:
+        plate.alpha_composite(emblem, (ex, ey))
     else:
-        ex = max(1, (rw - emblem_d) // 2)
-        ey = accent_h + max(1, (rh - accent_h - emblem_d) // 2)
-        if emblem is not None:
-            plate.alpha_composite(emblem, (ex, ey))
-        else:
-            draw.ellipse([ex, ey, ex + emblem_d, ey + emblem_d], fill=(244, 206, 20, 255))
+        draw.ellipse([ex, ey, ex + emblem_d, ey + emblem_d], fill=(200, 16, 46, 255), outline=(244, 206, 20, 255), width=2)
 
     draw.rectangle([0, 0, rw - 1, rh - 1], outline=(244, 206, 20, 96), width=1)
 

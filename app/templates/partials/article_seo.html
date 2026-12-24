@@ -41,7 +41,7 @@
     article.featured_image.replace('/upload/', '/upload/w_800,h_800,c_fill,q_auto,f_auto/')
 ] %}
 {% else %}
-{% set schema_images = [site_url ~ '/static/images/logo.jpg'] %}
+{% set schema_images = [site_url ~ url_for('main.og_site_jpeg', v='5')] %}
 {% endif %}
 <script type="application/ld+json">
 {
@@ -62,7 +62,7 @@
         "name": {{ site_name | tojson }},
         "logo": {
             "@type": "ImageObject",
-            "url": {{ (site_url ~ '/static/images/logo.jpg') | tojson }}
+            "url": {{ (site_url ~ '/static/images/apple-touch-icon.png') | tojson }}
         }
     },
     "mainEntityOfPage": {

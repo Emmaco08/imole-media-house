@@ -3,7 +3,7 @@
 <footer class="bbc-footer" role="contentinfo">
     <div class="bbc-footer-inner">
 
-        <!-- Row 1: Imole Media House (THE LIGHT) Crest & Wordmark -->
+        <!-- Row 1: Imole Media House Crest & Wordmark -->
         <div class="bbc-footer-brand">
             <a href="{{ url_for('main.index') }}" class="psg-brand-link" aria-label="{{ site_name }} Home">
                 {{ imole_logo(variant='light', size='sm', show_motto=false, show_wordmark=true) }}
@@ -84,7 +84,7 @@
         </nav>
 
         <div class="bbc-footer-bottom">
-            <p class="bbc-footer-copy">&copy; {{ current_year }} {{ site_name }} (THE LIGHT). All rights reserved.{% if footer_note %} {{ footer_note }}{% endif %}</p>
+            <p class="bbc-footer-copy">&copy; {{ current_year }} {{ site_name }}. {{ ui_t.all_rights if ui_t is defined else 'All rights reserved.' }}{% if footer_note %} {{ footer_note }}{% endif %}</p>
         </div>
     </div>
 </footer>

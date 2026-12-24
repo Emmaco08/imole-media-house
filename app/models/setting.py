@@ -7,11 +7,15 @@ DEFAULT_SETTINGS = {
     'evening_hour': '18',
     # Brand & Domain (100% Admin-Amendable)
     'site_name': 'Imole Media House',
-    'site_tagline': 'THE LIGHT · Ìròyìn Akékàká',
-    'site_motto': 'The Light · Truth · Culture · Nigeria',
-    'site_description': 'Imole Media House (The Light · Ìròyìn Akékàká) — Authoritative Nigerian, Oyo & Osun, Yorùbá, and international breaking news, radio, and TV journalism.',
+    'site_tagline': 'Ìròyìn Akékàká · Nigeria, Yorùbá & World News',
+    'site_motto': 'Truth · Culture · Nigeria & World',
+    'site_description': 'Imole Media House (Ìròyìn Akékàká) — Authoritative Nigerian, Oyo & Osun, Yorùbá, and international breaking news, radio, and TV journalism.',
     'custom_domain': 'imolemediahouse.com.ng',
     'site_url': 'https://www.imolemediahouse.com.ng',
+
+    # General Website Language Control (normal = Bilingual EN+YO | english = All English | yoruba = All Yorùbá)
+    'site_language_mode': 'normal',
+    'enable_language_switcher': '0',
 
     # Newsroom, Bureaus & Commercial Contact Desk
     'phone_primary': '08036956116',
@@ -51,7 +55,7 @@ DEFAULT_SETTINGS = {
     'yandex_site_verification': '',
     'indexnow_key': '7e3a91c4d82b506f1c4e9b2d8a7f310c',
     'og_card_style': 'auto',
-    'footer_note': 'Imole Media House (The Light · Ìròyìn Akékàká) — Independent Nigerian, Yorùbá, and international news, radio & TV.',
+    'footer_note': 'Imole Media House (Ìròyìn Akékàká) — Independent Nigerian, Yorùbá, and international news, radio & TV.',
 
     # Brevo Transactional Email & OTP Delivery (imolemediahouse.com.ng)
     'brevo_api_key': '',
@@ -67,7 +71,7 @@ DEFAULT_SETTINGS = {
     # Smart Newsletter Subscribe Popup
     'subscribe_popup_enabled': '1',
     'subscribe_popup_delay_sec': '18',
-    'subscribe_popup_headline': 'The Light, in your inbox',
+    'subscribe_popup_headline': 'Imole News, in your inbox',
     'subscribe_popup_subtext': 'Follow breaking news across Nigeria, Oyo & Osun, Yorùbá culture, business, sport, and the world from Imole Media House.',
 
     # Automated AI News Desk (Nigeria-First + Bilingual English & Yorùbá)
@@ -92,9 +96,9 @@ DEFAULT_SETTINGS = {
     'ai_logo_backfill_cursor_v2': '',
     'ai_logo_backfill_cursor_v3': '',
     'ai_placement_recalibrated_v2': '',
-    'ai_tone': 'Authoritative Imole Media House (The Light · Ìròyìn Akékàká) broadcast journalism — deeply rooted in Nigeria and Southwest communities, sharp, neutral, and fluent in both crisp English and authentic tone-marked Yorùbá.',
+    'ai_tone': 'Authoritative Imole Media House (Ìròyìn Akékàká) broadcast journalism — deeply rooted in Nigeria and Southwest communities, sharp, neutral, and fluent in both crisp English and authentic tone-marked Yorùbá.',
     'ai_training_playbook': (
-        '1. Write like a senior correspondent for Imole Media House (The Light · Ìròyìn Akékàká) serving Nigeria (especially Oyo, Osun, and Southwest communities), Yorùbá readers globally, and international audiences.\n'
+        '1. Write like a senior correspondent for Imole Media House (Ìròyìn Akékàká) serving Nigeria (especially Oyo, Osun, and Southwest communities), Yorùbá readers globally, and international audiences.\n'
         '2. Prioritize Nigerian national, regional (Oyo, Osun, Lagos, Abuja), and Yorùbá stories first while welcoming major international stories that matter to Nigerians.\n'
         '3. When drafting for the Yorùbá Desk (language=yo), write completely natural, rich BBC News Yorùbá-grade standard Yorùbá with accurate diacritics/tone marks (ẹ, ọ, ṣ, á, à, é, è, í, ì, ó, ò, ú, ù) — never stiff machine-translated English!\n'
         '4. Use crisp sentence-case headlines (never ALL CAPS, never clickbait). Lead with the concrete news development in paragraph 1 (Who, What, Where, When, Why).\n'

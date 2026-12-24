@@ -5812,6 +5812,7 @@ html[data-theme="dark"] .bbc-success-ring { background: #FFFFFF; border-color: #
     .ed-card-media,
     .ed-spot-row-media,
     .ed-compact-media,
+    .imole-yoruba-card-media,
     .bbc-cat-side-thumb,
     .bbc-cat-card-thumb,
     .bbc-feed-thumb,
@@ -5827,24 +5828,25 @@ html[data-theme="dark"] .bbc-success-ring { background: #FFFFFF; border-color: #
 ):has(img):not(:has(img[data-psg-cover="embedded"]))::after {
     content: "";
     position: absolute;
-    left: 1.5%;
-    bottom: 5%;
+    left: 10px;
+    bottom: 10px;
     z-index: 4;
-    width: 28%;
-    min-width: 82px;
-    max-width: 185px;
-    aspect-ratio: 286 / 58;
-    background: url('../images/imole-news-cover.svg?v=imole1') no-repeat center / 100% 100%;
+    width: 13.5%;
+    min-width: 34px;
+    max-width: 50px;
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    background: #0d0d0d url('../images/imole-emblem.webp?v=imole3') no-repeat center / cover;
     pointer-events: none;
     user-select: none;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5), 0 0 0 1.5px rgba(244, 206, 20, 0.72);
 }
 
 /* Preserve bottom-left brand pixels on older images instead of clipping them
    with the center crop (or zooming them away on hover). */
 :is(.ed-lead-media, .ed-only-media, .ed-spot-lead-media, .ed-split-lead-media,
     .bbc-cat-hero-img-wrap, .bbc-article-media-frame, .ed-bbc-side-media,
-    .ed-card-media, .ed-spot-row-media, .ed-compact-media, .bbc-cat-side-thumb,
+    .ed-card-media, .ed-spot-row-media, .ed-compact-media, .imole-yoruba-card-media, .bbc-cat-side-thumb,
     .bbc-cat-card-thumb, .bbc-feed-thumb, .bbc-sr-thumb, .bbc-related-card-media, .bbc-auth-dispatch-media,
     .ed-wire-thumb, .ed-ranked-thumb, .ed-mini-thumb, .ed-matrix-mini-thumb,
     .bbc-inline-related-thumb, .bbc-liverpool-thumb):has(img[data-psg-cover="embedded"]) img[data-psg-cover="embedded"] {
@@ -5852,7 +5854,7 @@ html[data-theme="dark"] .bbc-success-ring { background: #FFFFFF; border-color: #
     transform: none;
 }
 
-/* Hero & Article Large Lead Photos — full BBC broadcast prominence */
+/* Hero & Article Large Lead Photos — crisp real Imole circular broadcast crest */
 :is(
     .ed-lead-media,
     .ed-only-media,
@@ -5861,14 +5863,14 @@ html[data-theme="dark"] .bbc-success-ring { background: #FFFFFF; border-color: #
     .bbc-cat-hero-img-wrap,
     .bbc-article-media-frame
 ):has(img):not(:has(img[data-psg-cover="embedded"]))::after {
-    left: 1.5%;
-    bottom: 4.8%;
-    width: 26%;
-    min-width: 118px;
-    max-width: 215px;
+    left: 14px;
+    bottom: 14px;
+    width: 9.5%;
+    min-width: 44px;
+    max-width: 66px;
 }
 
-/* Compact Side / Wire / Ranked Thumbnails — crisp micro scale covering bottom-left cleanly */
+/* Compact Side / Wire / Ranked Thumbnails — subtle micro circular logo */
 :is(
     .ed-wire-thumb,
     .ed-ranked-thumb,
@@ -5877,12 +5879,12 @@ html[data-theme="dark"] .bbc-success-ring { background: #FFFFFF; border-color: #
     .bbc-inline-related-thumb,
     .bbc-liverpool-thumb
 ):has(img):not(:has(img[data-psg-cover="embedded"]))::after {
-    left: 0;
-    bottom: 4%;
-    width: 40%;
-    min-width: 38px;
-    max-width: 78px;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    left: 4px;
+    bottom: 4px;
+    width: 24px;
+    min-width: 22px;
+    max-width: 26px;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(244, 206, 20, 0.65);
 }
 
 /* ==========================================================================

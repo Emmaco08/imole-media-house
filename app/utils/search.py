@@ -62,13 +62,18 @@ def get_latest_search_feed(limit: int = 9, offset: int = 0):
     return results, total
 
 
-def get_latest_search_slice(limit: int = 9, offset: int = 0) -> tuple[list, bool]:
+def get_latest_search_slice(limit: int = 9, offset: int = 0, lang_mode: str = 'normal') -> tuple[list, bool]:
     """Zero-COUNT(*) latest published slice using LIMIT+1 for seamless infinite scroll."""
-    rows = (
+    from app.utils.i18n import apply_language_filter
+
+    q = (
         Article.query
         .options(*_card_load_opts())
         .filter(Article.status == 'published')
         .filter(Article.published_at.isnot(None))
+    )
+    rows = (
+        apply_language_filter(q, Article, lang_mode)
         .order_by(Article.published_at.desc(), Article.id.desc())
         .limit(limit + 1)
         .offset(offset)
@@ -119,11 +124,13 @@ def _prepare_search_tokens(query: str):
     return cleaned, tokens
 
 
-def search_articles_slice(query: str, limit: int = 9, offset: int = 0) -> tuple[list, bool]:
+def search_articles_slice(query: str, limit: int = 9, offset: int = 0, lang_mode: str = 'normal') -> tuple[list, bool]:
     """
     Zero-COUNT(*) BBC-grade multi-word search slice using LIMIT+1 for fast infinite scroll
-    with minimal Neon PostgreSQL load.
+    with minimal PostgreSQL load.
     """
+    from app.utils.i18n import apply_language_filter
+
     if not query or len(query.strip()) < 2:
         return [], False
 
@@ -134,6 +141,7 @@ def search_articles_slice(query: str, limit: int = 9, offset: int = 0) -> tuple[
         .filter(Article.status == 'published')
         .filter(Article.published_at.isnot(None))
     )
+    base = apply_language_filter(base, Article, lang_mode)
 
     if len(tokens) > 1:
         strict_q = base.filter(and_(*[_token_match_clause(tok) for tok in tokens]))

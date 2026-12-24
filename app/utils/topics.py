@@ -190,13 +190,18 @@ def get_topic_by_slug(topic_slug: str) -> dict | None:
     return TOPIC_BY_SLUG.get((topic_slug or '').strip().lower())
 
 
-def _build_topic_query(topic: dict, parent_category=None):
+def _build_topic_query(topic: dict, parent_category=None, lang_mode: str = 'normal'):
     """Build filtered, ordered SQLAlchemy query for a topic using fast LIMIT checks instead of full COUNT(*)."""
     from sqlalchemy import case
     from sqlalchemy.orm import defer, joinedload
     from app.models.article import Article
+    from app.utils.i18n import apply_language_filter
 
-    base_q = Article.query.filter(Article.status == 'published')
+    base_q = apply_language_filter(
+        Article.query.filter(Article.status == 'published'),
+        Article,
+        lang_mode,
+    )
     if topic.get('video_only'):
         base_q = base_q.filter(
             or_(
@@ -246,12 +251,12 @@ def _build_topic_query(topic: dict, parent_category=None):
     ), order_cols
 
 
-def query_topic_slice(topic: dict, parent_category=None, page: int = 1, per_page: int = 14) -> tuple[list, bool]:
+def query_topic_slice(topic: dict, parent_category=None, page: int = 1, per_page: int = 14, lang_mode: str = 'normal') -> tuple[list, bool]:
     """
     Zero-COUNT(*) topic page fetcher using LIMIT+1 for seamless infinite scroll.
     Ensures page 1 always opens with a story carrying a real hero photograph whenever available.
     """
-    matched_q, order_cols = _build_topic_query(topic, parent_category=parent_category)
+    matched_q, order_cols = _build_topic_query(topic, parent_category=parent_category, lang_mode=lang_mode)
     rows = (
         matched_q
         .order_by(*order_cols)
@@ -270,13 +275,13 @@ def query_topic_slice(topic: dict, parent_category=None, page: int = 1, per_page
     return articles, has_more
 
 
-def query_articles_for_topic(topic: dict, parent_category=None, page: int = 1, per_page: int = 14) -> tuple[list, int]:
+def query_articles_for_topic(topic: dict, parent_category=None, page: int = 1, per_page: int = 14, lang_mode: str = 'normal') -> tuple[list, int]:
     """
     Query published articles for a BBC-style /topic/<slug> front using sharp topic-keyword
     matching + parent-desk relevance weighting, ensuring page 1 always opens with a story
     that carries a real hero photograph whenever available.
     """
-    matched_q, order_cols = _build_topic_query(topic, parent_category=parent_category)
+    matched_q, order_cols = _build_topic_query(topic, parent_category=parent_category, lang_mode=lang_mode)
     total = matched_q.count()
     articles = (
         matched_q

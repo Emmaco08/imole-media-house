@@ -10,20 +10,22 @@
         </a>
             {% if state == 'valid' and invite %}
                 {% if invite.is_bootstrap %}
-                <span class="bbc-invite-state-tag" style="background:rgba(200,16,46,0.12);color:#c8102e;">One-Time Founder Setup</span>
+                <div style="text-align:center;margin-bottom:0.85rem;">
+                    <span class="bbc-invite-state-tag" style="display:inline-block;background:rgba(244,206,20,0.14);color:#F4CE14;border:1px solid rgba(244,206,20,0.45);padding:5px 14px;border-radius:999px;font-size:0.72rem;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;">One-Time Founder Setup</span>
+                </div>
                 <h1 class="bbc-auth-title">Claim Super Administrator Access</h1>
-                <p>Enter your name and email address below to activate your {{ site_name }} Super Administrator account and open the Newsroom Studio. This cryptographic link works strictly once.</p>
-                <form method="post" style="display:flex;flex-direction:column;gap:0.85rem;margin-top:0.75rem;">
+                <p style="color:#d1d5db;text-align:center;margin-bottom:1.25rem;">Enter your name and email address below to activate your {{ site_name }} Super Administrator account and open the Newsroom Studio. This link works strictly once.</p>
+                <form method="post" style="display:flex;flex-direction:column;gap:0.95rem;margin-top:0.5rem;">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div style="text-align:left;">
-                        <label for="boot-name" style="display:block;font-size:0.78rem;font-weight:700;margin-bottom:0.25rem;">Full Name</label>
-                        <input id="boot-name" type="text" name="name" value="Imole Chief Editor" required style="width:100%;padding:0.7rem 0.85rem;border:1.5px solid var(--border-color,#d4d4d4);border-radius:4px;font-size:0.95rem;background:var(--bg-primary,#fff);color:var(--text-primary,#0d0d0d);">
+                        <label for="boot-name" style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:0.35rem;color:#f3f4f6;">Full Name</label>
+                        <input id="boot-name" type="text" name="name" value="Imole Chief Editor" required style="width:100%;padding:0.75rem 0.9rem;border:1.5px solid #4b5563;border-radius:4px;font-size:0.98rem;background:#191919;color:#ffffff;">
                     </div>
                     <div style="text-align:left;">
-                        <label for="boot-email" style="display:block;font-size:0.78rem;font-weight:700;margin-bottom:0.25rem;">Super Administrator Email</label>
-                        <input id="boot-email" type="email" name="email" value="{{ invite.bootstrap_default_email }}" placeholder="ojasopeproduction@gmail.com" required style="width:100%;padding:0.7rem 0.85rem;border:1.5px solid var(--border-color,#d4d4d4);border-radius:4px;font-size:0.95rem;background:var(--bg-primary,#fff);color:var(--text-primary,#0d0d0d);">
+                        <label for="boot-email" style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:0.35rem;color:#f3f4f6;">Super Administrator Email</label>
+                        <input id="boot-email" type="email" name="email" value="{{ invite.bootstrap_default_email }}" placeholder="ojasopeproduction@gmail.com" required style="width:100%;padding:0.75rem 0.9rem;border:1.5px solid #4b5563;border-radius:4px;font-size:0.98rem;background:#191919;color:#ffffff;">
                     </div>
-                    <button class="bbc-auth-primary-btn" type="submit">Activate Superadmin &amp; Open Studio</button>
+                    <button class="bbc-auth-primary-btn" type="submit" style="margin-top:0.35rem;">Activate Superadmin &amp; Open Studio</button>
                 </form>
                 {% else %}
                 <h1 class="bbc-auth-title">Join the newsroom as {{ invite.role_display }}</h1>

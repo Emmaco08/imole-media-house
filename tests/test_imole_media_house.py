@@ -356,3 +356,77 @@ def test_founder_one_time_bootstrap_superadmin_invite(imole_app, imole_client):
     # Second GET/POST shows already redeemed
     second_resp = imole_client.get(f'/auth/invite/{raw}')
     assert 'already been used' in second_resp.get_data(as_text=True).lower()
+
+
+def test_dynamic_vercel_og_image_origin_and_no_the_light(imole_client):
+    """OG images use live .vercel.app origin on preview hosts and custom domain on primary domain; zero 'THE LIGHT' text."""
+    vercel_home = imole_client.get('/', headers={'Host': 'imole-media-house.vercel.app'})
+    assert vercel_home.status_code == 200
+    html = vercel_home.get_data(as_text=True)
+    assert 'content="https://imole-media-house.vercel.app/og/site.jpg' in html
+    assert 'the light' not in html.lower()
+
+    vercel_art = imole_client.get(
+        '/article/oyo-state-unveils-ogbomoso-ibadan-corridor',
+        headers={'Host': 'imole-media-house.vercel.app'},
+    )
+    assert vercel_art.status_code == 200
+    assert 'content="https://imole-media-house.vercel.app/og/article/oyo-state-unveils-ogbomoso-ibadan-corridor.jpg' in vercel_art.get_data(as_text=True)
+
+    custom_home = imole_client.get('/', headers={'Host': 'www.imolemediahouse.com.ng'})
+    assert 'content="https://www.imolemediahouse.com.ng/og/site.jpg' in custom_home.get_data(as_text=True)
+
+
+def test_site_wide_language_mode_admin_toggle_and_reader_switcher(imole_app, imole_client):
+    """Admin can switch website between Normal (Bilingual), All English, and All Yorùbá with optional reader switcher."""
+    with imole_app.app_context():
+        admin = User.query.filter_by(email='desk@imolemediahouse.com.ng').first()
+        admin_id = admin.id
+
+    with imole_client.session_transaction() as sess:
+        sess['_user_id'] = str(admin_id)
+        sess['_fresh'] = True
+
+    # Switch to All English + enable header switcher
+    r_en = imole_client.post(
+        '/admin/settings/language-mode',
+        json={'site_language_mode': 'english', 'enable_language_switcher': True},
+    )
+    assert r_en.status_code == 200
+    assert r_en.get_json()['site_language_mode'] == 'english'
+
+    pub = imole_app.test_client()
+    html_en = pub.get('/').get_data(as_text=True)
+    assert 'Oyo State Unveils New Ogbomoso-Ibadan Expressway Corridor' in html_en
+    assert 'Ìjọba Ìpínlẹ̀ Ọ̀yọ́ Ṣí Ọ̀nà Tuntun' not in html_en
+    assert 'imole-lang-switch' in html_en
+
+    # Switch to All Yorùbá
+    r_yo = imole_client.post(
+        '/admin/settings/language-mode',
+        json={'site_language_mode': 'yoruba', 'enable_language_switcher': True},
+    )
+    assert r_yo.status_code == 200
+    html_yo = pub.get('/').get_data(as_text=True)
+    assert 'lang="yo"' in html_yo
+    assert 'Ìjọba Ìpínlẹ̀ Ọ̀yọ́ Ṣí Ọ̀nà Tuntun' in html_yo
+    assert 'Oyo State Unveils New Ogbomoso-Ibadan Expressway Corridor' not in html_yo
+    assert 'Ìròyìn Tuntun' in html_yo
+
+    # Switch back to Normal (Bilingual) and verify reader switcher cookie overrides cleanly
+    r_norm = imole_client.post(
+        '/admin/settings/language-mode',
+        json={'site_language_mode': 'normal', 'enable_language_switcher': True},
+    )
+    assert r_norm.status_code == 200
+    html_norm = pub.get('/').get_data(as_text=True)
+    assert 'Oyo State Unveils New Ogbomoso-Ibadan Expressway Corridor' in html_norm
+    assert 'Ìjọba Ìpínlẹ̀ Ọ̀yọ́ Ṣí Ọ̀nà Tuntun' in html_norm
+
+    r_cookie = pub.get('/set-language/yoruba', follow_redirects=True)
+    assert r_cookie.status_code == 200
+    html_cookie = r_cookie.get_data(as_text=True)
+    assert 'lang="yo"' in html_cookie
+    assert 'Ìjọba Ìpínlẹ̀ Ọ̀yọ́ Ṣí Ọ̀nà Tuntun' in html_cookie
+    assert 'Oyo State Unveils New Ogbomoso-Ibadan Expressway Corridor' not in html_cookie
+

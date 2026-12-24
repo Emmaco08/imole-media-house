@@ -57,6 +57,53 @@
         </div>
     </section>
 
+    <!-- General Website Language Control (Normal / All English / All Yorùbá) -->
+    <section class="nr-card nr-settings-section" id="website-language-settings">
+        <div class="nr-card-head">
+            <h2>General website language</h2>
+            <span class="nr-badge nr-badge--published">{{ {'normal': 'Normal (Bilingual EN + Yorùbá)', 'english': 'All English', 'yoruba': 'All Yorùbá (Èdè Yorùbá)'}.get(settings.get('site_language_mode', 'normal'), 'Normal (Bilingual)') }}</span>
+        </div>
+        <div class="nr-card-body">
+            <p class="nr-help" style="margin-top:0;margin-bottom:1rem;">Control the default language of the entire website — homepage, category desks, navigation labels, audio hub, RSS feed, and default Desk AI output.</p>
+            {% set _cur_lang = settings.get('site_language_mode', 'normal') %}
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0.85rem;margin-bottom:1.15rem;">
+                <label class="nr-switch-card" style="cursor:pointer;border:2px solid {{ '#C8102E' if _cur_lang == 'normal' else 'var(--nr-border,#e2e8f0)' }};">
+                    <div>
+                        <div class="nr-switch-title">Normal (Bilingual)</div>
+                        <div class="nr-switch-desc">Shows both English &amp; Yorùbá stories with the dedicated Ìròyìn Yorùbá showcase band.</div>
+                    </div>
+                    <input type="radio" name="site_language_mode" value="normal" {% if _cur_lang == 'normal' %}checked{% endif %}>
+                </label>
+
+                <label class="nr-switch-card" style="cursor:pointer;border:2px solid {{ '#C8102E' if _cur_lang == 'english' else 'var(--nr-border,#e2e8f0)' }};">
+                    <div>
+                        <div class="nr-switch-title">All English</div>
+                        <div class="nr-switch-desc">Displays English-language reporting across the website and hides the Yorùbá desk band.</div>
+                    </div>
+                    <input type="radio" name="site_language_mode" value="english" {% if _cur_lang == 'english' %}checked{% endif %}>
+                </label>
+
+                <label class="nr-switch-card" style="cursor:pointer;border:2px solid {{ '#C8102E' if _cur_lang == 'yoruba' else 'var(--nr-border,#e2e8f0)' }};">
+                    <div>
+                        <div class="nr-switch-title">All Yorùbá (Èdè Yorùbá)</div>
+                        <div class="nr-switch-desc">Switches navigation, headings, and feeds to Yorùbá and prioritizes Yorùbá dispatches site-wide.</div>
+                    </div>
+                    <input type="radio" name="site_language_mode" value="yoruba" {% if _cur_lang == 'yoruba' %}checked{% endif %}>
+                </label>
+            </div>
+
+            <div class="nr-switch-grid">
+                <label class="nr-switch-card">
+                    <div>
+                        <div class="nr-switch-title">Allow Readers to Toggle Language in Header</div>
+                        <div class="nr-switch-desc">Turn ON to show a compact ALL / EN / YO language switcher in the header so visitors can override your default. Leave OFF to lock the site to your selected default mode above.</div>
+                    </div>
+                    <input type="checkbox" name="enable_language_switcher" {% if settings.get('enable_language_switcher', '0') == '1' %}checked{% endif %}>
+                </label>
+            </div>
+        </div>
+    </section>
+
     <!-- Newsroom, Regional Bureaus & Commercial Contacts -->
     <section class="nr-card nr-settings-section">
         <div class="nr-card-head">
@@ -332,7 +379,7 @@
             <div class="nr-form-grid">
                 <div class="nr-field">
                     <label class="nr-label" for="subscribe_popup_headline">Popup Headline</label>
-                    <input type="text" id="subscribe_popup_headline" name="subscribe_popup_headline" class="nr-input" value="{{ settings.subscribe_popup_headline }}" placeholder="The Light, in your inbox">
+                    <input type="text" id="subscribe_popup_headline" name="subscribe_popup_headline" class="nr-input" value="{{ settings.subscribe_popup_headline }}" placeholder="Ìròyìn Akékàká, in your inbox">
                 </div>
                 <div class="nr-field">
                     <label class="nr-label" for="subscribe_popup_delay_sec">Delay before invitation (seconds)</label>

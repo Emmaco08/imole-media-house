@@ -110,10 +110,10 @@
                 <aside class="ed-wire-rail" aria-label="Latest headlines and Most Read" data-reveal>
                     <div class="ed-rail-tabs" role="tablist">
                         <button type="button" class="ed-rail-tab is-active" role="tab" aria-selected="true" aria-controls="rail-latest" data-rail-tab="rail-latest">
-                            Latest
+                            {{ ui_t.latest }}
                         </button>
                         <button type="button" class="ed-rail-tab" role="tab" aria-selected="false" aria-controls="rail-most-read" data-rail-tab="rail-most-read">
-                            Most Read
+                            {{ ui_t.most_read }}
                         </button>
                     </div>
 
@@ -124,7 +124,7 @@
                                 <a href="{{ url_for('main.article', slug=story.slug) }}" class="ed-wire-link ed-wire-link--media">
                                     <div class="ed-wire-content">
                                         {% if story.is_active_breaking %}
-                                        <span class="bbc-breaking-badge bbc-breaking-badge--xs">Breaking</span>
+                                        <span class="bbc-breaking-badge bbc-breaking-badge--xs">{{ ui_t.breaking }}</span>
                                         {% endif %}
                                         <h3 class="ed-wire-headline">{{ story.title }}</h3>
                                         {% if loop.index <= 2 %}
@@ -159,7 +159,7 @@
                                     <span class="ed-rank-num">{{ loop.index }}</span>
                                     <div class="ed-ranked-body">
                                         {% if story.is_active_breaking %}
-                                        <span class="bbc-breaking-badge bbc-breaking-badge--xs">Breaking</span>
+                                        <span class="bbc-breaking-badge bbc-breaking-badge--xs">{{ ui_t.breaking }}</span>
                                         {% endif %}
                                         <h3 class="ed-wire-headline">{{ story.title }}</h3>
                                         <div class="ed-wire-meta">
@@ -196,9 +196,9 @@
 
     <!-- ==================== BBC MONOCHROME EXPLORE TOPICS QUICK-JUMP BAR ==================== -->
     {% if homepage_topics %}
-    <nav class="ed-topics-bar" aria-label="Explore news topics">
+    <nav class="ed-topics-bar" aria-label="{{ ui_t.explore_topics }}">
         <div class="psg-container ed-topics-inner">
-            <span class="ed-topics-label">Explore Topics</span>
+            <span class="ed-topics-label">{{ ui_t.explore_topics }}</span>
             <div class="ed-topics-list">
                 {% for topic_item in homepage_topics %}
                 <a href="{{ url_for('main.topic', topic_slug=topic_item.slug) }}" class="ed-topic-pill">{{ topic_item.name }}</a>
@@ -209,7 +209,7 @@
     {% endif %}
 
     <!-- ==================== DEDICATED ÌRÒYÌN YORÙBÁ (YORÙBÁ DESK) SHOWCASE BAND ==================== -->
-    {% if yoruba_articles %}
+    {% if yoruba_articles and site_language_mode == 'normal' %}
     <section class="imole-yoruba-band" lang="yo" aria-label="Ìròyìn Yorùbá — Yorùbá Desk" data-reveal>
         <div class="psg-container">
             <div class="imole-yoruba-head">
@@ -239,7 +239,7 @@
                         <div>
                             <span class="imole-lang-pill">Yorùbá</span>
                             {% if ystory.is_active_breaking %}
-                            <span class="bbc-breaking-badge bbc-breaking-badge--xs">Breaking</span>
+                            <span class="bbc-breaking-badge bbc-breaking-badge--xs">{{ ui_t.breaking }}</span>
                             {% endif %}
                         </div>
                         <h3 class="imole-yoruba-card-title">{{ ystory.title }}</h3>
@@ -258,10 +258,10 @@
 
     <!-- ==================== SIGNATURE 2-COLUMN "ONLY FROM IMOLE MEDIA HOUSE" ==================== -->
     {% if only_from_psg %}
-    <section class="ed-band ed-band--only-from" aria-label="Only from {{ site_name }}" data-reveal>
+    <section class="ed-band ed-band--only-from" aria-label="{{ ui_t.only_from }}" data-reveal>
         <div class="psg-container">
             <div class="ed-band-head">
-                <h2 class="ed-band-title">Only from {{ site_name }}</h2>
+                <h2 class="ed-band-title">{{ ui_t.only_from }}</h2>
             </div>
             <div class="ed-only-grid" data-stagger>
                 {% for story in only_from_psg %}
@@ -297,11 +297,11 @@
 
     <!-- ==================== LATEST NEWS — 4-COLUMN BBC STRIP ==================== -->
     {% if latest_news %}
-    <section class="ed-band" aria-label="Latest News" data-reveal>
+    <section class="ed-band" aria-label="{{ ui_t.latest_news }}" data-reveal>
         <div class="psg-container">
             <div class="ed-band-head">
                 <h2 class="ed-band-title">
-                    <a href="{{ url_for('main.category', slug='news') }}">Latest News <span class="ed-chevron" aria-hidden="true">&rsaquo;</span></a>
+                    <a href="{{ url_for('main.category', slug='news') }}">{{ ui_t.latest_news }} <span class="ed-chevron" aria-hidden="true">&rsaquo;</span></a>
                 </h2>
             </div>
             <div class="ed-grid-4" data-stagger>
@@ -320,7 +320,7 @@
                         </div>
                         <div class="ed-card-body">
                             {% if article.is_active_breaking %}
-                            <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+                            <span class="bbc-breaking-badge bbc-breaking-badge--sm">{{ ui_t.breaking }}</span>
                             {% endif %}
                             <h3 class="ed-card-headline">{{ article.title }}</h3>
                             <p class="ed-card-excerpt">{{ article.get_excerpt(105) | safe }}</p>
@@ -413,11 +413,11 @@
 
     <!-- ==================== BBC WATCH — BROADCAST VIDEO REPORTS STRIP ==================== -->
     {% if video_stories %}
-    <section class="ed-band ed-watch-band" aria-label="Watch video reports" data-reveal>
+    <section class="ed-band ed-watch-band" aria-label="{{ ui_t.video_section }}" data-reveal>
         <div class="psg-container">
             <div class="ed-band-head ed-watch-head">
                 <h2 class="ed-band-title">
-                    <a href="{{ url_for('main.category', slug='videos') }}">Watch <span class="ed-chevron" aria-hidden="true">&rsaquo;</span></a>
+                    <a href="{{ url_for('main.category', slug='videos') }}">{{ ui_t.video_section }} <span class="ed-chevron" aria-hidden="true">&rsaquo;</span></a>
                 </h2>
                 <a href="{{ url_for('main.category', slug='videos') }}" class="ed-watch-all-link">All Videos &rsaquo;</a>
             </div>

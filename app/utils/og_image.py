@@ -153,39 +153,30 @@ def _draw_imole_mark(
 
 
 def _stamp_imole_cover_on_rgba(img_rgba: Image.Image, label: str = 'NEWS', compact: bool = False) -> Image.Image:
-    """Stamp the Imole Media House broadcast seal onto the bottom-left of a photograph."""
+    """Stamp the real circular Imole Media House logo cleanly onto the bottom-left of a photograph."""
     width, height = img_rgba.size
-    emblem_h = max(24, min(58, width // 22, height // 9))
-    pad_x = max(8, emblem_h // 3)
-    pad_y = max(6, emblem_h // 5)
-    stripe_w = max(4, emblem_h // 10)
-    plate_h = emblem_h + pad_y * 2
+    emblem_d = max(36, min(104, int(min(width, height) * (0.11 if compact else 0.145))))
+    inset = max(12, min(28, min(width, height) // 36))
 
-    plate = Image.new('RGBA', (width, plate_h), (13, 13, 13, 238))
-    pdraw = ImageDraw.Draw(plate)
-    # Left Crimson + Gold broadcast hairline
-    pdraw.rectangle((0, 0, stripe_w, plate_h), fill=IMOLE_CRIMSON)
-    pdraw.rectangle((stripe_w, 0, stripe_w + max(2, stripe_w // 2), plate_h), fill=IMOLE_GOLD)
-
-    used = _draw_imole_mark(
-        plate,
-        stripe_w + pad_x + 2,
-        pad_y,
-        height=emblem_h,
-        ink=IMOLE_WHITE,
-        accent=IMOLE_GOLD,
-        suffix=(label or 'NEWS').upper(),
-    )
-    total_w = min(width, stripe_w + pad_x * 2 + used + 6)
-    plate = plate.crop((0, 0, total_w, plate_h))
-    # Subtle top gold hairline accent
-    pdraw2 = ImageDraw.Draw(plate)
-    pdraw2.rectangle((0, 0, total_w, 2), fill=IMOLE_GOLD)
-
-    plate.thumbnail((max(1, width // 3), max(1, height // 6)), Image.Resampling.LANCZOS)
+    emblem = _load_imole_emblem(emblem_d)
     result = img_rgba.copy()
-    inset = max(10, min(width, height) // 32)
-    result.alpha_composite(plate, (inset, max(0, height - inset - plate.height)))
+    x0 = inset
+    y0 = max(0, height - inset - emblem_d)
+
+    # Subtle dark circular drop-shadow ring so the real emblem stays legible on bright or dark photos
+    shadow_pad = max(4, emblem_d // 14)
+    shadow_d = emblem_d + shadow_pad * 2
+    shadow_layer = Image.new('RGBA', (shadow_d, shadow_d), (0, 0, 0, 0))
+    sdraw = ImageDraw.Draw(shadow_layer)
+    sdraw.ellipse((2, 2, shadow_d - 2, shadow_d - 2), fill=(0, 0, 0, 145))
+    shadow_layer = shadow_layer.filter(ImageFilter.GaussianBlur(radius=max(3, shadow_pad // 2)))
+    result.alpha_composite(shadow_layer, (max(0, x0 - shadow_pad), max(0, y0 - shadow_pad)))
+
+    if emblem is not None:
+        result.alpha_composite(emblem, (x0, y0))
+    else:
+        fdraw = ImageDraw.Draw(result)
+        fdraw.ellipse((x0, y0, x0 + emblem_d, y0 + emblem_d), fill=IMOLE_OBSIDIAN, outline=IMOLE_GOLD, width=2)
     return result
 
 
@@ -450,7 +441,7 @@ def render_article_og_card(
         draw.line((x, 529, x + width, 529), fill=accent, width=2)
 
     footer_font = _load_font('sans_semibold', 22)
-    draw.text((x, 568), f'{domain}  ·  THE LIGHT', font=footer_font, fill=ink, anchor='lm')
+    draw.text((x, 568), f'{domain}', font=footer_font, fill=ink, anchor='lm')
 
     buf = io.BytesIO()
     if jpeg:
@@ -488,7 +479,7 @@ def render_site_logo_og_card(
     draw.rectangle((0, 8, OG_W, 12), fill='#F4CE14')
     draw.rectangle((0, OG_H - 8, OG_W, OG_H), fill='#C8102E')
 
-    emblem_size = 248
+    emblem_size = 256
     emblem = _load_imole_emblem(emblem_size)
     emblem_y = 92
     if emblem is not None:
@@ -501,8 +492,8 @@ def render_site_logo_og_card(
     name_y = emblem_y + emblem_size + 32
     draw.text(((OG_W - nw) / 2 - nbb[0], name_y - nbb[1]), cleaned, font=name_font, fill='#FFFFFF')
 
-    # Crimson & Gold subtitle pill: THE LIGHT · ÌRÒYÌN AKÉKÀKÁ
-    sub_text = 'THE LIGHT   ·   ÌRÒYÌN AKÉKÀKÁ'
+    # Crimson & Gold subtitle pill
+    sub_text = 'ÌRÒYÌN AKÉKÀKÁ   ·   NEWS · RADIO · TV'
     sub_font = _load_font('sans_bold', 22)
     sbb = draw.textbbox((0, 0), sub_text, font=sub_font)
     sw, sh = sbb[2] - sbb[0], sbb[3] - sbb[1]
@@ -510,7 +501,7 @@ def render_site_logo_og_card(
     pill_w = sw + pill_pad_x * 2
     pill_h = sh + pill_pad_y * 2
     pill_x = (OG_W - pill_w) // 2
-    pill_y = name_y + (nbb[3] - nbb[1]) + 24
+    pill_y = name_y + (nbb[3] - nbb[1]) + 22
     draw.rounded_rectangle(
         (pill_x, pill_y, pill_x + pill_w, pill_y + pill_h),
         radius=4,
@@ -526,7 +517,7 @@ def render_site_logo_og_card(
     )
 
     # Bottom domain strip
-    dom_text = 'IMOLEMEDIAHOUSE.COM.NG  ·  NIGERIA & YORÙBÁ NEWS · RADIO & TV'
+    dom_text = 'IMOLEMEDIAHOUSE.COM.NG  ·  NIGERIA, YORÙBÁ & WORLD'
     dom_font = _load_font('sans_semibold', 17)
     dbb = draw.textbbox((0, 0), dom_text, font=dom_font)
     dw = dbb[2] - dbb[0]

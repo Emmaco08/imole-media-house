@@ -1,7 +1,7 @@
 {% if breaking %}
 <section class="newsflash" aria-label="Breaking news">
     <div class="psg-container flash-inner">
-        <span class="flash-label">Breaking</span>
+        <span class="flash-label">{{ ui_t.breaking }}</span>
         <div class="flash-window">
             {% for item in breaking %}
             <a href="{{ url_for('main.article',slug=item.slug) }}" {% if not loop.first %}hidden{% endif %}><span>{{ item.title }}</span></a>

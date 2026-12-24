@@ -90,7 +90,7 @@ def _bbc_email_shell(
     footer = (
         'You received this email because someone requested a verification code. '
         'If this wasn’t you, ignore the email.'
-    ) if security else f"{site} (THE LIGHT) &middot; {_e(cfg['site_domain'])}"
+    ) if security else f"{site} &middot; {_e(cfg['site_domain'])}"
     if unsubscribe_url:
         footer += f' &middot; <a style="color:inherit" href="{_e(unsubscribe_url)}">Unsubscribe</a>'
     return f"""<!doctype html>
@@ -115,7 +115,7 @@ table {{border-collapse:collapse}}
 <div class="email-content" style="max-width:560px;margin:auto;text-align:left">
 <div style="text-align:center;margin:0 0 28px">
 <a href="{_e(cfg['site_url'])}" aria-label="{site}" style="text-decoration:none;display:inline-block">
-  <img src="{logo_url}" alt="{site} — The Light" width="240" style="display:block;max-width:240px;height:auto;border:0;margin:0 auto">
+  <img src="{logo_url}" alt="{site}" width="240" style="display:block;max-width:240px;height:auto;border:0;margin:0 auto">
 </a>
 <div style="border-block:1px solid {line};padding:10px 0;font-size:11px;font-weight:bold;letter-spacing:2px;margin-top:20px;color:{'#F4CE14' if security else '#C8102E'}">{_e(edition_label)}</div></div>
 {body_html}
@@ -352,7 +352,7 @@ def render_newsletter_briefing_email(
         unsubscribe_url=unsubscribe_url,
         edition_label='DAILY BRIEFING',
     )
-    plain_lines = [subject_line, "", intro_note or "Top stories from Imole Media House (The Light):", ""]
+    plain_lines = [subject_line, "", intro_note or "Top stories from Imole Media House:", ""]
     for art in articles[:7]:
         plain_lines.append(f"- {art.title}: {live_root}/article/{art.slug}")
     plain_lines.append(f"\nUnsubscribe: {unsubscribe_url}")

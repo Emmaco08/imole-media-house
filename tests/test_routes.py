@@ -74,7 +74,8 @@ def test_homepage_contains_psg_branding(client):
     res = client.get('/')
     html = res.get_data(as_text=True)
     assert 'Imole Media House' in html
-    assert 'THE LIGHT' in html
+    assert 'THE LIGHT' not in html
+    assert 'Ìròyìn Akékàká' in html
     assert 'imole-theme.css' in html
 
 
@@ -237,9 +238,11 @@ def test_social_cards_and_monochrome_signature(client, monkeypatch):
     assert len(cards) == len(og_image.OG_STYLES)
     white = Image.new('RGBA', photo.size, 'white')
     signed = og_image._stamp_psg_cover_on_rgba(white)
-    assert signed.getpixel((30, 680)) != white.getpixel((30, 680))
-    # Imole cover signature uses Obsidian + Crimson + Torch Gold crest plate on bottom-left
-    assert signed.getpixel((60, 680)) != white.getpixel((60, 680))
+    # Real circular Imole emblem medallion is stamped cleanly into the bottom-left corner
+    changed_bl = sum(1 for x in range(0, 180) for y in range(560, 720) if signed.getpixel((x, y)) != white.getpixel((x, y)))
+    changed_tr = sum(1 for x in range(1100, 1280) for y in range(0, 160) if signed.getpixel((x, y)) != white.getpixel((x, y)))
+    assert changed_bl > 5000
+    assert changed_tr == 0
 
 
 def test_audio_and_indexing(client):

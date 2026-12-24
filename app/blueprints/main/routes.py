@@ -18,12 +18,65 @@ def _card_opts():
     )
 
 
-def _get_most_read_articles(limit=6, exclude_ids=None, days=30):
+def _current_lang_mode() -> str:
+    """Resolve active website language mode ('normal' | 'english' | 'yoruba')."""
+    from app.models.setting import SiteSetting
+    from app.utils.i18n import resolve_effective_language_mode
+
+    return resolve_effective_language_mode(SiteSetting.get_all(), request)
+
+
+def _safe_local_redirect(candidate: str | None) -> str:
+    """Only allow same-origin relative redirects to prevent open-redirect bugs."""
+    from urllib.parse import urlparse
+
+    if not candidate:
+        return url_for('main.index')
+    parsed = urlparse(candidate)
+    if parsed.scheme or parsed.netloc:
+        if parsed.netloc.lower() == (request.host or '').lower():
+            path = parsed.path or '/'
+            if parsed.query:
+                path = f'{path}?{parsed.query}'
+            return path
+        return url_for('main.index')
+    if candidate.startswith('/') and not candidate.startswith('//'):
+        return candidate
+    return url_for('main.index')
+
+
+@main_bp.route('/set-language/<mode>')
+def set_language(mode):
+    """Set or reset optional reader language preference cookie ('normal', 'english', 'yoruba', 'reset')."""
+    from app.models.setting import SiteSetting
+    from app.utils.i18n import normalize_site_language_mode
+
+    raw = (mode or '').strip().lower()
+    target = _safe_local_redirect(request.args.get('next') or request.referrer)
+    resp = redirect(target)
+    if raw == 'reset':
+        resp.delete_cookie('imole_lang')
+        return resp
+    if SiteSetting.get_all().get('enable_language_switcher', '0') == '1':
+        clean = normalize_site_language_mode(raw)
+        resp.set_cookie(
+            'imole_lang',
+            clean,
+            max_age=30 * 86400,
+            samesite='Lax',
+            httponly=False,
+            secure=bool(current_app.config.get('SESSION_COOKIE_SECURE')),
+        )
+    return resp
+
+
+def _get_most_read_articles(limit=6, exclude_ids=None, days=30, lang_mode='normal'):
     """Return top-read published articles with graceful fallback to latest published."""
     from datetime import timedelta
     from sqlalchemy import func
     from app.extensions import db
     from app.models.view import ArticleView
+    from app.utils.i18n import apply_language_filter
 
     exclude_set = set(exclude_ids or [])
     since = datetime.now(timezone.utc) - timedelta(days=days)
@@ -31,7 +84,7 @@ def _get_most_read_articles(limit=6, exclude_ids=None, days=30):
     seen = set(exclude_set)
 
     try:
-        rows = (
+        rows_q = (
             db.session.query(Article, func.count(ArticleView.id).label('views'))
             .options(
                 selectinload(Article.category),
@@ -43,6 +96,9 @@ def _get_most_read_articles(limit=6, exclude_ids=None, days=30):
             .filter(Article.status == 'published')
             .filter(ArticleView.viewed_at >= since)
             .filter(~Article.id.in_(seen) if seen else True)
+        )
+        rows = (
+            apply_language_filter(rows_q, Article, lang_mode)
             .group_by(Article.id)
             .order_by(func.count(ArticleView.id).desc(), Article.published_at.desc())
             .limit(limit)
@@ -55,11 +111,14 @@ def _get_most_read_articles(limit=6, exclude_ids=None, days=30):
         db.session.rollback()
 
     if len(ranked) < limit:
-        filler = (
+        filler_q = (
             Article.query
             .options(*_card_opts())
             .filter(Article.status == 'published')
             .filter(~Article.id.in_(seen) if seen else True)
+        )
+        filler = (
+            apply_language_filter(filler_q, Article, lang_mode)
             .order_by(Article.is_featured.desc(), Article.published_at.desc())
             .limit(limit - len(ranked))
             .all()
@@ -98,10 +157,13 @@ def _briefing(articles):
 def audio():
     from app.models.setting import SiteSetting
     from app.utils.audio_narrator import format_duration
+    from app.utils.i18n import apply_language_filter
 
-    if SiteSetting.get_all().get('enable_audio_briefing', '1') != '1':
+    settings = SiteSetting.get_all()
+    if settings.get('enable_audio_briefing', '1') != '1':
         abort(404)
 
+    lang_mode = _current_lang_mode()
     active_desk = (request.args.get('desk') or '').strip().lower()
     query = Article.query.options(*_card_opts()).filter_by(status='published')
     if active_desk:
@@ -111,8 +173,12 @@ def audio():
         else:
             active_desk = ''
 
-    articles = (query.filter(Article.published_at <= datetime.now(timezone.utc))
+    filtered_q = apply_language_filter(query, Article, lang_mode) if active_desk != 'yoruba' else query
+    articles = (filtered_q.filter(Article.published_at <= datetime.now(timezone.utc))
                 .order_by(Article.published_at.desc(), Article.id.desc()).limit(18).all())
+    if not articles and lang_mode == 'yoruba':
+        articles = (query.filter(Article.published_at <= datetime.now(timezone.utc))
+                    .order_by(Article.published_at.desc(), Article.id.desc()).limit(18).all())
     briefing_items = _briefing(articles)
     total_full_sec = sum(it['duration_seconds'] for it in briefing_items)
     total_brief_sec = sum(it['brief_seconds'] for it in briefing_items)
@@ -123,6 +189,8 @@ def audio():
         .order_by(Category.sort_order.asc(), Category.name.asc())
         .all()
     )
+    if lang_mode == 'english':
+        audio_desks = [d for d in audio_desks if (d.slug or '').lower() != 'yoruba']
 
     # Newsroom Original Audio & Video Podcasts
     original_podcasts = []
@@ -175,11 +243,40 @@ def podcast_detail(slug):
 
 @main_bp.route('/')
 def index():
-    """BBC broadcast front page with 1:2:1 hero, truly latest rail + distinct Most Read, Only from PSG features, dark Spotlight, and zero-repetition desks."""
+    """BBC broadcast front page with 1:2:1 hero, truly latest rail + distinct Most Read, Only from Imole features, dark Spotlight, and zero-repetition desks."""
     from datetime import timedelta
     from sqlalchemy import and_, case, func, or_
+    from app.utils.i18n import apply_language_filter, get_ui_strings
     from app.utils.search import get_smart_related_stories
     from app.utils.topics import CATEGORY_FALLBACK_KEYWORDS
+
+    lang_mode = _current_lang_mode()
+    ui_t = get_ui_strings(lang_mode)
+
+    def _base_q():
+        return apply_language_filter(
+            Article.query.options(*_card_opts()).filter(Article.status == 'published'),
+            Article,
+            lang_mode,
+        )
+
+    # Graceful safety: if admin switches to 'yoruba' on a fresh DB with 0 Yorùbá stories,
+    # fall back to unfiltered feed rather than rendering an empty front page.
+    effective_filter_mode = lang_mode
+    if lang_mode == 'yoruba':
+        has_yo = Article.query.with_entities(Article.id).filter(
+            Article.status == 'published',
+            Article.language == 'yo',
+        ).limit(1).first() is not None
+        if not has_yo:
+            effective_filter_mode = 'normal'
+
+    def _filtered_q():
+        return apply_language_filter(
+            Article.query.options(*_card_opts()).filter(Article.status == 'published'),
+            Article,
+            effective_filter_mode,
+        )
 
     now_utc = datetime.now(timezone.utc)
     fresh_breaking_cutoff = now_utc - timedelta(hours=18)
@@ -192,9 +289,7 @@ def index():
     # 1. HERO TOP 3 (1 Center Lead + 2 Left Secondary Hero Cards):
     # Fresh active breaking (<18h) FIRST, then newest featured flagship stories — NEVER locked by stale 3-day-old stories!
     hero_pool = (
-        Article.query
-        .options(*_card_opts())
-        .filter(Article.status == 'published')
+        _filtered_q()
         .filter(or_(Article.is_featured == True, is_fresh_breaking))
         .order_by(
             case((is_fresh_breaking, 1), else_=0).desc(),
@@ -207,9 +302,7 @@ def index():
     if len(hero_pool) < 6:
         seen_pool = [a.id for a in hero_pool]
         hero_pool.extend(
-            Article.query
-            .options(*_card_opts())
-            .filter(Article.status == 'published')
+            _filtered_q()
             .filter(~Article.id.in_(seen_pool) if seen_pool else True)
             .order_by(Article.published_at.desc(), Article.id.desc())
             .limit(8)
@@ -246,14 +339,18 @@ def index():
     # 2. Developing / Topically Related links directly under the Center Hero Lead
     lead_related = []
     if lead:
-        lead_related = get_smart_related_stories(lead, limit=3, exclude_ids=exclude)
+        raw_related = get_smart_related_stories(lead, limit=6, exclude_ids=exclude)
+        if effective_filter_mode == 'english':
+            lead_related = [r for r in raw_related if (r.language or 'en') != 'yo'][:3]
+        elif effective_filter_mode == 'yoruba':
+            lead_related = [r for r in raw_related if (r.language or 'en') == 'yo'][:3]
+        else:
+            lead_related = raw_related[:3]
         exclude.extend([a.id for a in lead_related])
 
     # 3. RIGHT RAIL "LATEST" TAB (beside Most Read): STRICTLY the 6 NEWEST published stories across all desks!
     wire_stories = (
-        Article.query
-        .options(*_card_opts())
-        .filter(Article.status == 'published')
+        _filtered_q()
         .filter(~Article.id.in_(exclude) if exclude else True)
         .order_by(Article.published_at.desc(), Article.id.desc())
         .limit(6)
@@ -262,31 +359,31 @@ def index():
     exclude.extend([a.id for a in wire_stories])
 
     # 4. RIGHT RAIL "MOST READ" TAB: Top-read stories excluding Hero & Latest rail so zero repetition!
-    most_read = _get_most_read_articles(limit=6, exclude_ids=exclude, days=14)
+    most_read = _get_most_read_articles(limit=6, exclude_ids=exclude, days=14, lang_mode=effective_filter_mode)
     if len(most_read) < 6:
         mr_seen = exclude + [a.id for a in most_read]
         most_read.extend(
-            Article.query
-            .options(*_card_opts())
-            .filter(Article.status == 'published')
+            _filtered_q()
             .filter(~Article.id.in_(mr_seen) if mr_seen else True)
             .order_by(Article.published_at.desc(), Article.id.desc())
             .limit(6 - len(most_read))
             .all()
         )
     most_read_ids = [a.id for a in most_read]
-    if Article.query.with_entities(Article.id).filter_by(status='published').offset(29).limit(1).first() is not None:
+    if apply_language_filter(
+        Article.query.with_entities(Article.id).filter_by(status='published'),
+        Article,
+        effective_filter_mode,
+    ).offset(29).limit(1).first() is not None:
         exclude.extend(most_read_ids)
 
     hero_articles = list(hero_top) + list(wire_stories)
     trending_stories = wire_stories[:4] if len(wire_stories) >= 4 else hero_top[:4]
 
-    # 5. "ONLY FROM PSG GLOBAL MEDIA" (2 signature large BBC cards):
+    # 5. "ONLY FROM IMOLE MEDIA HOUSE" (2 signature large BBC cards):
     # Curated specifically for in-depth Features, Analysis, Explainers & Opinion pieces!
     only_from_psg = (
-        Article.query
-        .options(*_card_opts())
-        .filter(Article.status == 'published')
+        _filtered_q()
         .filter(Article.content_type.in_(['feature', 'article', 'opinion']))
         .filter(~Article.id.in_(exclude) if exclude else True)
         .order_by(Article.published_at.desc(), Article.id.desc())
@@ -296,9 +393,7 @@ def index():
     if len(only_from_psg) < 2:
         ofp_seen = exclude + most_read_ids + [a.id for a in only_from_psg]
         extra_ofp = (
-            Article.query
-            .options(*_card_opts())
-            .filter(Article.status == 'published')
+            _filtered_q()
             .filter(Article.is_editors_pick == True)
             .filter(~Article.id.in_(ofp_seen) if ofp_seen else True)
             .order_by(Article.published_at.desc(), Article.id.desc())
@@ -309,9 +404,7 @@ def index():
     if len(only_from_psg) < 2:
         ofp_seen = exclude + [a.id for a in only_from_psg]
         only_from_psg.extend(
-            Article.query
-            .options(*_card_opts())
-            .filter(Article.status == 'published')
+            _filtered_q()
             .filter(~Article.id.in_(ofp_seen) if ofp_seen else True)
             .order_by(Article.is_editors_pick.desc(), Article.published_at.desc(), Article.id.desc())
             .limit(2 - len(only_from_psg))
@@ -321,9 +414,7 @@ def index():
 
     # 6. "LATEST NEWS" — 4-column BBC strip (next 4 newest stories — zero duplicates!)
     latest_news = (
-        Article.query
-        .options(*_card_opts())
-        .filter(Article.status == 'published')
+        _filtered_q()
         .filter(~Article.id.in_(exclude) if exclude else True)
         .order_by(Article.published_at.desc(), Article.id.desc())
         .limit(4)
@@ -337,9 +428,7 @@ def index():
 
     # 8. "MUST READ & SPOTLIGHT" — Full-bleed dark #141414 BBC band (4 distinct Editor's Picks / high-interest stories)
     editors_picks = (
-        Article.query
-        .options(*_card_opts())
-        .filter(Article.status == 'published')
+        _filtered_q()
         .filter(Article.is_editors_pick == True)
         .filter(~Article.id.in_(exclude) if exclude else True)
         .order_by(Article.published_at.desc(), Article.id.desc())
@@ -348,14 +437,12 @@ def index():
     )
     exclude.extend([a.id for a in editors_picks])
 
-    spotlight_title = "Must Read & Spotlight"
+    spotlight_title = ui_t['spotlight']
     spotlight_link = None
     spotlight_stories = list(editors_picks)
     if len(spotlight_stories) < 4:
         extra_spot = (
-            Article.query
-            .options(*_card_opts())
-            .filter(Article.status == 'published')
+            _filtered_q()
             .filter(~Article.id.in_(exclude) if exclude else True)
             .order_by(Article.is_featured.desc(), Article.published_at.desc(), Article.id.desc())
             .limit(4 - len(spotlight_stories))
@@ -374,9 +461,7 @@ def index():
     if videos_cat is not None:
         video_conds.append(Article.category_id == videos_cat.id)
     video_stories = (
-        Article.query
-        .options(*_card_opts())
-        .filter(Article.status == 'published')
+        _filtered_q()
         .filter(or_(*video_conds))
         .filter(~Article.id.in_(exclude) if exclude else True)
         .order_by(Article.published_at.desc(), Article.id.desc())
@@ -387,32 +472,36 @@ def index():
         _vs._has_video_hint = True
     exclude.extend([a.id for a in video_stories])
 
-    # 8c. "ÌRÒYÌN YORÙBÁ" — Dedicated Imole Media House Yorùbá Desk Showcase Band (up to 4 latest Yorùbá reports)
-    yoruba_cat = Category.query.filter(Category.slug.ilike('yoruba')).first()
-    yoruba_conds = [Article.language == 'yo']
-    if yoruba_cat is not None:
-        yoruba_conds.append(Article.category_id == yoruba_cat.id)
-    yoruba_articles = (
-        Article.query
-        .options(*_card_opts())
-        .filter(Article.status == 'published')
-        .filter(or_(*yoruba_conds))
-        .order_by(Article.published_at.desc(), Article.id.desc())
-        .limit(4)
-        .all()
-    )
+    # 8c. "ÌRÒYÌN YORÙBÁ" — Dedicated showcase band shown ONLY in Normal (Bilingual) mode!
+    # In All English mode it is hidden; in All Yorùbá mode Yorùbá stories already own the entire front page.
+    yoruba_articles = []
+    if lang_mode == 'normal':
+        yoruba_cat = Category.query.filter(Category.slug.ilike('yoruba')).first()
+        yoruba_conds = [Article.language == 'yo']
+        if yoruba_cat is not None:
+            yoruba_conds.append(Article.category_id == yoruba_cat.id)
+        yoruba_articles = (
+            Article.query
+            .options(*_card_opts())
+            .filter(Article.status == 'published')
+            .filter(or_(*yoruba_conds))
+            .order_by(Article.published_at.desc(), Article.id.desc())
+            .limit(4)
+            .all()
+        )
 
     # 9. Category desk sections (strictly excluding every article already displayed above — ZERO repetition!)
     category_sections = []
     all_categories = Category.query.filter_by(is_active=True).order_by(Category.sort_order, Category.name).all()
 
-    ranked = (Article.query.with_entities(
+    ranked_base = Article.query.with_entities(
         Article.id,
         func.row_number().over(
             partition_by=Article.category_id,
             order_by=(Article.published_at.desc(), Article.id.desc())
         ).label('rank')
-    ).filter(Article.status == 'published', ~Article.id.in_(exclude) if exclude else True).subquery())
+    ).filter(Article.status == 'published', ~Article.id.in_(exclude) if exclude else True)
+    ranked = apply_language_filter(ranked_base, Article, effective_filter_mode).subquery()
     rows = (Article.query.options(*_card_opts()).join(ranked, Article.id == ranked.c.id)
             .filter(ranked.c.rank <= 4).order_by(ranked.c.rank).all())
     by_category = {}
@@ -422,8 +511,7 @@ def index():
     used_desk_ids = set(exclude) | {row.id for row in rows}
     for cat in all_categories:
         slug_l = (cat.slug or '').lower()
-        # Yorùbá has its own dedicated flagship homepage spotlight band above
-        if slug_l == 'yoruba' and yoruba_articles:
+        if slug_l == 'yoruba' and (lang_mode == 'english' or yoruba_articles):
             continue
         arts = list(by_category.get(cat.id, []))
         if len(arts) < 4 and slug_l in CATEGORY_FALLBACK_KEYWORDS:
@@ -437,9 +525,7 @@ def index():
                 kw_conds.append(Article.content_type.in_(['opinion', 'feature', 'article']))
             if kw_conds:
                 top_up = (
-                    Article.query
-                    .options(*_card_opts())
-                    .filter(Article.status == 'published')
+                    _filtered_q()
                     .filter(or_(*kw_conds))
                     .filter(~Article.id.in_(used_desk_ids) if used_desk_ids else True)
                     .order_by(Article.published_at.desc(), Article.id.desc())
@@ -599,6 +685,7 @@ def article(slug):
 def category(slug):
     """BBC-exact Category / Section page: 1:2:1 hero, 4-col grid, seamless zero-COUNT infinite feed."""
     from sqlalchemy import cast, or_, Text
+    from app.utils.i18n import apply_language_filter
     from app.utils.topics import CATEGORY_FALLBACK_KEYWORDS, get_subtopics_for_category
 
     category = Category.query.filter(Category.slug.ilike(slug)).first()
@@ -607,6 +694,7 @@ def category(slug):
     if category is None:
         abort(404)
 
+    lang_mode = _current_lang_mode()
     page = max(1, request.args.get('page', 1, type=int))
     per_page = 14
     slug_l = (category.slug or '').lower()
@@ -639,15 +727,18 @@ def category(slug):
             .order_by(Article.published_at.desc(), Article.id.desc())
         )
 
+    if slug_l != 'yoruba' and lang_mode != 'normal':
+        articles_query = apply_language_filter(articles_query, Article, lang_mode)
+
     # Fast bounded existence check (LIMIT 10 / LIMIT 6 — ZERO full-table COUNT(*)!)
     if slug_l == 'news':
         direct_sample = len(articles_query.with_entities(Article.id).limit(10).all())
         if direct_sample < 10:
-            articles_query = (
-                Article.query
-                .filter(Article.status == 'published')
-                .order_by(Article.published_at.desc(), Article.id.desc())
-            )
+            articles_query = apply_language_filter(
+                Article.query.filter(Article.status == 'published'),
+                Article,
+                lang_mode,
+            ).order_by(Article.published_at.desc(), Article.id.desc())
     elif slug_l != 'yoruba' and slug_l in CATEGORY_FALLBACK_KEYWORDS:
         direct_sample = len(articles_query.with_entities(Article.id).limit(6).all())
         if direct_sample < 6:
@@ -659,12 +750,11 @@ def category(slug):
                 kw_conds.append(Article.searchable_text.ilike(pat))
             if slug_l == 'opinion':
                 kw_conds.append(Article.content_type.in_(['opinion', 'feature', 'article']))
-            articles_query = (
-                Article.query
-                .filter(Article.status == 'published')
-                .filter(or_(*kw_conds))
-                .order_by(Article.published_at.desc(), Article.id.desc())
-            )
+            articles_query = apply_language_filter(
+                Article.query.filter(Article.status == 'published').filter(or_(*kw_conds)),
+                Article,
+                lang_mode,
+            ).order_by(Article.published_at.desc(), Article.id.desc())
 
     rows = (
         articles_query
@@ -673,6 +763,16 @@ def category(slug):
         .offset((page - 1) * per_page)
         .all()
     )
+    # Graceful fallback on empty Yorùbá sub-desk so no category page ever renders blank
+    if not rows and page == 1 and lang_mode == 'yoruba' and slug_l != 'yoruba':
+        rows = (
+            Article.query
+            .options(*_card_opts())
+            .filter(Article.status == 'published', Article.language == 'yo')
+            .order_by(Article.published_at.desc(), Article.id.desc())
+            .limit(per_page + 1)
+            .all()
+        )
     has_more = len(rows) > per_page
     articles = rows[:per_page]
     next_partial_url = url_for('main.category', slug=category.slug, page=page + 1, partial=1) if has_more else ''
@@ -744,6 +844,7 @@ def topic(topic_slug):
     if not topic_obj:
         abort(404)
 
+    lang_mode = _current_lang_mode()
     parent_cat = Category.query.filter(Category.slug.ilike(topic_obj['parent'])).first()
     page = max(1, request.args.get('page', 1, type=int))
     per_page = 14
@@ -753,7 +854,16 @@ def topic(topic_slug):
         parent_category=parent_cat,
         page=page,
         per_page=per_page,
+        lang_mode=lang_mode,
     )
+    if not articles and page == 1 and lang_mode == 'yoruba':
+        articles, has_more = query_topic_slice(
+            topic_obj,
+            parent_category=parent_cat,
+            page=page,
+            per_page=per_page,
+            lang_mode='normal',
+        )
 
     topic_as_category = SimpleNamespace(
         name=topic_obj['name'],
@@ -1004,6 +1114,7 @@ def search():
     """BBC-exact Search page (9 results/batch, live latest feed on empty query, seamless zero-COUNT infinite scroll)."""
     from app.utils.search import format_bbc_search_date, get_latest_search_slice, search_articles_slice
 
+    lang_mode = _current_lang_mode()
     query = request.args.get('q', '').strip()
     page = max(1, request.args.get('page', 1, type=int))
     per_page = 9
@@ -1011,11 +1122,15 @@ def search():
 
     fallback_articles = []
     if not query:
-        articles, has_more = get_latest_search_slice(limit=per_page, offset=offset)
+        articles, has_more = get_latest_search_slice(limit=per_page, offset=offset, lang_mode=lang_mode)
+        if not articles and page == 1 and lang_mode == 'yoruba':
+            articles, has_more = get_latest_search_slice(limit=per_page, offset=offset, lang_mode='normal')
     else:
-        articles, has_more = search_articles_slice(query, limit=per_page, offset=offset)
+        articles, has_more = search_articles_slice(query, limit=per_page, offset=offset, lang_mode=lang_mode)
         if not articles and page == 1:
-            fallback_articles, _ = get_latest_search_slice(limit=6, offset=0)
+            fallback_articles, _ = get_latest_search_slice(limit=6, offset=0, lang_mode=lang_mode)
+            if not fallback_articles and lang_mode == 'yoruba':
+                fallback_articles, _ = get_latest_search_slice(limit=6, offset=0, lang_mode='normal')
 
     next_partial_url = (
         (url_for('main.search', q=query, page=page + 1, partial=1) if query else url_for('main.search', page=page + 1, partial=1))
@@ -1598,7 +1713,7 @@ def og_site_image(jpeg=False):
         card_bytes = render_site_logo_og_card(site_name=site_name, jpeg=jpeg)
     else:
         domain = (settings.get('custom_domain') or 'imolemediahouse.com.ng').strip()
-        tagline = settings.get('site_tagline') or 'THE LIGHT — Ìròyìn Akékàká · Nigeria, Yorùbá & World News'
+        tagline = settings.get('site_tagline') or 'Ìròyìn Akékàká · Nigeria, Yorùbá & World News'
         lead = (
             Article.query.options(*_card_opts()).filter_by(status='published')
             .filter(Article.featured_image.isnot(None), Article.featured_image != '')
@@ -1610,7 +1725,7 @@ def og_site_image(jpeg=False):
             jpeg=jpeg,
             title=tagline if site_name == 'Imole Media House' else f'{site_name} — {tagline}',
             excerpt=settings.get('site_description') or '',
-            category_name='THE LIGHT',
+            category_name='ÌRÒYÌN AKÉKÀKÁ',
             image_url=lead.featured_image if lead else None,
             domain=domain,
             style=style,
@@ -1624,8 +1739,10 @@ def og_site_image(jpeg=False):
 
 
 
-def _latest_reports(limit):
-    return (
+def _latest_reports(limit, lang_mode: str = 'normal'):
+    from app.utils.i18n import apply_language_filter
+
+    q = (
         Article.query
         .options(
             joinedload(Article.category),
@@ -1635,10 +1752,16 @@ def _latest_reports(limit):
             defer(Article.ai_bullets),
         )
         .filter(Article.status == 'published', Article.published_at <= datetime.now(timezone.utc))
+    )
+    rows = (
+        apply_language_filter(q, Article, lang_mode)
         .order_by(Article.published_at.desc(), Article.id.desc())
         .limit(limit)
         .all()
     )
+    if not rows and lang_mode == 'yoruba':
+        rows = q.order_by(Article.published_at.desc(), Article.id.desc()).limit(limit).all()
+    return rows
 
 
 @main_bp.route('/feed.xml')
@@ -1649,7 +1772,7 @@ def news_feed():
     def rss_date(value):
         return format_datetime(value if value.tzinfo else value.replace(tzinfo=timezone.utc))
 
-    stories = _latest_reports(30)
+    stories = _latest_reports(30, lang_mode=_current_lang_mode())
     last_build_date = rss_date(stories[0].published_at) if stories and stories[0].published_at else rss_date(datetime.now(timezone.utc))
     xml = render_template('rss.xml', stories=stories, rss_date=rss_date, last_build_date=last_build_date)
     return Response(xml, mimetype='application/rss+xml; charset=utf-8', headers={'Cache-Control': 'public, max-age=180'})

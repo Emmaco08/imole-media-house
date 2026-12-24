@@ -1227,13 +1227,13 @@ html[data-theme=dark] .ed-watch-all-link { color: #F4F4F4; }
     .bbc-sr-empty-title {
         font-size: 21px;
     }
-    /* Crisp compact [P][S][G] badge on 160px mobile search thumb */
+    /* Crisp compact real Imole circular logo on 160px mobile search thumb */
     .bbc-sr-thumb:has(img):not(:has(img[data-psg-cover="embedded"]))::after {
-        left: 0;
-        bottom: 4%;
-        width: 44%;
-        min-width: 52px;
-        max-width: 82px;
+        left: 6px;
+        bottom: 6px;
+        width: 28px;
+        min-width: 26px;
+        max-width: 30px;
     }
 }
 

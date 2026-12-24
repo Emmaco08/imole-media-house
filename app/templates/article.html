@@ -140,7 +140,7 @@
         {% if article.is_active_breaking or article.is_yoruba %}
         <div class="bbc-article-breaking-wrap" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
             {% if article.is_active_breaking %}
-            <span class="bbc-breaking-badge bbc-breaking-badge--article">Breaking</span>
+            <span class="bbc-breaking-badge bbc-breaking-badge--article">{{ ui_t.breaking }}</span>
             {% endif %}
             {% if article.is_yoruba %}
             <span class="imole-lang-pill">YORÙBÁ &middot; ÌRÒYÌN AKÉKÀKÁ</span>
@@ -234,7 +234,7 @@
         {% set glance = article.clean_at_a_glance %}
         {% if glance.summary or (glance.bullets and glance.bullets|length > 0) %}
         <div class="bbc-highlights">
-            <span class="bbc-highlights-label">{{ 'Kókó Ìròyìn' if article.is_yoruba else 'At a glance' }}</span>
+            <span class="bbc-highlights-label">{{ 'Kókó Ìròyìn' if article.is_yoruba else ui_t.at_a_glance }}</span>
             {% if glance.summary %}
             <p class="bbc-highlights-lead">{{ glance.summary }}</p>
             {% endif %}

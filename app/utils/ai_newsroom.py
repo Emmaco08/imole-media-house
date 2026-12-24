@@ -5696,6 +5696,9 @@ def run_scheduler_tick(force_scheduled: bool = False, site_origin: str | None = 
     per_run = max(1, min(15, int(settings.get("ai_articles_per_run") or 3)))
     region_mix = (settings.get("ai_region_mix") or "nigeria_first").strip().lower()
     lang_mode = (settings.get("ai_language_mode") or "bilingual").strip().lower()
+    site_lang = (settings.get("site_language_mode") or "normal").strip().lower()
+    if site_lang in ("english", "yoruba"):
+        lang_mode = site_lang
     sched_mode = "auto" if settings.get("ai_auto_publish", "1") == "1" else "manual"
 
     created = create_batch_job(

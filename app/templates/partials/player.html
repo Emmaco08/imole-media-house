@@ -26,7 +26,7 @@
 
     <div class="voice-line">
         <span class="voice-kicker">
-            <strong>{{ 'Listen to this story' if single else (desk_slug|title ~ ' roundup' if desk_slug else 'Daily news roundup') }}</strong>
+            <strong>{{ ui_t.listen_story if single else (desk_slug|title ~ ' roundup' if desk_slug else ui_t.daily_roundup) }}</strong>
         </span>
         <span class="voice-time" aria-live="off">
             <span class="voice-elapsed" hidden>0:00</span><span class="voice-sep" hidden> / </span><span class="voice-total">–:––</span>

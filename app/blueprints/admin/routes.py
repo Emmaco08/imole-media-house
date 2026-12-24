@@ -1825,6 +1825,7 @@ def site_settings():
         text_keys = [
             'site_name', 'site_tagline', 'site_motto', 'site_description',
             'custom_domain', 'site_url',
+            'site_language_mode',
             'phone_primary', 'phone_secondary', 'phone_tertiary', 'email',
             'office_address', 'office_address_2', 'office_address_3', 'whatsapp_number',
             'social_x', 'social_facebook', 'social_instagram', 'social_youtube',
@@ -1845,6 +1846,7 @@ def site_settings():
         ]
         toggle_keys = [
             'enable_audio_briefing', 'enable_dark_mode', 'enable_comments', 'ads_enabled',
+            'enable_language_switcher',
             'show_article_advertise_card', 'show_article_follow_card',
             'ai_auto_clean_image_logos', 'ai_add_photo_credit', 'ai_add_video_credit',
             'subscribe_popup_enabled',
@@ -1853,6 +1855,15 @@ def site_settings():
         for k in text_keys:
             if k in request.form:
                 updates[k] = request.form.get(k, '').strip()
+        if 'site_language_mode' in updates:
+            from app.utils.i18n import normalize_site_language_mode
+            mode_clean = normalize_site_language_mode(updates['site_language_mode'])
+            updates['site_language_mode'] = mode_clean
+            # Keep Desk AI default language aligned when admin locks the site to English or Yorùbá
+            if mode_clean in ('english', 'yoruba'):
+                updates['ai_language_mode'] = mode_clean
+            else:
+                updates['ai_language_mode'] = 'bilingual'
         for sk, clear_flag in secret_keys:
             if request.form.get(clear_flag) == 'on':
                 updates[sk] = ''
@@ -1885,7 +1896,9 @@ def site_settings():
             updates[tk] = '1' if request.form.get(tk) == 'on' else '0'
 
         SiteSetting.set_many(updates)
-        log_activity(current_user.id, 'updated_settings', 'settings', 0, 'Updated site settings, SEO verification & auth channels')
+        from app.utils.ttl_cache import ttl_invalidate
+        ttl_invalidate('site_settings', 'breaking_strip', 'active_categories')
+        log_activity(current_user.id, 'updated_settings', 'settings', 0, 'Updated site settings, language mode, SEO & auth channels')
         flash('Site settings updated live across the entire website!', 'success')
         return redirect(url_for('admin.site_settings'))
 
@@ -1904,6 +1917,38 @@ def site_settings():
         google_secret_db_set=google_secret_db_set,
         google_id_effective=google_id_effective,
     )
+
+
+@admin_bp.route('/settings/language-mode', methods=['POST'])
+@login_required
+@admin_required
+def set_site_language_mode():
+    """Instant 1-click admin toggle for general website language mode (normal / english / yoruba) & reader switcher."""
+    from app.models.setting import SiteSetting
+    from app.utils.i18n import normalize_site_language_mode
+    from app.utils.ttl_cache import ttl_invalidate
+
+    payload = request.get_json(silent=True) or request.form or {}
+    updates = {}
+    if 'mode' in payload or 'site_language_mode' in payload:
+        mode = normalize_site_language_mode(payload.get('mode') or payload.get('site_language_mode'))
+        updates['site_language_mode'] = mode
+        updates['ai_language_mode'] = mode if mode in ('english', 'yoruba') else 'bilingual'
+    if 'enable_language_switcher' in payload:
+        raw_sw = str(payload.get('enable_language_switcher')).strip().lower()
+        updates['enable_language_switcher'] = '1' if raw_sw in ('1', 'true', 'yes', 'on') else '0'
+    if not updates:
+        return jsonify({'ok': False, 'error': 'No language setting supplied.'}), 400
+
+    SiteSetting.set_many(updates)
+    ttl_invalidate('site_settings', 'breaking_strip', 'active_categories')
+    log_activity(current_user.id, 'updated_language_mode', 'settings', 0, f"Language mode updated: {updates}")
+    st = SiteSetting.get_all()
+    return jsonify({
+        'ok': True,
+        'site_language_mode': st.get('site_language_mode', 'normal'),
+        'enable_language_switcher': st.get('enable_language_switcher', '0') == '1',
+    })
 
 
 @admin_bp.route('/settings/ping-indexnow', methods=['POST'])

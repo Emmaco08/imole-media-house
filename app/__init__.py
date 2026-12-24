@@ -219,6 +219,8 @@ def create_app(config_name=None):
             and request.endpoint in _CDN_CACHE_RULES
             and 'Set-Cookie' not in response.headers
             and request.cookies.get('imole_logged_in') != '1'
+            and not request.cookies.get('imole_lang')
+            and not request.args.get('lang')
             and request.args.get('stage') != 'intro'
             and request.args.get('cached') != '1'
         ):
@@ -308,6 +310,12 @@ def create_app(config_name=None):
         from app.models.category import Category
         from app.models.article import Article
         from app.models.setting import SiteSetting
+        from app.utils.i18n import (
+            get_ui_strings,
+            localize_desk_name,
+            normalize_site_language_mode,
+            resolve_effective_language_mode,
+        )
         from app.utils.r2_helper import is_r2_configured
         from app.utils.ttl_cache import ttl_get_or_set
 
@@ -317,10 +325,15 @@ def create_app(config_name=None):
                 'site_name': app.config['SITE_NAME'],
                 'categories': [],
                 'breaking': [],
+                'site_language_mode': 'normal',
+                'ui_t': get_ui_strings('normal'),
             }
 
         now = datetime.now(timezone.utc)
         settings = SiteSetting.get_all()
+        admin_lang_mode = normalize_site_language_mode(settings.get('site_language_mode', 'normal'))
+        lang_mode = resolve_effective_language_mode(settings, request)
+        ui_t = get_ui_strings(lang_mode)
 
         def _load_breaking():
             from datetime import timedelta
@@ -330,21 +343,21 @@ def create_app(config_name=None):
             try:
                 rows = (
                     Article.query
-                    .with_entities(Article.id, Article.slug, Article.title, Article.featured_image, Article.breaking_until)
+                    .with_entities(Article.id, Article.slug, Article.title, Article.featured_image, Article.breaking_until, Article.language)
                     .filter(Article.status == 'published')
                     .filter(Article.is_breaking == True)
                     .filter(Article.published_at >= fresh_cutoff)
                     .filter(Article.breaking_until.isnot(None))
                     .filter(Article.breaking_until > cur_now)
                     .order_by(Article.published_at.desc())
-                    .limit(5)
+                    .limit(10)
                     .all()
                 )
-                for aid, slug, title, img, bu in rows:
+                for aid, slug, title, img, bu, alang in rows:
                     if bu:
                         bu_utc = bu if bu.tzinfo else bu.replace(tzinfo=timezone.utc)
                         if bu_utc > cur_now:
-                            out.append(SimpleNamespace(id=aid, slug=slug, title=title, featured_image=img))
+                            out.append(SimpleNamespace(id=aid, slug=slug, title=title, featured_image=img, language=alang or 'en'))
             except Exception:
                 pass
             return out
@@ -362,8 +375,31 @@ def create_app(config_name=None):
             except Exception:
                 return []
 
-        breaking = ttl_get_or_set('breaking_strip', 45.0, _load_breaking)
-        cats = ttl_get_or_set('active_categories', 120.0, _load_categories)
+        raw_breaking = ttl_get_or_set('breaking_strip', 45.0, _load_breaking)
+        if lang_mode == 'english':
+            breaking = [b for b in raw_breaking if (getattr(b, 'language', 'en') or 'en') != 'yo'][:5]
+        elif lang_mode == 'yoruba':
+            yo_b = [b for b in raw_breaking if (getattr(b, 'language', 'en') or 'en') == 'yo']
+            breaking = (yo_b or raw_breaking)[:5]
+        else:
+            breaking = raw_breaking[:5]
+
+        raw_cats = ttl_get_or_set('active_categories', 120.0, _load_categories)
+        if lang_mode == 'english':
+            cats = [c for c in raw_cats if (c.slug or '').lower() != 'yoruba']
+        elif lang_mode == 'yoruba':
+            cats = [
+                SimpleNamespace(
+                    id=c.id,
+                    name=localize_desk_name(c.slug, c.name, 'yoruba'),
+                    slug=c.slug,
+                    sort_order=c.sort_order,
+                    description=c.description,
+                )
+                for c in raw_cats
+            ]
+        else:
+            cats = raw_cats
 
         social_links = [
             {'key': 'x', 'label': 'X (Twitter)', 'url': settings.get('social_x', '').strip()},
@@ -377,7 +413,14 @@ def create_app(config_name=None):
         ]
         active_socials = [s for s in social_links if s['url']]
 
-        site_url = (settings.get('site_url') or app.config.get('SITE_URL', 'https://www.imolemediahouse.com.ng')).rstrip('/')
+        configured_site_url = (settings.get('site_url') or app.config.get('SITE_URL', 'https://www.imolemediahouse.com.ng')).rstrip('/')
+        req_host = (request.headers.get('X-Forwarded-Host') or request.host or '').split(',')[0].strip().lower()
+        # Keep OpenGraph & canonical links reachable on live Vercel/Render preview URLs before custom DNS points.
+        if req_host and req_host.endswith(('.vercel.app', '.onrender.com')):
+            site_url = f'https://{req_host}'
+        else:
+            site_url = configured_site_url
+
         phone_1 = (settings.get('phone_primary') or app.config.get('SITE_PHONE_PRIMARY', '08036956116')).strip()
         phone_2 = (settings.get('phone_secondary') or app.config.get('SITE_PHONE_SECONDARY', '07033271789')).strip()
         phone_3 = (settings.get('phone_tertiary') or app.config.get('SITE_PHONE_TERTIARY', '09155649441')).strip()
@@ -397,10 +440,14 @@ def create_app(config_name=None):
         return {
             'site_settings': settings,
             'site_name': settings.get('site_name') or app.config['SITE_NAME'],
-            'site_tagline': settings.get('site_tagline') or app.config.get('SITE_TAGLINE', 'THE LIGHT · Ìròyìn Akékàká'),
-            'site_motto': settings.get('site_motto') or app.config.get('SITE_MOTTO', 'The Light · Truth · Culture · Nigeria'),
+            'site_tagline': settings.get('site_tagline') or app.config.get('SITE_TAGLINE', 'Ìròyìn Akékàká · Nigeria, Yorùbá & World News'),
+            'site_motto': settings.get('site_motto') or app.config.get('SITE_MOTTO', 'Truth · Culture · Nigeria & World'),
             'site_domain': settings.get('custom_domain') or 'imolemediahouse.com.ng',
             'site_url': site_url,
+            'site_language_mode': lang_mode,
+            'admin_language_mode': admin_lang_mode,
+            'enable_language_switcher': settings.get('enable_language_switcher', '0') == '1',
+            'ui_t': ui_t,
             'site_email': settings.get('email') or app.config.get('SITE_EMAIL', 'ojasopeproduction@gmail.com'),
             'site_phone_primary': phone_1,
             'site_phone_secondary': phone_2,
@@ -482,7 +529,7 @@ def register_error_handlers(app):
     _DB_MAINTENANCE_HTML = (
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width,initial-scale=1">'
-        '<title>Imole Media House (The Light) — Temporarily Updating</title>'
+        '<title>Imole Media House — Temporarily Updating</title>'
         '<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;'
         'background:#0d0d0d;color:#fff;font-family:system-ui,-apple-system,sans-serif;padding:24px;text-align:center;'
         'border-top:5px solid #c8102e}.box{max-width:460px}'
@@ -490,7 +537,7 @@ def register_error_handlers(app):
         'letter-spacing:.12em;padding:6px 14px;border:1px solid #f4ce14;margin-bottom:20px;text-transform:uppercase}'
         'h1{font-size:24px;margin:0 0 10px}p{color:#c4c4c4;line-height:1.55;margin:0 0 22px;font-size:15px}'
         'button{background:#f4ce14;color:#0d0d0d;border:0;padding:12px 24px;font-weight:800;cursor:pointer}</style>'
-        '</head><body><div class="box"><div class="badge">IMOLE MEDIA HOUSE · THE LIGHT</div>'
+        '</head><body><div class="box"><div class="badge">IMOLE MEDIA HOUSE · ÌRÒYÌN AKÉKÀKÁ</div>'
         '<h1>We are refreshing the newsroom</h1>'
         '<p>Imole Media House (Ìròyìn Akékàká) is briefly reconnecting to its newsroom database. Please retry in a moment.</p>'
         '<button onclick="location.reload()">Reload page</button></div></body></html>'

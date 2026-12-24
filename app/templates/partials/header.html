@@ -33,15 +33,28 @@
                 </button>
             </div>
 
-            <!-- Center Brand: Imole Media House (The Light) Circular Crest & Wordmark -->
+            <!-- Center Brand: Imole Media House Circular Crest & Wordmark -->
             <div class="bbc-header-center">
-                <a href="{{ url_for('main.index') }}" class="psg-brand-link" aria-label="{{ site_name }} Home">
+                <a href="{{ url_for('main.index') }}" class="psg-brand-link" aria-label="{{ site_name }} {{ ui_t.home }}">
                     {{ psg_logo(variant='light', size='md', show_motto=false, show_wordmark=true) }}
                 </a>
             </div>
 
-            <!-- Right Controls: Dark/Light Toggle + Desktop Register/Sign In / Mobile Profile -->
+            <!-- Right Controls: Language Switcher (optional) + Dark/Light Toggle + Desktop Auth / Mobile Profile -->
             <div class="bbc-header-right">
+                {% if enable_language_switcher %}
+                <div class="imole-lang-switch imole-lang-switch--desktop" role="group" aria-label="Website language">
+                    <a href="{{ url_for('main.set_language', mode='normal', next=request.full_path if request.query_string else request.path) }}"
+                       class="{% if site_language_mode == 'normal' %}is-active{% endif %}"
+                       title="Normal (English &amp; Yorùbá)">ALL</a>
+                    <a href="{{ url_for('main.set_language', mode='english', next=request.full_path if request.query_string else request.path) }}"
+                       class="{% if site_language_mode == 'english' %}is-active{% endif %}"
+                       title="All English">EN</a>
+                    <a href="{{ url_for('main.set_language', mode='yoruba', next=request.full_path if request.query_string else request.path) }}"
+                       class="{% if site_language_mode == 'yoruba' %}is-active{% endif %}"
+                       title="All Yorùbá (Èdè Yorùbá)">YO</a>
+                </div>
+                {% endif %}
                 {% if enable_dark_mode %}
                 <button type="button" class="bbc-theme-toggle" id="psg-theme-toggle" aria-label="Toggle dark mode" title="Switch Light / Dark Mode">
                     <svg class="bbc-icon-moon" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M20.8 14.4A9 9 0 0 1 9.6 3.2a9 9 0 1 0 11.2 11.2Z"/><path fill="currentColor" stroke="none" d="m17 1 1.3 3.7L22 6l-3.7 1.3L17 11l-1.3-3.7L12 6l3.7-1.3Z"/></svg>
@@ -52,7 +65,7 @@
                 <div class="bbc-auth-desktop">
                     {% if current_user.is_authenticated %}
                         {% if current_user.is_staff %}
-                        <a href="{{ url_for('admin.dashboard') }}" class="bbc-btn-solid">Newsroom</a>
+                        <a href="{{ url_for('admin.dashboard') }}" class="bbc-btn-solid">{{ ui_t.newsroom }}</a>
                         {% endif %}
                         <a href="{{ url_for('account.dashboard') }}" class="bbc-btn-text bbc-header-user-link">
                             <span class="bbc-header-avatar" aria-hidden="true">
@@ -64,17 +77,17 @@
                             </span>
                             <span>{{ current_user.name }}</span>
                         </a>
-                        <a href="{{ url_for('auth.logout') }}" class="bbc-btn-text bbc-btn-text--muted">Sign Out</a>
+                        <a href="{{ url_for('auth.logout') }}" class="bbc-btn-text bbc-btn-text--muted">{{ ui_t.sign_out }}</a>
                     {% else %}
-                        <a href="{{ url_for('auth.register') }}" class="bbc-btn-solid">Register</a>
-                        <a href="{{ url_for('auth.login') }}" class="bbc-btn-text">Sign In</a>
+                        <a href="{{ url_for('auth.register') }}" class="bbc-btn-solid">{{ ui_t.register }}</a>
+                        <a href="{{ url_for('auth.login') }}" class="bbc-btn-text">{{ ui_t.sign_in }}</a>
                     {% endif %}
                 </div>
 
                 <!-- Mobile Right Profile Icon / Avatar -->
                 <a href="{% if current_user.is_authenticated %}{{ url_for('admin.dashboard') if current_user.is_staff else url_for('account.dashboard') }}{% else %}{{ url_for('auth.login') }}{% endif %}"
                    class="bbc-mobile-profile-btn"
-                   aria-label="{% if current_user.is_authenticated %}My Account ({{ current_user.name }}){% else %}Sign In{% endif %}">
+                   aria-label="{% if current_user.is_authenticated %}My Account ({{ current_user.name }}){% else %}{{ ui_t.sign_in }}{% endif %}">
                     {% if current_user.is_authenticated %}
                         <span class="bbc-mobile-avatar">
                             {% if current_user.avatar %}
@@ -100,7 +113,7 @@
         <div class="bbc-nav-inner">
             <a href="{{ url_for('main.index') }}"
                class="bbc-nav-link {% if request.endpoint == 'main.index' %}is-active{% endif %}"
-               {% if request.endpoint == 'main.index' %}aria-current="page"{% endif %}>Home</a>
+               {% if request.endpoint == 'main.index' %}aria-current="page"{% endif %}>{{ ui_t.home }}</a>
 
             {% for cat in categories[:7] %}
             <a href="{{ url_for('main.category', slug=cat.slug) }}"
@@ -122,12 +135,12 @@
             {% endif %}
 
             {% if enable_audio_briefing %}
-            <a class="bbc-nav-link {{ 'is-active' if request.endpoint == 'main.audio' }}" href="{{ url_for('main.audio') }}">Audio</a>
+            <a class="bbc-nav-link {{ 'is-active' if request.endpoint == 'main.audio' }}" href="{{ url_for('main.audio') }}">{{ ui_t.audio }}</a>
             {% endif %}
             {% if categories|length > 10 %}
             <div class="psg-nav-more">
                 <button type="button" class="bbc-nav-link bbc-nav-more-btn" aria-haspopup="true">
-                    <span>More</span>
+                    <span>{{ ui_t.more }}</span>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                 </button>
                 <div class="psg-dropdown">
@@ -144,7 +157,7 @@
     {% if breaking_alert_text %}
     <div class="bbc-global-alert" role="region" aria-label="Breaking news alert">
         <div class="psg-container bbc-global-alert-inner">
-            <span class="bbc-global-alert-badge">Breaking</span>
+            <span class="bbc-global-alert-badge">{{ ui_t.breaking }}</span>
             {% if breaking_alert_url %}
             <a href="{{ breaking_alert_url }}" class="bbc-global-alert-link">
                 <span>{{ breaking_alert_text }}</span>
@@ -172,9 +185,19 @@
             <a href="{{ url_for('main.index') }}" aria-label="{{ site_name }} home">{{ psg_logo(size='sm') }}</a>
         </div>
         <div class="bbc-drawer-body">
+            {% if enable_language_switcher %}
+            <div class="imole-lang-switch imole-lang-switch--drawer" role="group" aria-label="Website language">
+                <a href="{{ url_for('main.set_language', mode='normal', next=request.full_path if request.query_string else request.path) }}"
+                   class="{% if site_language_mode == 'normal' %}is-active{% endif %}">{{ ui_t.lang_badge_normal }}</a>
+                <a href="{{ url_for('main.set_language', mode='english', next=request.full_path if request.query_string else request.path) }}"
+                   class="{% if site_language_mode == 'english' %}is-active{% endif %}">{{ ui_t.lang_badge_english }}</a>
+                <a href="{{ url_for('main.set_language', mode='yoruba', next=request.full_path if request.query_string else request.path) }}"
+                   class="{% if site_language_mode == 'yoruba' %}is-active{% endif %}">{{ ui_t.lang_badge_yoruba }}</a>
+            </div>
+            {% endif %}
             <!-- Flush 44px BBC Search Bar at Top of Drawer -->
             <form action="{{ url_for('main.search') }}" method="GET" class="bbc-drawer-search" role="search">
-                <input type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="Search news, topics and more" aria-label="Search news, topics and more">
+                <input type="search" name="q" value="{{ request.args.get('q', '') }}" placeholder="{{ ui_t.search_placeholder }}" aria-label="{{ ui_t.search_placeholder }}">
                 <button type="submit" aria-label="Search">
                     <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
                 </button>
@@ -183,7 +206,7 @@
             <!-- BBC Accordion Section Navigation — Curated Topic Fronts (/topic/<slug>, NEVER search pages!) -->
             <nav class="bbc-drawer-nav" aria-label="All sections">
                 <a href="{{ url_for('main.index') }}" class="bbc-drawer-link {% if request.endpoint == 'main.index' %}is-active{% endif %}">
-                    <span>Home</span>
+                    <span>{{ ui_t.home }}</span>
                 </a>
 
                 {% for cat in categories %}
@@ -221,7 +244,7 @@
                     {% endif %}
                 {% endfor %}
                 {% if enable_audio_briefing %}
-                <a class="bbc-drawer-link {{ 'is-active' if request.endpoint == 'main.audio' }}" href="{{ url_for('main.audio') }}">Audio</a>
+                <a class="bbc-drawer-link {{ 'is-active' if request.endpoint == 'main.audio' }}" href="{{ url_for('main.audio') }}">{{ ui_t.audio }}</a>
                 {% endif %}
             </nav>
 
@@ -230,20 +253,20 @@
                 <a href="{{ url_for('main.subscribe') }}" class="bbc-drawer-util">Newsletters &amp; Briefings</a>
                 <a href="{{ url_for('main.about_us') }}" class="bbc-drawer-util">About {{ site_name }}</a>
                 <a href="{{ url_for('main.advertise') }}" class="bbc-drawer-util">Advertise With Us</a>
-                <a href="{{ url_for('main.contact') }}" class="bbc-drawer-util">Contact Newsroom</a>
+                <a href="{{ url_for('main.contact') }}" class="bbc-drawer-util">{{ ui_t.contact_us }}</a>
             </div>
 
             <!-- Mobile-Only Account Actions (Hidden on desktop where topbar already has Register / Sign In) -->
             <div class="bbc-drawer-account bbc-drawer-account--mobile-only">
                 {% if current_user.is_authenticated %}
                     {% if current_user.is_staff %}
-                    <a href="{{ url_for('admin.dashboard') }}" class="bbc-btn-solid bbc-btn-block">Newsroom Studio</a>
+                    <a href="{{ url_for('admin.dashboard') }}" class="bbc-btn-solid bbc-btn-block">{{ ui_t.newsroom }}</a>
                     {% endif %}
                     <a href="{{ url_for('account.dashboard') }}" class="bbc-btn-outline bbc-btn-block">My Account</a>
-                    <a href="{{ url_for('auth.logout') }}" class="bbc-btn-outline bbc-btn-block">Sign Out</a>
+                    <a href="{{ url_for('auth.logout') }}" class="bbc-btn-outline bbc-btn-block">{{ ui_t.sign_out }}</a>
                 {% else %}
-                    <a href="{{ url_for('auth.register') }}" class="bbc-btn-solid bbc-btn-block">Register</a>
-                    <a href="{{ url_for('auth.login') }}" class="bbc-btn-outline bbc-btn-block">Sign In</a>
+                    <a href="{{ url_for('auth.register') }}" class="bbc-btn-solid bbc-btn-block">{{ ui_t.register }}</a>
+                    <a href="{{ url_for('auth.login') }}" class="bbc-btn-outline bbc-btn-block">{{ ui_t.sign_in }}</a>
                 {% endif %}
             </div>
         </div>

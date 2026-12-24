@@ -34,6 +34,92 @@
     <a href="{{ url_for('admin.analytics') }}">Views this week<strong>{{ "{:,}".format(stats.weekly_views) }}</strong></a>
     {% endif %}
 </nav>
+{% if current_user.is_admin %}
+<section class="nr-card" id="imole-lang-bar" style="margin-bottom:1.35rem;" aria-label="General website language mode">
+    <div class="nr-card-body" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.85rem;padding:0.9rem 1.15rem;">
+        <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+            <div>
+                <div style="font-size:0.72rem;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:#C8102E;">Website Language</div>
+                <div style="font-size:0.84rem;color:var(--nr-ink-secondary);">Control the live language of the whole website without reloading.</div>
+            </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.65rem;flex-wrap:wrap;">
+            <div class="imole-admin-lang-group" role="group" aria-label="Choose website language mode" style="display:inline-flex;border:1px solid var(--nr-border);border-radius:8px;overflow:hidden;background:var(--nr-bg);">
+                {% for m_val, m_label in [('normal', 'Normal (Bilingual)'), ('english', 'All English'), ('yoruba', 'All Yorùbá')] %}
+                <button type="button"
+                        data-lang-mode="{{ m_val }}"
+                        class="nr-btn nr-btn--sm imole-admin-lang-btn{% if admin_language_mode == m_val %} nr-btn--primary{% else %} nr-btn--ghost{% endif %}"
+                        style="border-radius:0;border:0;"
+                        aria-pressed="{{ 'true' if admin_language_mode == m_val else 'false' }}">
+                    {{ m_label }}
+                </button>
+                {% endfor %}
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:0.42rem;font-size:0.8rem;font-weight:600;color:var(--nr-ink);cursor:pointer;padding:0.35rem 0.65rem;border:1px solid var(--nr-border);border-radius:8px;background:var(--nr-surface);">
+                <input type="checkbox" id="imole-admin-lang-switcher" {% if enable_language_switcher %}checked{% endif %} style="accent-color:#C8102E;width:15px;height:15px;">
+                <span>Header switcher</span>
+            </label>
+            <span id="imole-admin-lang-status" aria-live="polite" style="font-size:0.78rem;font-weight:600;color:var(--nr-ink-muted);min-width:90px;"></span>
+        </div>
+    </div>
+</section>
+<script>
+(function(){
+    var bar = document.getElementById('imole-lang-bar');
+    if (!bar) return;
+    var btns = Array.prototype.slice.call(bar.querySelectorAll('.imole-admin-lang-btn'));
+    var sw = document.getElementById('imole-admin-lang-switcher');
+    var statusEl = document.getElementById('imole-admin-lang-status');
+    var currentMode = {{ (admin_language_mode or 'normal')|tojson }};
+    var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    var csrf = csrfMeta ? csrfMeta.getAttribute('content') : '';
+
+    function paint(mode) {
+        currentMode = mode;
+        btns.forEach(function(b){
+            var active = b.getAttribute('data-lang-mode') === mode;
+            b.classList.toggle('nr-btn--primary', active);
+            b.classList.toggle('nr-btn--ghost', !active);
+            b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+    }
+
+    function saveLanguage(mode) {
+        if (statusEl) { statusEl.textContent = 'Saving…'; statusEl.style.color = 'var(--nr-ink-muted)'; }
+        fetch({{ url_for('admin.set_site_language_mode')|tojson }}, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+            body: JSON.stringify({
+                site_language_mode: mode,
+                enable_language_switcher: !!(sw && sw.checked)
+            })
+        })
+        .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+        .then(function(res){
+            if (res.ok && res.d && res.d.ok) {
+                paint(res.d.site_language_mode);
+                if (statusEl) { statusEl.textContent = 'Saved live'; statusEl.style.color = '#15803d'; }
+            } else if (statusEl) {
+                statusEl.textContent = (res.d && res.d.error) || 'Failed';
+                statusEl.style.color = '#C8102E';
+            }
+        })
+        .catch(function(){
+            if (statusEl) { statusEl.textContent = 'Network error'; statusEl.style.color = '#C8102E'; }
+        });
+    }
+
+    btns.forEach(function(btn){
+        btn.addEventListener('click', function(){
+            saveLanguage(btn.getAttribute('data-lang-mode') || 'normal');
+        });
+    });
+    if (sw) {
+        sw.addEventListener('change', function(){ saveLanguage(currentMode); });
+    }
+})();
+</script>
+{% endif %}
 <!-- Latest Newsroom Dispatches -->
 <section class="nr-card" style="margin-bottom:1.35rem;">
     <div class="nr-card-head">

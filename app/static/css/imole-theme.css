@@ -265,10 +265,87 @@ body {
   color: #ffffff;
 }
 
-/* Imole Image Photo Cover Badge — replaces old PSG cover SVG across all cards */
+/* Real Circular Imole Broadcast Crest overlay on .psg-img-cover / .bbc-img-cover cards */
 .psg-img-cover::after,
 .bbc-img-cover::after {
-  background-image: url('/static/images/imole-news-cover.svg') !important;
+  background-image: url('/static/images/imole-emblem.webp?v=imole3') !important;
+  background-size: cover !important;
+  border-radius: 50% !important;
+  aspect-ratio: 1 / 1 !important;
+}
+
+/* Reader Language Mode Switcher (ALL | EN | YO) — shown when enabled in Admin Settings */
+.imole-lang-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 999px;
+  background: var(--bbc-surface-alt, #f3f0e8);
+  border: 1px solid var(--imole-border, #e5e1d8);
+  flex-shrink: 0;
+}
+
+.imole-lang-switch a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.24rem 0.52rem;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--bbc-ink-muted, #4b4842);
+  transition: background-color 0.18s ease, color 0.18s ease;
+  line-height: 1.1;
+}
+
+.imole-lang-switch a:hover {
+  color: var(--bbc-ink, #111111);
+}
+
+.imole-lang-switch a.is-active {
+  background: var(--imole-crimson, #c8102e);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .imole-lang-switch {
+  background: #1b1a18;
+  border-color: #2f2d29;
+}
+
+[data-theme="dark"] .imole-lang-switch a {
+  color: #c5bfb5;
+}
+
+[data-theme="dark"] .imole-lang-switch a.is-active {
+  background: var(--imole-gold, #f4ce14);
+  color: #0d0d0d;
+}
+
+.imole-lang-switch--desktop {
+  display: inline-flex;
+}
+
+.imole-lang-switch--drawer {
+  width: 100%;
+  justify-content: space-between;
+  margin-bottom: 0.85rem;
+  padding: 3px;
+}
+
+.imole-lang-switch--drawer a {
+  flex: 1;
+  padding: 0.42rem 0.5rem;
+  font-size: 0.74rem;
+}
+
+@media (max-width: 900px) {
+  .imole-lang-switch--desktop {
+    display: none;
+  }
 }
 
 /* Yorùbá Language Pill Badge on Article Cards & Reader Page */
