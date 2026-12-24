@@ -430,3 +430,29 @@ def test_site_wide_language_mode_admin_toggle_and_reader_switcher(imole_app, imo
     assert 'Ìjọba Ìpínlẹ̀ Ọ̀yọ́ Ṣí Ọ̀nà Tuntun' in html_cookie
     assert 'Oyo State Unveils New Ogbomoso-Ibadan Expressway Corridor' not in html_cookie
 
+
+def test_google_oauth_button_and_https_redirect_uri(imole_app, imole_client):
+    """Google Sign-In renders when configured and normalizes apex domain to canonical HTTPS www callback."""
+    from urllib.parse import parse_qs, urlsplit
+
+    imole_app.config['GOOGLE_CLIENT_ID'] = 'test-imole-client-id.apps.googleusercontent.com'
+    imole_app.config['GOOGLE_CLIENT_SECRET'] = 'test-imole-client-secret'
+
+    login_html = imole_client.get('/auth/login').get_data(as_text=True)
+    assert 'Continue with Google' in login_html
+
+    # Apex domain should normalize to canonical https://www.imolemediahouse.com.ng/auth/google/callback
+    apex_resp = imole_client.get('/auth/google', headers={'Host': 'imolemediahouse.com.ng'})
+    assert apex_resp.status_code == 302
+    loc = apex_resp.headers['Location']
+    assert loc.startswith('https://accounts.google.com/o/oauth2/v2/auth?')
+    qs = parse_qs(urlsplit(loc).query)
+    assert qs['redirect_uri'] == ['https://www.imolemediahouse.com.ng/auth/google/callback']
+
+    # Preview vercel.app domain uses its own https callback URL
+    preview_resp = imole_client.get('/auth/google', headers={'Host': 'imole-media-house.vercel.app'})
+    assert preview_resp.status_code == 302
+    qs_p = parse_qs(urlsplit(preview_resp.headers['Location']).query)
+    assert qs_p['redirect_uri'] == ['https://imole-media-house.vercel.app/auth/google/callback']
+
+

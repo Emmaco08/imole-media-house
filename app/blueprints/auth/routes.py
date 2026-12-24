@@ -295,6 +295,19 @@ def logout():
     return redirect(_safe_next_url(request.args.get('next')) or url_for('main.index'))
 
 
+def _google_redirect_uri() -> str:
+    """Build exact Google OAuth callback URL matching authorized HTTPS redirect URIs."""
+    uri = url_for('auth.google_callback', _external=True)
+    parsed = urllib.parse.urlsplit(uri)
+    host = (parsed.netloc or '').lower()
+    if host and not host.startswith(('localhost', '127.0.0.1')):
+        scheme = 'https'
+        if host == 'imolemediahouse.com.ng':
+            host = 'www.imolemediahouse.com.ng'
+        return urllib.parse.urlunsplit((scheme, host, parsed.path, '', ''))
+    return uri
+
+
 @auth_bp.route('/google')
 def google_login():
     """Dynamic Google OAuth 2.0 Sign-In (works with env vars OR /admin/settings without restart)."""
@@ -309,7 +322,7 @@ def google_login():
     if next_page:
         session['google_oauth_next'] = next_page
 
-    redirect_uri = url_for('auth.google_callback', _external=True)
+    redirect_uri = _google_redirect_uri()
     params = urllib.parse.urlencode({
         'client_id': client_id,
         'redirect_uri': redirect_uri,
@@ -338,7 +351,7 @@ def google_callback():
         flash('Google sign-in could not be verified. Please try again.', 'error')
         return redirect(url_for('auth.login'))
 
-    redirect_uri = url_for('auth.google_callback', _external=True)
+    redirect_uri = _google_redirect_uri()
     token_data = urllib.parse.urlencode({
         'code': code,
         'client_id': client_id,

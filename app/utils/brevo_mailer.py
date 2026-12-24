@@ -86,7 +86,7 @@ def _bbc_email_shell(
     paper, ink, line = ('#0d0d0d', '#f5f3ef', '#2f2d29') if security else ('#faf9f6', '#141311', '#e2ddd4')
     site = _e(cfg['site_name'])
     logo_file = 'email-logo-dark.png' if security else 'email-logo-light.png'
-    logo_url = f"{_e(cfg['site_url'])}/static/images/{logo_file}"
+    logo_url = f"{_e(cfg['site_url'])}/static/images/{logo_file}?v=imole2"
     footer = (
         'You received this email because someone requested a verification code. '
         'If this wasn’t you, ignore the email.'
