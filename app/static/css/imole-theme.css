@@ -68,7 +68,10 @@ body {
 }
 
 /* Imole Circular Crest + Wordmark Lockup */
-.imole-logo {
+.imole-logo,
+#psg-header .imole-logo,
+.drawer-head .imole-logo,
+.account-mark .imole-logo {
   display: inline-flex !important;
   flex-direction: row !important;
   align-items: center !important;
@@ -77,6 +80,28 @@ body {
   color: inherit;
   line-height: 1;
 }
+
+.account-mark {
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  width: 100%;
+  height: auto !important;
+  margin: 0 auto 28px !important;
+  text-decoration: none !important;
+}
+
+.account-mark .imole-logo-wordmark {
+  display: inline-flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  width: auto !important;
+  height: auto !important;
+  background: transparent !important;
+}
+
+.account-mark .imole-logo-primary { color: #ffffff !important; background: transparent !important; width: auto !important; height: auto !important; }
+.account-mark .imole-logo-sub { color: #cbd5e1 !important; background: transparent !important; width: auto !important; height: auto !important; }
 
 .imole-logo-crest {
   display: inline-flex;

@@ -147,9 +147,9 @@
     {% endif %}
 
     {% block extra_head %}{% endblock %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/edition.css', v='bbc-v12') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/edition.css', v='imole-v2') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/reader.css', v='12') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-theme.css', v='imole-v1') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-theme.css', v='imole-v2') }}">
     <script defer src="{{ url_for('static', filename='js/reader.js', v='4') }}"></script>
 </head>
 <body data-reader-page="{{ request.endpoint.split('.')[-1] if request.blueprint == 'main' else '' }}" id="top" class="antialiased min-h-screen flex flex-col">

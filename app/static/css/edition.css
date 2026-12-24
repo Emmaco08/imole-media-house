@@ -190,9 +190,9 @@ html[data-theme=dark] .section-mast .bbc-sec-subnav {background:#161719;border-b
 .bbc-auth-panel :is(#otp-timer-text,#otp-resend-btn,.bbc-auth-back) {color:#ddd}
 
 /* Masthead and self-contained navigation */
-:is(#psg-header,.drawer-head) .bbc-logo {display:flex;flex-direction:column;align-items:center;gap:4px}
-:is(#psg-header,.drawer-head) .bbc-logo-wordmark {display:block!important;color:var(--bbc-black)}
-:is(#psg-header,.drawer-head) .bbc-logo-sub {display:block!important;font:800 11px/1 var(--font-sans);letter-spacing:.235em;color:inherit}
+:is(#psg-header,.drawer-head) .bbc-logo {display:inline-flex;flex-direction:row;align-items:center;gap:10px}
+:is(#psg-header,.drawer-head) .bbc-logo-wordmark {display:inline-flex!important;flex-direction:column;align-items:flex-start;color:var(--bbc-black)}
+:is(#psg-header,.drawer-head) .bbc-logo-sub {display:block!important;font:800 10px/1 var(--font-sans);letter-spacing:.16em;color:inherit}
 #psg-mobile-drawer {inset:0;z-index:2000!important}
 #psg-mobile-drawer .bbc-drawer-panel {background:var(--bbc-white);color:var(--bbc-black);border-color:var(--bbc-border);overflow:hidden}
 .drawer-head {position:relative;flex:none;height:68px;display:grid;place-items:center}
