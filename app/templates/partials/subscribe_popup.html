@@ -23,9 +23,10 @@
                     <circle cx="77" cy="-27.6" r="3" fill="#ff5a64"/>
                 </g>
             </svg>
-            <span class="bbc-sub-brand-mini">
-                <span class="bbc-sub-tile">P</span><span class="bbc-sub-tile">S</span><span class="bbc-sub-tile">G</span>
-                <span class="bbc-sub-kicker">Newsletters</span>
+            <span class="bbc-sub-brand-mini" style="display:inline-flex;align-items:center;gap:8px;">
+                <img src="{{ url_for('static', filename='images/imole-emblem.webp') }}" alt="" width="28" height="28" style="border-radius:50%;background:#0d0d0d;border:1.5px solid #F4CE14;object-fit:cover;display:block;flex-shrink:0;">
+                <span style="font-weight:900;font-size:0.95rem;letter-spacing:0.06em;color:#fff;">IMOLE</span>
+                <span class="bbc-sub-kicker" style="color:#F4CE14;font-weight:800;letter-spacing:0.12em;">NEWSLETTERS</span>
             </span>
             <button type="button" class="bbc-sub-close" data-sub-close aria-label="Close subscribe popup"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
         </div>
@@ -47,6 +48,9 @@
                 <div class="bbc-sub-topics" aria-label="Select topics">
                     <label class="bbc-topic-pill bbc-topic-pill--sm">
                         <input type="checkbox" name="topics" value="breaking" checked><span>Breaking</span>
+                    </label>
+                    <label class="bbc-topic-pill bbc-topic-pill--sm">
+                        <input type="checkbox" name="topics" value="yoruba" checked><span>Yorùbá</span>
                     </label>
                     <label class="bbc-topic-pill bbc-topic-pill--sm">
                         <input type="checkbox" name="topics" value="nigeria" checked><span>Nigeria</span>

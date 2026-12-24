@@ -99,8 +99,8 @@ body:has(.bbc-drawer.is-open) .bbc-menu-search-btn {visibility:hidden}
 .bbc-auth-screen:has(#otp-send-form) {background:black;min-height:100dvh;padding:0 16px;display:block;color:white}
 .bbc-auth-screen .bbc-auth-container {display:block;width:100%;max-width:496px;margin:auto;box-shadow:none;border:0;background:black}
 .bbc-auth-container .bbc-auth-panel {padding:48px 0;color:#fff;background:black;border:0}
-.account-mark {display:flex;justify-content:center;gap:10px;text-decoration:none;margin-bottom:30px}
-.account-mark span {display:grid;place-items:center;background:#fff;color:#000;font:700 32px var(--font-sans);width:42px;height:42px}
+.account-mark {display:flex;justify-content:center;align-items:center;text-decoration:none;margin:0 auto 28px;width:100%}
+.account-mark .imole-logo {justify-content:center}
 .account-close {left:auto;right:0;top:12px;text-decoration:none;background:white;width:28px;height:28px;font-weight:bold}
 .bbc-auth-panel :is(.bbc-step-badge,.bbc-step-track,.bbc-input-bar,.bbc-btn-arrow) {display:none}
 .bbc-auth-panel .bbc-step-rail {margin-bottom:14px}

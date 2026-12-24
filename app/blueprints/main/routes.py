@@ -648,7 +648,7 @@ def category(slug):
                 .filter(Article.status == 'published')
                 .order_by(Article.published_at.desc(), Article.id.desc())
             )
-    elif slug_l in CATEGORY_FALLBACK_KEYWORDS:
+    elif slug_l != 'yoruba' and slug_l in CATEGORY_FALLBACK_KEYWORDS:
         direct_sample = len(articles_query.with_entities(Article.id).limit(6).all())
         if direct_sample < 6:
             kw_conds = [Article.category_id == category.id]

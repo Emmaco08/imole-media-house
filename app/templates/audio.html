@@ -47,9 +47,10 @@
         <div class="psg-container">
             <div class="bbc-audio-hero-head">
                 <div class="bbc-audio-hero-copy">
-                    <div class="bbc-audio-kicker">
-                        <span class="bbc-audio-brand-tiles" aria-hidden="true"><span>P</span><span>S</span><span>G</span></span>
-                        <span class="bbc-audio-brand-tag">AUDIO</span>
+                    <div class="bbc-audio-kicker" style="display:inline-flex;align-items:center;gap:8px;">
+                        <img src="{{ url_for('static', filename='images/imole-emblem.webp') }}" alt="" width="26" height="26" style="border-radius:50%;background:#0d0d0d;border:1.5px solid #F4CE14;object-fit:cover;display:block;">
+                        <span style="font-weight:900;letter-spacing:0.06em;color:#fff;font-size:0.9rem;">IMOLE</span>
+                        <span class="bbc-audio-brand-tag" style="background:#C8102E;color:#F4CE14;padding:2px 7px;font-weight:800;">AUDIO</span>
                     </div>
                     <h1>The listening room</h1>
                     <p>Listen to the daily roundup or choose a story below.</p>
@@ -105,7 +106,7 @@
                     {% if ep.cover_image %}
                     <img src="{{ ep.cover_image }}" alt="{{ ep.title }}" loading="lazy">
                     {% else %}
-                    <div class="orig-pod-thumb-fallback" aria-hidden="true"><span>P</span><span>S</span><span>G</span></div>
+                    <div class="orig-pod-thumb-fallback" aria-hidden="true"><img src="{{ url_for('static', filename='images/imole-emblem.webp') }}" alt="" width="48" height="48" style="border-radius:50%;border:2px solid #F4CE14;"></div>
                     {% endif %}
                     <span class="orig-pod-badge{{ ' orig-pod-badge--vid' if ep.media_type == 'video' else '' }}">
                         {{ 'Video Podcast' if ep.media_type == 'video' else 'Studio Audio' }}
@@ -199,7 +200,7 @@
                     {% if item.image %}
                     <img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy">
                     {% else %}
-                    <div class="audio-ep-thumb-fallback" aria-hidden="true"><span>P</span><span>S</span><span>G</span></div>
+                    <div class="audio-ep-thumb-fallback" aria-hidden="true"><img src="{{ url_for('static', filename='images/imole-emblem.webp') }}" alt="" width="40" height="40" style="border-radius:50%;border:1.5px solid #F4CE14;"></div>
                     {% endif %}
                     <span class="audio-ep-eq-overlay" aria-hidden="true">
                         <span class="voice-eq"><i></i><i></i><i></i></span>

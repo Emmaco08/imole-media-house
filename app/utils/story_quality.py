@@ -107,6 +107,7 @@ _DROP_PARAGRAPH_RE = re.compile(
     r'|\bjoin\s+(?:our|us|the\s+)?[a-z0-9\s.&\'’-]{0,45}\s+on\s+(?:whatsapp|telegram|facebook|twitter|instagram|tiktok|google\s+news)\b'
     r'|\b(?:join|follow|subscribe\s+to)\s+(?:our|the)?\s*(?:official\s+)?(?:whatsapp|telegram|youtube|facebook|instagram|tiktok)\s+(?:channel|group|community|page|updates?)\b'
     r'|\bfollow\s+(?:the\s+)?(?:punch|vanguard|leadership|premium\s+times|daily\s+post|daily\s+trust|channels\s*tv|arise\s*news|thisday|the\s+nation|tribune|nairametrics|businessday|guardian|sahara\s+reporters|bbc|cnn|sky\s+news|al\s+jazeera|reuters)\s+(?:news(?:paper)?\s+)?on\s+(?:whatsapp|telegram|facebook|twitter|x|instagram|tiktok|google\s+news)\b'
+    r'|àjáàbalẹ̀\s+ìròyìn\s+bbc\s+news\s+yorùbá|bbc\s+news\s+yorùbá\s+lórí\s+(?:whatsapp|facebook|instagram|tiktok|youtube)'
     r'|\bclick\s+here\s+to\s+(?:join|follow|subscribe|read|download|watch|sign\s+up)\b'
     r'|punch\s+news\s+app\b|download\s+(?:our|the)\s+(?:free\s+)?(?:bbc|punch|vanguard|channels|cnn|leadership|guardian|arise|mobile|news)?\s*(?:news\s+)?app\b'
     r'|download\s+now\s+and\s+never\s+miss\s+a\s+beat'

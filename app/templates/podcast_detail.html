@@ -115,7 +115,7 @@ html[data-theme=dark] .pod-more-card{border-bottom-color:#2d3035;}
                 {% if episode.cover_image %}
                 <img src="{{ episode.cover_image }}" alt="{{ episode.title }}">
                 {% else %}
-                <span class="pod-audio-art-tiles" aria-hidden="true"><span>P</span><span>S</span><span>G</span></span>
+                <span class="pod-audio-art-tiles" aria-hidden="true"><img src="{{ url_for('static', filename='images/imole-emblem.webp') }}" alt="" width="64" height="64" style="border-radius:50%;border:2px solid #F4CE14;"></span>
                 {% endif %}
             </div>
             {% include 'partials/original_audio_player.html' %}

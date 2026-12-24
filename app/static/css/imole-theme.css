@@ -69,9 +69,10 @@ body {
 
 /* Imole Circular Crest + Wordmark Lockup */
 .imole-logo {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.62rem;
+  display: inline-flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 0.62rem !important;
   text-decoration: none;
   color: inherit;
   line-height: 1;
