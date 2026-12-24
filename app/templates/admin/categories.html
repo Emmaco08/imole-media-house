@@ -1,0 +1,180 @@
+{% extends 'admin/base_admin.html' %}
+
+{% block title %}News Desks{% endblock %}
+{% block page_title %}News Desks &amp; Categories{% endblock %}
+
+{% block content %}
+
+<div class="nr-split-grid">
+
+    <!-- Add New Desk Form -->
+    <div class="nr-card">
+        <div class="nr-card-head">
+            <h2 class="nr-card-title">Add News Desk</h2>
+        </div>
+        <div class="nr-card-body">
+            <form method="POST" action="{{ url_for('admin.add_category') }}" data-async-reset="true" style="display:flex;flex-direction:column;gap:0.85rem;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div>
+                    <label class="nr-label" for="cat-name">Desk Name *</label>
+                    <input type="text" id="cat-name" name="name" class="nr-input" style="width:100%;" placeholder="e.g. World, Markets, Investigations" required>
+                </div>
+                <div>
+                    <label class="nr-label" for="cat-slug">URL Slug (optional)</label>
+                    <input type="text" id="cat-slug" name="slug" class="nr-input" style="width:100%;" placeholder="auto-generated if blank">
+                </div>
+                <div>
+                    <label class="nr-label" for="cat-desc">Desk Description</label>
+                    <textarea id="cat-desc" name="description" class="nr-textarea" rows="2" style="width:100%;" placeholder="Short editorial description..."></textarea>
+                </div>
+                <div>
+                    <label class="nr-label" for="cat-color">Accent Color</label>
+                    <input type="color" id="cat-color" name="color" value="#0F1115" style="width:56px;height:36px;border:1px solid var(--nr-border-strong);border-radius:6px;cursor:pointer;padding:2px;background:#FFF;">
+                </div>
+                <button type="submit" class="nr-btn nr-btn--primary">Create News Desk</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Existing Desks Table -->
+    <div class="nr-card">
+        <div class="nr-card-head">
+            <h2 class="nr-card-title">Active News Desks ({{ categories|length }})</h2>
+        </div>
+        <div class="nr-table-wrap">
+            <table class="nr-table nr-table--responsive">
+                <thead>
+                    <tr>
+                        <th>Order</th>
+                        <th>Desk</th>
+                        <th>Slug</th>
+                        <th>Stories</th>
+                        <th>Status</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cat in categories %}
+                    <tr>
+                        <td data-label="Order" style="font-variant-numeric:tabular-nums;font-weight:600;">{{ cat.sort_order }}</td>
+                        <td data-label="Story">
+                            <div style="display:flex;align-items:center;gap:0.55rem;">
+                                <span style="width:10px;height:10px;border-radius:3px;background:{{ cat.color or '#0F1115' }};flex-shrink:0;"></span>
+                                <div>
+                                    <div style="font-weight:600;color:var(--nr-ink);">{{ cat.name }}</div>
+                                    {% if cat.description %}<div style="font-size:0.75rem;color:var(--nr-ink-muted);">{{ cat.description }}</div>{% endif %}
+                                </div>
+                            </div>
+                        </td>
+                        <td data-label="Slug" style="font-family:var(--font-mono);font-size:0.78rem;color:var(--nr-ink-muted);">/{{ cat.slug }}</td>
+                        <td data-label="Stories" style="font-weight:600;font-variant-numeric:tabular-nums;">{{ category_counts.get(cat.id, 0) }}</td>
+                        <td data-label="Status">
+                            {% if cat.is_active %}
+                            <span class="nr-badge nr-badge--published">Active</span>
+                            {% else %}
+                            <span class="nr-badge nr-badge--draft">Hidden</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Actions" style="text-align:right;white-space:nowrap;">
+                            <button type="button" class="nr-btn nr-btn--sm"
+                                    data-id="{{ cat.id }}"
+                                    data-name="{{ cat.name }}"
+                                    data-slug="{{ cat.slug }}"
+                                    data-desc="{{ cat.description or '' }}"
+                                    data-color="{{ cat.color or '#0F1115' }}"
+                                    data-order="{{ cat.sort_order or 0 }}"
+                                    data-active="{{ '1' if cat.is_active else '0' }}"
+                                    data-edit-url="{{ url_for('admin.edit_category', category_id=cat.id) }}"
+                                    onclick="openEditCat(this)">Edit</button>
+                            <button type="button" class="nr-btn nr-btn--sm nr-btn--danger"
+                                    data-delete-url="{{ url_for('admin.delete_category', category_id=cat.id) }}"
+                                    data-name="{{ cat.name }}"
+                                    onclick="deleteCat(this)">Delete</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Category Modal -->
+<div class="nr-modal-backdrop" id="edit-cat-modal">
+    <div class="nr-modal">
+        <div class="nr-modal-head">
+            <h3>Edit News Desk</h3>
+            <button type="button" class="nr-modal-close" onclick="document.getElementById('edit-cat-modal').classList.remove('is-open')">&times;</button>
+        </div>
+        <form method="POST" id="edit-cat-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="nr-modal-body" style="display:flex;flex-direction:column;gap:0.85rem;">
+                <div>
+                    <label class="nr-label">Desk Name</label>
+                    <input type="text" name="name" id="ec-name" class="nr-input" style="width:100%;" required>
+                </div>
+                <div>
+                    <label class="nr-label">URL Slug</label>
+                    <input type="text" name="slug" id="ec-slug" class="nr-input" style="width:100%;" required>
+                </div>
+                <div>
+                    <label class="nr-label">Description</label>
+                    <textarea name="description" id="ec-desc" class="nr-textarea" rows="2" style="width:100%;"></textarea>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;">
+                    <div>
+                        <label class="nr-label">Color</label>
+                        <input type="color" name="color" id="ec-color" style="width:100%;height:36px;">
+                    </div>
+                    <div>
+                        <label class="nr-label">Sort Order</label>
+                        <input type="number" name="sort_order" id="ec-order" class="nr-input" style="width:100%;">
+                    </div>
+                </div>
+                <label class="ed-toggle-row">
+                    <span>Visible in Public Navigation</span>
+                    <input type="checkbox" name="is_active" id="ec-active">
+                </label>
+            </div>
+            <div class="nr-modal-foot">
+                <button type="button" class="nr-btn" onclick="document.getElementById('edit-cat-modal').classList.remove('is-open')">Cancel</button>
+                <button type="submit" class="nr-btn nr-btn--primary">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<form method="POST" id="cat-delete-form" style="display:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+</form>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function openEditCat(btn) {
+    document.getElementById('edit-cat-form').action = btn.dataset.editUrl;
+    document.getElementById('ec-name').value = btn.dataset.name;
+    document.getElementById('ec-slug').value = btn.dataset.slug;
+    document.getElementById('ec-desc').value = btn.dataset.desc;
+    document.getElementById('ec-color').value = btn.dataset.color;
+    document.getElementById('ec-order').value = btn.dataset.order;
+    document.getElementById('ec-active').checked = btn.dataset.active === '1';
+    document.getElementById('edit-cat-modal').classList.add('is-open');
+}
+async function deleteCat(btn) {
+    const ok = await window.psgAdminConfirm(
+        `Delete news desk "${btn.dataset.name}"?`,
+        { danger: true, title: 'Delete news desk?', confirmLabel: 'Delete' }
+    );
+    if (!ok) return;
+    const f = document.getElementById('cat-delete-form');
+    f.action = btn.dataset.deleteUrl;
+    await window.psgAdminSubmit(f, {
+        submitter: btn,
+        targetRow: btn.closest('tr'),
+        isDelete: true,
+    });
+}
+</script>
+{% endblock %}

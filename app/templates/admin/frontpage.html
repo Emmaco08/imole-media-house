@@ -1,0 +1,178 @@
+{% extends 'admin/base_admin.html' %}
+
+{% block title %}Front-Page Curator{% endblock %}
+{% block page_title %}Live Front-Page &amp; Breaking Curator{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('main.index') }}" target="_blank" rel="noopener" class="nr-btn nr-btn--sm">View Live Front Page ↗</a>
+<a href="{{ url_for('admin.new_article') }}" class="nr-btn nr-btn--sm nr-btn--primary">+ Write Story</a>
+{% endblock %}
+
+{% block content %}
+<div class="nr-kpi-grid">
+    <div class="nr-kpi nr-kpi--blue">
+        <div class="nr-kpi-top"><span class="nr-kpi-label">Hero Pool Stories</span><span class="nr-kpi-dot"></span></div>
+        <div class="nr-kpi-value">{{ hero_pool|length }}</div>
+        <div class="nr-kpi-sub">Drives the 1:2:1 front-page lead &amp; wire</div>
+    </div>
+    <div class="nr-kpi">
+        <div class="nr-kpi-top"><span class="nr-kpi-label">Spotlight Band</span><span class="nr-kpi-dot"></span></div>
+        <div class="nr-kpi-value">{{ spotlight_pool|length }}</div>
+        <div class="nr-kpi-sub">Must Read &amp; Editor's Picks</div>
+    </div>
+    <div class="nr-kpi nr-kpi--crimson">
+        <div class="nr-kpi-top"><span class="nr-kpi-label">Breaking Ticker</span><span class="nr-kpi-dot"></span></div>
+        <div class="nr-kpi-value">{{ breaking_pool|length }}</div>
+        <div class="nr-kpi-sub">Live breaking alerts bar</div>
+    </div>
+    <div class="nr-kpi nr-kpi--green">
+        <div class="nr-kpi-top"><span class="nr-kpi-label">Ready Dispatches</span><span class="nr-kpi-dot"></span></div>
+        <div class="nr-kpi-value">{{ recent_published|length }}</div>
+        <div class="nr-kpi-sub">Latest published stories to curate</div>
+    </div>
+</div>
+
+<!-- Active Placement Summary -->
+<div class="nr-two-col" style="margin-bottom:1.35rem;">
+    <section class="nr-card">
+        <div class="nr-card-head">
+            <h2>Active Hero Lead Pool</h2>
+            <span class="nr-muted-note">Latest featured story leads the homepage</span>
+        </div>
+        <div class="nr-card-body nr-card-body--compact">
+            {% if hero_pool %}
+            <ul class="nr-list-clean">
+                {% for art in hero_pool %}
+                <li>
+                    <div style="min-width:0;flex:1;">
+                        <div style="display:flex;align-items:center;gap:0.45rem;margin-bottom:0.2rem;">
+                            {% if loop.first %}<span class="nr-badge nr-badge--hero">Lead #1</span>{% else %}<span class="nr-badge nr-badge--draft">Slot #{{ loop.index }}</span>{% endif %}
+                            {% if art.category %}<span style="font-size:0.73rem;color:var(--nr-ink-muted);font-weight:500;">{{ art.category.name }}</span>{% endif %}
+                        </div>
+                        <a href="{{ url_for('admin.edit_article', article_id=art.id) }}" style="font-weight:600;color:var(--nr-ink);text-decoration:none;line-height:1.35;">{{ art.title }}</a>
+                    </div>
+                    <form method="POST" action="{{ url_for('admin.frontpage_toggle', article_id=art.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="slot" value="featured">
+                        <button type="submit" class="nr-btn nr-btn--sm">Remove</button>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="nr-muted-note" style="padding:1rem 0;">No featured stories pinned yet — the latest published articles automatically fill the Hero grid.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="nr-card">
+        <div class="nr-card-head">
+            <h2>Breaking Ticker &amp; Spotlight Band</h2>
+        </div>
+        <div class="nr-card-body">
+            <h3 class="ed-insp-title" style="margin-bottom:0.5rem;">Active Breaking Alerts</h3>
+            {% if breaking_pool %}
+            <ul class="nr-list-clean" style="margin-bottom:1.15rem;">
+                {% for art in breaking_pool %}
+                <li>
+                    <div style="min-width:0;flex:1;display:flex;align-items:center;gap:0.45rem;">
+                        <span style="display:inline-block;width:7px;height:7px;border-radius:99px;background:var(--nr-crimson);flex-shrink:0;"></span>
+                        <a href="{{ url_for('admin.edit_article', article_id=art.id) }}" style="font-weight:600;color:var(--nr-ink);text-decoration:none;">{{ art.title }}</a>
+                    </div>
+                    <form method="POST" action="{{ url_for('admin.frontpage_toggle', article_id=art.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="slot" value="breaking">
+                        <input type="hidden" name="hours" value="0">
+                        <button type="submit" class="nr-btn nr-btn--sm nr-btn--danger">End</button>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="nr-muted-note" style="margin-bottom:1.15rem;">No active breaking alerts. Toggle any story below to broadcast Breaking for 6 hours.</p>
+            {% endif %}
+
+            <h3 class="ed-insp-title" style="margin-bottom:0.5rem;">Spotlight Band</h3>
+            {% if spotlight_pool %}
+            <ul class="nr-list-clean">
+                {% for art in spotlight_pool %}
+                <li>
+                    <a href="{{ url_for('admin.edit_article', article_id=art.id) }}" style="font-weight:600;color:var(--nr-ink);text-decoration:none;flex:1;">{{ art.title }}</a>
+                    <form method="POST" action="{{ url_for('admin.frontpage_toggle', article_id=art.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="slot" value="spotlight">
+                        <button type="submit" class="nr-btn nr-btn--sm">Unpin</button>
+                    </form>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="nr-muted-note">No spotlight picks pinned yet.</p>
+            {% endif %}
+        </div>
+    </section>
+</div>
+
+<!-- 1-Click Dispatch Curating Deck -->
+<section class="nr-card">
+    <div class="nr-card-head">
+        <h2>Homepage Placement Deck (Latest 25 Published)</h2>
+    </div>
+    <div class="nr-table-wrap">
+        <table class="nr-table nr-table--responsive">
+            <thead>
+                <tr>
+                    <th>Story</th>
+                    <th>Desk</th>
+                    <th>Published</th>
+                    <th>Placement Toggles</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for art in recent_published %}
+                <tr>
+                    <td data-label="Story">
+                        <div style="display:flex;align-items:center;gap:0.75rem;">
+                            {% if art.featured_image %}
+                            <img src="{{ art.featured_image }}" alt="" class="nr-table-thumb" loading="lazy">
+                            {% endif %}
+                            <div>
+                                <a href="{{ url_for('admin.edit_article', article_id=art.id) }}" style="font-weight:600;color:var(--nr-ink);text-decoration:none;line-height:1.35;">{{ art.title }}</a>
+                            </div>
+                        </div>
+                    </td>
+                    <td data-label="Desk"><span class="nr-badge nr-badge--draft">{{ art.category.name if art.category else 'General' }}</span></td>
+                    <td data-label="Published" style="white-space:nowrap;color:var(--nr-ink-muted);">{{ art.published_at|timeago if art.published_at else '—' }}</td>
+                    <td data-label="Placement">
+                        <div class="nr-curator-actions">
+                            <form method="POST" action="{{ url_for('admin.frontpage_toggle', article_id=art.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="slot" value="featured">
+                                <button type="submit" class="nr-btn nr-btn--sm {% if art.is_featured %}nr-btn--primary{% endif %}">
+                                    {% if art.is_featured %}Hero Active{% else %}+ Hero{% endif %}
+                                </button>
+                            </form>
+                            <form method="POST" action="{{ url_for('admin.frontpage_toggle', article_id=art.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="slot" value="spotlight">
+                                <button type="submit" class="nr-btn nr-btn--sm {% if art.is_editors_pick %}nr-btn--dark{% endif %}">
+                                    {% if art.is_editors_pick %}Spotlight{% else %}+ Spotlight{% endif %}
+                                </button>
+                            </form>
+                            <form method="POST" action="{{ url_for('admin.frontpage_toggle', article_id=art.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="slot" value="breaking">
+                                <input type="hidden" name="hours" value="{% if art.is_breaking %}0{% else %}6{% endif %}">
+                                <button type="submit" class="nr-btn nr-btn--sm {% if art.is_breaking %}nr-btn--live{% endif %}">
+                                    {% if art.is_breaking %}Breaking Live{% else %}Breaking 6h{% endif %}
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

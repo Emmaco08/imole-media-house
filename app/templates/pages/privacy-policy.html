@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Privacy Policy{% endblock %}
+{% block content %}
+<div class="page-prose" data-reveal>
+    <h1>Privacy Policy</h1>
+    <p class="page-updated">Last updated: {{ current_year }}</p>
+    <p>{{ site_name }} ("we", "us", "our") operates {{ site_url }} (the "Site"). This Privacy Policy explains what information we collect when you visit or create an account on the Site, how we use it, and your choices.</p>
+
+    <h2>Information We Collect</h2>
+    <ul>
+        <li><strong>Account details:</strong> Name, email address, and profile avatar when you register or sign in with Google.</li>
+        <li><strong>Reader interactions:</strong> Comments, likes, and saved bookmarks associated with your account.</li>
+        <li><strong>Technical data:</strong> Basic server logs and anonymised article view metrics used to keep the platform reliable.</li>
+    </ul>
+
+    <h2>Audience and newsletter statistics</h2>
+    <p>We count page visits by device type. For newsletters we record the recipient, send status and, when your email app loads images, the time and device category of the first image request. Email privacy services may load images on your behalf. You can block remote images in your email app or unsubscribe using the link in any newsletter.</p>
+    <h2 id="cookies">Cookies &amp; Sessions</h2>
+    <p>We use essential session cookies to keep signed-in readers authenticated and remember interface preferences such as dismissing announcement tickers.</p>
+
+    <h2>Contact Us</h2>
+    <p>Questions or data deletion requests? Email <a href="mailto:{{ site_email }}">{{ site_email }}</a> or visit our <a href="{{ url_for('main.contact') }}">Contact page</a>.</p>
+</div>
+{% endblock %}

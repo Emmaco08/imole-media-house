@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+
+{% block title %}LIVE: {{ article.title }}{% endblock %}
+
+{% block content %}
+<div class="page-bg">
+    <div class="psg-container" style="max-width:860px;">
+
+        <!-- Live Broadcast Header -->
+        <header class="category-header" style="display:block;" data-reveal>
+            <div style="display:flex;align-items:center;gap:0.75rem;margin-bottom:0.75rem;">
+                <span style="display:inline-flex;align-items:center;gap:0.45rem;background:#DC2626;color:#FFFFFF;padding:0.28rem 0.75rem;border-radius:999px;font-size:0.72rem;font-weight:800;letter-spacing:0.08em;text-transform:uppercase;">
+                    <span class="psg-live-pulse" style="background:#FFFFFF;"></span>
+                    Live Coverage
+                </span>
+                {% if article.category %}
+                <span style="font-size:0.85rem;color:#C7D7F5;font-weight:600;">{{ article.category.name }}</span>
+                {% endif %}
+            </div>
+            <h1 class="category-title">{{ article.title }}</h1>
+            <p class="category-desc">Real-time dispatches from the {{ site_name }} live desk.</p>
+        </header>
+
+        <!-- Live Updates Feed -->
+        <div id="live-feed" class="space-y-4 mb-8">
+            <div id="live-empty" class="section-block" style="text-align:center;padding:3rem 1.5rem;">
+                <div style="width:52px;height:52px;border-radius:50%;background:var(--psg-blue-50);color:var(--psg-blue-600);display:flex;align-items:center;justify-content:center;margin:0 auto 1rem;">
+                    <svg class="w-6 h-6 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                </div>
+                <p style="color:var(--psg-ink-muted);font-weight:600;">Connected to live stream &mdash; waiting for updates...</p>
+            </div>
+        </div>
+
+        <a href="{{ url_for('main.article', slug=article.slug) }}" class="category-page-link">
+            &larr; View full story
+        </a>
+
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/live.js') }}"></script>
+<script>
+    const slug = "{{ article.slug }}";
+    LiveBlog.connect(slug);
+</script>
+{% endblock %}

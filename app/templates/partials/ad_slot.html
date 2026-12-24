@@ -1,0 +1,45 @@
+{% macro bbc_ad_slot(position, slot_id) -%}
+<div data-placement="{{ position }}" style="display:contents"><noscript>
+    {{ render_ad(position, slot_id, get_active_ads(position)[:1]) }}
+</noscript></div>
+{%- endmacro %}
+
+{% macro render_ad(position, slot_id, slot_ads) %}
+{% if slot_ads %}
+<div class="bbc-ad-band bbc-ad-band--{{ position }}" role="region" aria-label="Advertisement">
+    <div class="bbc-ad-inner">
+        <div class="bbc-ad-label-row">
+            <span class="bbc-ad-label">Advertisement</span>
+        </div>
+        <div class="ad-wrapper bbc-ad-wrapper" id="{{ slot_id }}">
+            <div class="ad-slides-container bbc-ad-slides">
+                {% for ad in slot_ads %}
+                    {% if ad.ad_type == 'html' and ad.html_code %}
+                    <div class="ad-slide-link bbc-ad-slide bbc-ad-slide--html {% if loop.first %}active{% endif %}"
+                         data-priority="{{ ad.priority or 0 }}"
+                         data-ad-id="{{ ad.id }}">
+                        {{ ad.html_code | safe }}
+                    </div>
+                    {% else %}
+                    <a href="{{ url_for('admin.ad_click', ad_id=ad.id) }}"
+                       target="_blank" rel="nofollow sponsored noopener"
+                       class="ad-slide-link bbc-ad-slide {% if ad.ad_type == 'motion' %}creative-motion{% endif %} {% if loop.first %}active{% endif %}"
+                       data-priority="{{ ad.priority or 0 }}"
+                       data-ad-id="{{ ad.id }}">
+                        {% if ad.mobile_image_url %}
+                        <picture>
+                            <source media="(max-width: 719px)" srcset="{{ ad.mobile_image_url }}">
+                            <img src="{{ ad.image_url }}" alt="{{ ad.title }}" loading="lazy">
+                        </picture>
+                        {% else %}
+                        <img src="{{ ad.image_url }}" alt="{{ ad.title }}" loading="lazy">
+                        {% endif %}
+                    </a>
+                    {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endmacro %}

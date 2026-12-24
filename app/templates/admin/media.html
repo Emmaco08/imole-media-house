@@ -1,0 +1,304 @@
+{% extends 'admin/base_admin.html' %}
+
+{% block title %}Media Library (R2){% endblock %}
+{% block page_title %}Cloudflare R2 Media Library{% endblock %}
+
+{% block topbar_actions %}
+{% if current_user.role in ('superadmin', 'admin', 'editor') %}
+<button type="button" class="nr-btn nr-btn--dark" id="bulk-clean-logos-btn" onclick="startBulkLogoClean(this)">Auto-Clean Rival Logos</button>
+{% endif %}
+<button type="button" class="nr-btn nr-btn--primary" onclick="document.getElementById('r2-multi-upload').click()">+ Upload Media</button>
+{% endblock %}
+
+{% block content %}
+
+<!-- Live Bulk Rival-Logo Cleaner Progress Banner -->
+<div class="nr-card" id="bulk-clean-banner" style="display:none;margin-bottom:1.1rem;border-left:4px solid var(--nr-ink);">
+    <div class="nr-card-body" style="display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:0.85rem 1.1rem;">
+        <div>
+            <div style="font-size:0.85rem;font-weight:800;color:var(--nr-ink);" id="bulk-clean-title">Scanning live story photos for rival logos...</div>
+            <div style="font-size:0.76rem;color:var(--nr-ink-muted);margin-top:0.2rem;" id="bulk-clean-sub">Checking Guardian plates, BBC branded bars, corner bugs, and agency watermarks.</div>
+        </div>
+        <button type="button" class="nr-btn nr-btn--sm" id="bulk-clean-stop-btn" onclick="stopBulkLogoClean()">Stop</button>
+    </div>
+</div>
+
+<!-- Drag & Drop Cloudflare R2 Upload Zone -->
+<div class="nr-card" style="margin-bottom:1.25rem;">
+    <div class="nr-card-body">
+        <div class="ed-dropzone" id="media-dropzone" onclick="document.getElementById('r2-multi-upload').click()" style="padding:1.5rem;">
+            <input type="file" id="r2-multi-upload" accept="image/*,video/*,.pdf" multiple style="display:none;">
+            <div style="font-size:0.95rem;font-weight:800;color:var(--nr-ink);">Drop photos here or click to upload to Cloudflare R2</div>
+            <div style="font-size:0.78rem;color:var(--nr-ink-muted);margin-top:0.25rem;">
+                Images are automatically resized &amp; compressed to WebP for blazing-fast global delivery.
+                {% if r2_configured %}<strong style="color:var(--nr-green);">R2 Connected ✓</strong>{% endif %}
+            </div>
+            <div id="upload-status" style="margin-top:0.5rem;font-size:0.8rem;font-weight:700;color:var(--nr-crimson);"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Search Filter -->
+<form method="GET" action="{{ url_for('admin.media_library') }}" class="nr-filter-bar">
+    <input type="search" name="search" class="nr-input" style="min-width:240px;flex:1;max-width:360px;"
+           placeholder="Search filename..." value="{{ search or '' }}">
+    <button type="submit" class="nr-btn nr-btn--dark">Search</button>
+    {% if search %}
+    <a href="{{ url_for('admin.media_library') }}" class="nr-btn">Reset</a>
+    {% endif %}
+    <span style="margin-left:auto;font-size:0.78rem;font-weight:700;color:var(--nr-ink-muted);font-variant-numeric:tabular-nums;">
+        {{ "{:,}".format(media.total) }} total assets
+    </span>
+</form>
+
+<!-- Media Grid -->
+<div class="nr-media-grid" id="media-grid">
+    {% for item in media.items %}
+    <div class="nr-media-card">
+        <div class="nr-media-thumb">
+            <img src="{{ item.url }}" alt="{{ item.original_filename or '' }}" loading="lazy">
+        </div>
+        <div class="nr-media-info">
+            <div class="nr-media-name" title="{{ item.original_filename or item.filename }}">{{ item.original_filename or 'Image Asset' }}</div>
+            <div class="nr-media-meta">
+                {% if item.width and item.height %}{{ item.width }}&times;{{ item.height }} &middot; {% endif %}
+                {{ item.created_at|timeago }}
+            </div>
+            <div class="nr-media-actions">
+                <button type="button" class="nr-btn nr-btn--sm" style="flex:1;"
+                        data-url="{{ item.url }}" onclick="copyMediaUrl(this)">Copy URL</button>
+                {% if not item.mime_type or item.mime_type.startswith('image/') %}
+                <button type="button" class="nr-btn nr-btn--sm nr-btn--dark"
+                        data-url="{{ item.url }}"
+                        data-media-id="{{ item.id }}"
+                        onclick="openMediaCardRedactor(this)">Clean Logo</button>
+                {% endif %}
+                <button type="button" class="nr-btn nr-btn--sm nr-btn--danger"
+                        data-delete-url="{{ url_for('admin.delete_media', media_id=item.id) }}"
+                        data-name="{{ item.original_filename or 'this asset' }}"
+                        onclick="deleteMediaItem(this)">Del</button>
+            </div>
+        </div>
+    </div>
+    {% else %}
+    <div class="nr-card" style="grid-column:1/-1;padding:2.5rem;text-align:center;color:var(--nr-ink-muted);">
+        No media assets found. Upload images above to store them on Cloudflare R2.
+    </div>
+    {% endfor %}
+</div>
+
+{% if media.pages > 1 %}
+<div class="nr-card" style="margin-top:1.25rem;">
+    <div class="nr-pagination" style="border-top:none;">
+        <span>Page {{ media.page }} of {{ media.pages }}</span>
+        <div class="nr-page-btns">
+            {% if media.has_prev %}
+            <a href="{{ url_for('admin.media_library', page=media.prev_num, search=search) }}" class="nr-btn nr-btn--sm">&larr; Previous</a>
+            {% endif %}
+            {% if media.has_next %}
+            <a href="{{ url_for('admin.media_library', page=media.next_num, search=search) }}" class="nr-btn nr-btn--sm">Next &rarr;</a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<form method="POST" id="media-delete-form" style="display:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+</form>
+
+{% include 'admin/_image_redactor_modal.html' %}
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+async function uploadFiles(files) {
+    if (!files || !files.length) return;
+    const statusEl = document.getElementById('upload-status');
+    const csrf = document.querySelector('meta[name="studio-csrf"]')?.content || {{ csrf_token() | tojson }};
+    let ok = 0;
+    for (let i = 0; i < files.length; i++) {
+        if (statusEl) statusEl.textContent = `Uploading ${i + 1} of ${files.length}: ${files[i].name}...`;
+        const fd = new FormData();
+        fd.append('file', files[i]);
+        fd.append('csrf_token', csrf);
+        try {
+            const res = await fetch('{{ url_for("admin.upload_media") }}', {
+                method: 'POST',
+                body: fd,
+                headers: { 'X-CSRFToken': csrf },
+            });
+            const data = await res.json();
+            if (res.ok && data.success) ok++;
+        } catch (e) {}
+    }
+    if (statusEl) statusEl.textContent = `Uploaded ${ok} of ${files.length} file(s).`;
+    if (window.nrToast) {
+        window.nrToast(
+            ok > 0 ? `Uploaded ${ok} of ${files.length} file(s) to Cloudflare R2.` : 'Upload failed. Please check the file format.',
+            ok > 0 ? 'success' : 'error'
+        );
+    }
+    await window.psgAdminRefresh(window.location.href, { preserveScroll: true });
+}
+
+document.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'r2-multi-upload') {
+        uploadFiles(e.target.files);
+    }
+});
+document.addEventListener('dragover', (e) => {
+    const zone = e.target.closest && e.target.closest('#media-dropzone');
+    if (!zone) return;
+    e.preventDefault();
+    zone.classList.add('is-drag');
+});
+document.addEventListener('dragleave', (e) => {
+    const zone = e.target.closest && e.target.closest('#media-dropzone');
+    if (zone && !zone.contains(e.relatedTarget)) zone.classList.remove('is-drag');
+});
+document.addEventListener('drop', (e) => {
+    const zone = e.target.closest && e.target.closest('#media-dropzone');
+    if (!zone) return;
+    e.preventDefault();
+    zone.classList.remove('is-drag');
+    uploadFiles(e.dataTransfer.files);
+});
+
+function copyMediaUrl(btn) {
+    const url = btn.dataset.url;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+            if (window.nrToast) window.nrToast('CDN URL copied to clipboard!', 'success');
+        }).catch(() => {});
+    }
+}
+
+function openMediaCardRedactor(btn) {
+    if (typeof window.openImageRedactor !== 'function') return;
+    window.openImageRedactor({
+        url: btn.dataset.url || '',
+        mediaId: btn.dataset.mediaId ? Number(btn.dataset.mediaId) : null,
+        showReplaceArticles: true,
+        onApplied: function () {
+            setTimeout(() => window.psgAdminRefresh(window.location.href, { preserveScroll: true }), 220);
+        }
+    });
+}
+
+async function deleteMediaItem(btn) {
+    const ok = await window.psgAdminConfirm(
+        `Delete "${btn.dataset.name}" from the Media Library and Cloudflare R2?`,
+        { danger: true, title: 'Delete media asset?', confirmLabel: 'Delete' }
+    );
+    if (!ok) return;
+    const f = document.getElementById('media-delete-form');
+    f.action = btn.dataset.deleteUrl;
+    await window.psgAdminSubmit(f, {
+        submitter: btn,
+        targetRow: btn.closest('.nr-media-card'),
+        isDelete: true,
+    });
+}
+
+window._psgBulkCleanStop = false;
+window._psgBulkCleanRunning = false;
+
+function stopBulkLogoClean() {
+    window._psgBulkCleanStop = true;
+    const stopBtn = document.getElementById('bulk-clean-stop-btn');
+    if (stopBtn) {
+        stopBtn.disabled = true;
+        stopBtn.textContent = 'Stopping...';
+    }
+}
+
+async function startBulkLogoClean(btn) {
+    if (window._psgBulkCleanRunning) return;
+    const ok = await window.psgAdminConfirm(
+        'Scan recent published story photos and automatically erase rival news outlet corner logos, Guardian plates, BBC branded bars, and agency watermarks? Clean photos stay untouched.',
+        { title: 'Auto-clean rival logos on live stories?', confirmLabel: 'Scan & Clean Now' }
+    );
+    if (!ok) return;
+
+    const endpoint = {{ url_for('admin.auto_clean_existing_media') | tojson }};
+    const csrf = document.querySelector('meta[name="studio-csrf"]')?.content || {{ csrf_token() | tojson }};
+    const banner = document.getElementById('bulk-clean-banner');
+    const titleEl = document.getElementById('bulk-clean-title');
+    const subEl = document.getElementById('bulk-clean-sub');
+    const stopBtn = document.getElementById('bulk-clean-stop-btn');
+
+    window._psgBulkCleanRunning = true;
+    window._psgBulkCleanStop = false;
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Cleaning...';
+    }
+    if (banner) banner.style.display = 'block';
+    if (stopBtn) {
+        stopBtn.style.display = '';
+        stopBtn.disabled = false;
+        stopBtn.textContent = 'Stop';
+    }
+
+    let offset = 0;
+    const batchSize = 8;
+    const maxStories = 80;
+    let totalScanned = 0;
+    let totalCleaned = 0;
+    let hadError = false;
+
+    try {
+        while (!window._psgBulkCleanStop && offset < maxStories) {
+            if (titleEl) {
+                titleEl.textContent = `Scanning live stories (${totalScanned} checked · ${totalCleaned} logo${totalCleaned === 1 ? '' : 's'} cleaned)...`;
+            }
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+                body: JSON.stringify({ offset, limit: batchSize })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Bulk logo scan failed.');
+            }
+            totalScanned += Number(data.scanned || 0);
+            totalCleaned += Number(data.cleaned || 0);
+            if (subEl && Array.isArray(data.details) && data.details.length) {
+                const latest = data.details[data.details.length - 1];
+                subEl.textContent = `Last cleaned: "${latest.title || latest.slug}" (${(latest.kinds || ['logo']).join(', ')})`;
+            }
+            offset = Number(data.next_offset || (offset + batchSize));
+            if (!data.has_more || !data.scanned) break;
+        }
+    } catch (err) {
+        hadError = true;
+        if (window.nrToast) window.nrToast(err.message || 'Bulk logo clean encountered an error.', 'error');
+    } finally {
+        window._psgBulkCleanRunning = false;
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Auto-Clean Rival Logos';
+        }
+        if (titleEl) {
+            titleEl.textContent = window._psgBulkCleanStop
+                ? `Scan stopped — checked ${totalScanned} stories, cleaned ${totalCleaned} rival logo photo(s).`
+                : `Scan complete — checked ${totalScanned} live stories, cleaned ${totalCleaned} rival logo photo(s).`;
+        }
+        if (stopBtn) stopBtn.style.display = 'none';
+        if (!hadError && window.nrToast) {
+            window.nrToast(
+                totalCleaned > 0
+                    ? `Erased rival logos from ${totalCleaned} live story photo(s) across ${totalScanned} checked.`
+                    : `Scanned ${totalScanned} recent live stories — all photos are clean!`,
+                'success'
+            );
+        }
+        if (totalCleaned > 0 && typeof window.psgAdminRefresh === 'function') {
+            setTimeout(() => window.psgAdminRefresh(window.location.href, { preserveScroll: true }), 400);
+        }
+    }
+}
+</script>
+{% endblock %}

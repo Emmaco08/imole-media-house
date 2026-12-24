@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block title %}Corrections Policy{% endblock %}
+{% block seo %}
+{%- set _cor_desc = site_name ~ ' Corrections Policy — how to report factual errors and how our editorial desk reviews and publishes transparent corrections.' -%}
+<meta name="description" content="{{ _cor_desc }}">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta property="og:site_name" content="{{ site_name }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Corrections Policy | {{ site_name }}">
+<meta property="og:description" content="{{ _cor_desc }}">
+<meta property="og:url" content="{{ canonical }}">
+<meta property="og:image" content="{{ site_url }}{{ url_for('main.og_site_jpeg', v='5') }}">
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": {{ ('Corrections Policy | ' ~ site_name) | tojson }},
+    "description": {{ _cor_desc | tojson }},
+    "url": {{ canonical | tojson }},
+    "publisher": {"@id": {{ (site_url ~ '/#publisher') | tojson }}}
+}
+</script>
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Home", "item": {{ (site_url ~ '/') | tojson }}},
+        {"@type": "ListItem", "position": 2, "name": "Corrections Policy", "item": {{ canonical | tojson }}}
+    ]
+}
+</script>
+{% endblock %}
+{% block content %}
+<div class="page-prose" data-reveal>
+    <h1>Corrections</h1>
+    <p>Accuracy is foundational to {{ site_name }}. When an error is verified, we correct it promptly and transparently.</p>
+
+    <h2>Report an Error</h2>
+    <p>Email <a href="mailto:{{ site_email }}">{{ site_email }}</a> with:</p>
+    <ul>
+        <li>The full URL or headline of the article.</li>
+        <li>The specific statement that needs review.</li>
+        <li>Supporting evidence or official source link where available.</li>
+    </ul>
+</div>
+{% endblock %}

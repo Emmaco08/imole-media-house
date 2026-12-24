@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+     xmlns:atom="http://www.w3.org/2005/Atom"
+     xmlns:media="http://search.yahoo.com/mrss/"
+     xmlns:dc="http://purl.org/dc/elements/1.1/"
+     xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+    <title>{{ site_name }}</title>
+    <link>{{ site_url }}/</link>
+    <description>{{ site_description }}</description>
+    <language>en</language>
+    <copyright>© {{ current_year }} {{ site_name }}</copyright>
+    {% if last_build_date %}<lastBuildDate>{{ last_build_date }}</lastBuildDate>{% endif %}
+    <image>
+        <url>{{ site_url }}/static/images/apple-touch-icon.png</url>
+        <title>{{ site_name }}</title>
+        <link>{{ site_url }}/</link>
+    </image>
+    <atom:link href="{{ site_url }}/feed.xml" rel="self" type="application/rss+xml"/>
+    {% for item in stories %}
+    {% set _img = item.featured_image or (site_url ~ '/og/article/' ~ item.slug ~ '.png') %}
+    <item>
+        <title>{{ item.display_title }}</title>
+        <link>{{ site_url }}/article/{{ item.slug }}</link>
+        <guid isPermaLink="true">{{ site_url }}/article/{{ item.slug }}</guid>
+        <description>{{ item.get_excerpt(260) }}</description>
+        {% if item.author %}<dc:creator>{{ item.author.name }}</dc:creator>{% endif %}
+        <pubDate>{{ rss_date(item.published_at) }}</pubDate>
+        {% if item.category %}<category>{{ item.category.name }}</category>{% endif %}
+        <media:content url="{{ _img }}" medium="image" width="1200" height="630"/>
+        <media:thumbnail url="{{ _img }}"/>
+        <content:encoded><![CDATA[<p>{{ item.get_excerpt(360) }}</p><p><a href="{{ site_url }}/article/{{ item.slug }}">Read the full report on {{ site_name }}</a></p>]]></content:encoded>
+    </item>
+    {% endfor %}
+</channel>
+</rss>

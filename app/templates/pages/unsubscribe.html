@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% from 'partials/brand_logo.html' import psg_logo %}
+{% block title %}Manage Subscription{% endblock %}
+
+{% block content %}
+<div class="bbc-auth-screen">
+    <div class="bbc-unsub-card">
+        <div class="bbc-auth-logo">
+            {{ psg_logo(variant='light', size='md', show_motto=false, show_wordmark=true) }}
+        </div>
+
+        {% if status_state == 'not_found' %}
+            <div class="bbc-sub-eyebrow">Subscription Link</div>
+            <h1 class="bbc-auth-title">Link not recognised</h1>
+            <p class="bbc-auth-lead">This unsubscribe link is invalid or has already been removed. If you still receive briefings, contact <a href="mailto:{{ site_email }}">{{ site_email }}</a>.</p>
+            <a href="{{ url_for('main.index') }}" class="bbc-auth-primary-btn">Return to {{ site_name }}</a>
+
+        {% elif status_state == 'confirm' %}
+            <div class="bbc-sub-eyebrow">Email Preferences</div>
+            <h1 class="bbc-auth-title">Unsubscribe from briefings?</h1>
+            <p class="bbc-auth-lead">
+                Confirm below to stop receiving {{ site_name }} newsletter briefings at <strong>{{ subscriber.email }}</strong>. You can still sign in to your account anytime.
+            </p>
+            <form method="POST" class="bbc-auth-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="unsubscribe">
+                <button type="submit" class="bbc-auth-primary-btn">Confirm Unsubscribe</button>
+                <a href="{{ url_for('main.index') }}" class="bbc-auth-secondary-btn">Keep my subscription</a>
+            </form>
+
+        {% elif status_state in ('unsubscribed', 'already_unsubscribed') %}
+            <div class="bbc-sub-eyebrow">Unsubscribed</div>
+            <h1 class="bbc-auth-title">You have been unsubscribed</h1>
+            <p class="bbc-auth-lead">
+                <strong>{{ subscriber.email }}</strong> will no longer receive {{ site_name }} email briefings. Changed your mind?
+            </p>
+            <form method="POST" class="bbc-auth-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="resubscribe">
+                <button type="submit" class="bbc-auth-secondary-btn">Re-subscribe my email</button>
+                <a href="{{ url_for('main.index') }}" class="bbc-auth-primary-btn">Back to Front Page</a>
+            </form>
+
+        {% elif status_state == 'resubscribed' %}
+            <div class="bbc-sub-eyebrow bbc-sub-eyebrow--ok">Welcome Back</div>
+            <h1 class="bbc-auth-title">Subscription restored</h1>
+            <p class="bbc-auth-lead">
+                <strong>{{ subscriber.email }}</strong> is active again for {{ site_name }} news briefings.
+            </p>
+            <a href="{{ url_for('main.index') }}" class="bbc-auth-primary-btn">Back to Front Page</a>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,60 @@
+{% extends 'admin/base_admin.html' %}
+
+{% block title %}Comments{% endblock %}
+{% block page_title %}Comments{% endblock %}
+
+{% block content %}
+
+<div class="nr-tabs">
+    <a href="{{ url_for('admin.comments') }}" class="nr-tab {% if not status_filter %}is-active{% endif %}">
+        All <span class="nr-tab-count">{{ counts.all }}</span>
+    </a>
+    <a href="{{ url_for('admin.comments', status='pending') }}" class="nr-tab {% if status_filter == 'pending' %}is-active{% endif %}">
+        Pending Review <span class="nr-tab-count">{{ counts.pending }}</span>
+    </a>
+    <a href="{{ url_for('admin.comments', status='approved') }}" class="nr-tab {% if status_filter == 'approved' %}is-active{% endif %}">
+        Approved <span class="nr-tab-count">{{ counts.approved }}</span>
+    </a>
+</div>
+
+<section class="nr-card comment-desk">
+    <div class="nr-card-head">
+        <h2>Reader discussion</h2>
+        <input type="search" class="nr-input" id="filter-comments" placeholder="Filter this page" aria-label="Filter comments on this page">
+    </div>
+    <p class="nr-card-body">Clear comments appear immediately. The queue holds links, contact details and possible abuse for review. Obvious scam promotions and link floods are discarded.</p>
+    {% for c in comments.items %}
+    <article class="moderation-item">
+        <header><strong>{{ c.user.name if c.user else 'Reader' }}</strong> · {{ c.created_at|timeago }} <span class="nr-badge">{{ 'Approved' if c.is_approved else 'Needs review' }}</span></header>
+        <p>{{ c.body }}</p>
+        {% if c.article %}<a href="{{ url_for('main.article',slug=c.article.slug) }}#comments-section">{{ c.article.title }}</a>{% endif %}
+        <div class="moderation-actions">
+                        {% if not c.is_approved %}
+                        <form method="POST" action="{{ url_for('admin.approve_comment', comment_id=c.id) }}" style="display:inline;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="nr-btn nr-btn--sm nr-btn--success">Approve</button>
+                        </form>
+                        {% endif %}
+                        <form method="POST" action="{{ url_for('admin.delete_comment', comment_id=c.id) }}" style="display:inline;" data-confirm="Delete this comment permanently?">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="nr-btn nr-btn--sm nr-btn--danger">Delete</button>
+                        </form>
+        </div>
+    </article>
+    {% else %}<p class="nr-card-body">No comments in this queue.</p>{% endfor %}
+    {% if comments.pages > 1 %}
+    <div class="nr-pagination">
+        <span>Page {{ comments.page }} of {{ comments.pages }}</span>
+        <div class="nr-page-btns">
+            {% if comments.has_prev %}
+            <a href="{{ url_for('admin.comments', page=comments.prev_num, status=status_filter) }}" class="nr-btn nr-btn--sm">&larr; Previous</a>
+            {% endif %}
+            {% if comments.has_next %}
+            <a href="{{ url_for('admin.comments', page=comments.next_num, status=status_filter) }}" class="nr-btn nr-btn--sm">Next &rarr;</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</section>
+
+{% endblock %}

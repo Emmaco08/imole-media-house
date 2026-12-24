@@ -1,0 +1,457 @@
+{% extends 'base.html' %}
+{% from 'partials/brand_logo.html' import psg_logo %}
+{% block title %}{% if mode == 'register' %}Create Account{% else %}Sign In{% endif %}{% endblock %}
+
+{% block content %}
+<div class="bbc-auth-screen">
+    <div class="bbc-auth-container">
+
+        <!-- Left BBC Account Panel -->
+        <div class="bbc-auth-panel">
+            <a href="{{ url_for('main.index') }}" class="account-close" aria-label="Close">×</a>
+            <a class="account-mark" href="{{ url_for('main.index') }}" aria-label="{{ site_name }}" style="display:inline-flex;align-items:center;gap:0.5rem;text-decoration:none;">
+                {{ psg_logo(variant='dark', size='md', show_motto=false, show_wordmark=true) }}
+            </a>
+            <!-- Animated 2-Step BBC Progress Rail -->
+            <div class="bbc-step-rail sr-only" aria-live="polite">
+                <div class="bbc-step-meta">
+                    <span id="bbc-step-label">Step 1 of 2 &middot; Enter your email</span>
+                    <span class="bbc-step-badge">Passwordless</span>
+                </div>
+                <div class="bbc-step-track">
+                    <div class="bbc-step-fill" id="bbc-step-fill" style="width: 50%;"></div>
+                </div>
+            </div>
+
+            <!-- STEP 1: GOOGLE + EMAIL OTP -->
+            <div id="otp-step-email">
+                <h1 class="bbc-auth-title">
+                    {% if mode == 'register' %}
+                    Create your {{ site_name }} account
+                    {% else %}
+                    Enter your email address to sign in or create an account
+                    {% endif %}
+                </h1>
+                <p class="sr-only">We'll email you a six-digit code. No password needed.</p>
+
+                <div id="otp-error-box" class="bbc-auth-alert bbc-auth-alert--error" hidden role="alert"></div>
+
+                <form id="otp-send-form" class="bbc-auth-form">
+                    <div id="identity-fields">
+                    {% if mode == 'register' %}
+                    <div class="bbc-field">
+                        <label for="otp-first-name">First name <span class="bbc-field-opt">(optional)</span></label>
+                        <div class="bbc-input-shell">
+                            <input type="text" id="otp-first-name" maxlength="120" name="first_name" autocomplete="given-name" placeholder="e.g. Chidinma">
+                            <span class="bbc-input-bar" aria-hidden="true"></span>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <div class="bbc-field">
+                        <label for="otp-email" class="sr-only">Email address</label>
+                        <div class="bbc-input-shell">
+                            <input type="email" id="otp-email" name="email" required autofocus autocomplete="email" placeholder="Email">
+                            <span class="bbc-input-bar" aria-hidden="true"></span>
+                        </div>
+                    </div>
+
+                    </div>
+                    {% if mode == 'register' %}
+                    <fieldset id="newsletter-choice" hidden disabled>
+                        <legend tabindex="-1">Would you like to receive news and daily briefings by email from {{ site_name }}?</legend>
+                        <div class="choice-row">
+                            <label><input type="radio" required name="subscribe" value="yes" id="otp-subscribe">Yes, I want emails</label>
+                            <label><input type="radio" name="subscribe" value="no">No thanks</label>
+                        </div>
+                        <p>By registering, you agree to our <a href="{{ url_for('main.terms_of_service') }}">Terms of Use</a>. Read our <a href="{{ url_for('main.privacy_policy') }}">Privacy Policy</a>.</p>
+                        <button type="button" class="bbc-link-btn" id="change-details">Edit details</button>
+                    </fieldset>
+                    {% endif %}
+                    <button type="submit" class="bbc-auth-primary-btn" id="otp-send-btn">
+                        <span class="bbc-btn-spinner" aria-hidden="true"></span>
+                        <span class="bbc-btn-label">Continue</span>
+                        <svg class="bbc-btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                    </button>
+                </form>
+
+                {% if google_oauth_enabled %}
+                <div class="bbc-auth-sep"><span>or</span></div>
+                <a href="{{ url_for('auth.google_login', next=next_url) }}" class="bbc-google-btn">
+                    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/>
+                        <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                        <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+                        <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                    </svg>
+                    <span>Continue with Google</span>
+                    <svg class="bbc-btn-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                </a>
+                {% endif %}
+                <a class="account-help" href="{{ url_for('main.contact') }}">Get help signing in</a>
+                <!-- Switch Register / Sign In -->
+                <div class="bbc-auth-switch">
+                    {% if mode == 'register' %}
+                    <span>Already have an account?</span>
+                    <a href="{{ url_for('auth.login', next=next_url) }}">Sign in</a>
+                    {% else %}
+                    <span>New to {{ site_name }}?</span>
+                    <a href="{{ url_for('auth.register', next=next_url) }}">Register for free</a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- STEP 2: 6-DIGIT VERIFICATION CODE ENTRY -->
+            <div id="otp-step-verify" hidden>
+                <button type="button" class="bbc-auth-back" id="otp-back-btn">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><polyline points="15 18 9 12 15 6"/></svg>
+                    <span>Change email address</span>
+                </button>
+
+                <h1 class="bbc-auth-title">Check your inbox</h1>
+                <p class="bbc-auth-lead">
+                    We sent a 6-digit security code to <strong id="otp-sent-to"></strong>. Enter or paste the code below to sign in instantly.
+                </p>
+
+                <div id="otp-verify-error" class="bbc-auth-alert bbc-auth-alert--error" hidden role="alert"></div>
+                <div id="otp-verify-info" class="bbc-auth-alert bbc-auth-alert--info" hidden role="status"></div>
+
+                <form id="otp-verify-form" class="bbc-auth-form" novalidate>
+                    <div class="bbc-otp-boxes" id="otp-boxes" role="group" aria-label="6-digit verification code">
+                        {% for i in range(6) %}
+                        <input type="text"
+                               inputmode="numeric"
+                               pattern="[0-9]*"
+                               maxlength="{{ 6 if loop.first else 1 }}"
+                               class="bbc-otp-digit"
+                               style="--i: {{ i }};"
+                               autocomplete="{% if loop.first %}one-time-code{% else %}off{% endif %}"
+                               aria-label="Digit {{ loop.index }} of 6"
+                               data-idx="{{ i }}">
+                        {% endfor %}
+                    </div>
+
+                    <button type="submit" class="bbc-auth-primary-btn" id="otp-verify-btn">
+                        <span class="bbc-btn-spinner" aria-hidden="true"></span>
+                        <span class="bbc-btn-label">Verify &amp; Sign In</span>
+                        <svg class="bbc-btn-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                    </button>
+                </form>
+
+                <div class="bbc-otp-resend-row">
+                    <span id="otp-timer-text">You can request a new code in <strong>40s</strong></span>
+                    <button type="button" id="otp-resend-btn" class="bbc-link-btn" hidden>Resend verification code</button>
+                </div>
+            </div>
+
+            <!-- STEP 3: ANIMATED VERIFIED SUCCESS STATE -->
+            <div id="otp-step-success" class="bbc-auth-success" hidden>
+                <div class="bbc-success-ring" aria-hidden="true">
+                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square">
+                        <polyline class="bbc-check-path" points="4 12.5 9.5 18 20 6.5"/>
+                    </svg>
+                </div>
+                <h2 class="bbc-auth-title" style="margin-bottom:0.4rem;">Verified &amp; signed in</h2>
+                <p class="bbc-auth-lead" style="margin-bottom:0;">Taking you to {{ site_name }} now&hellip;</p>
+            </div>
+        </div>
+
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const CSRF_TOKEN = {{ csrf_token() | tojson }};
+    const AUTH_MODE = {{ (mode or 'login') | tojson }};
+    const NEXT_URL = {{ (next_url or '') | tojson }};
+    const SEND_URL = {{ url_for('auth.send_otp') | tojson }};
+    const VERIFY_URL = {{ url_for('auth.verify_otp') | tojson }};
+
+    const stepEmail = document.getElementById('otp-step-email');
+    const stepVerify = document.getElementById('otp-step-verify');
+    const stepSuccess = document.getElementById('otp-step-success');
+    const stepLabel = document.getElementById('bbc-step-label');
+    const stepFill = document.getElementById('bbc-step-fill');
+
+    const sendForm = document.getElementById('otp-send-form');
+    const verifyForm = document.getElementById('otp-verify-form');
+    const emailInput = document.getElementById('otp-email');
+    const nameInput = document.getElementById('otp-first-name');
+    const subInput = document.getElementById('otp-subscribe');
+    const sendBtn = document.getElementById('otp-send-btn');
+    const verifyBtn = document.getElementById('otp-verify-btn');
+    const backBtn = document.getElementById('otp-back-btn');
+    const resendBtn = document.getElementById('otp-resend-btn');
+    const timerText = document.getElementById('otp-timer-text');
+    const sentToEl = document.getElementById('otp-sent-to');
+    const errBox = document.getElementById('otp-error-box');
+    const verifyErr = document.getElementById('otp-verify-error');
+    const verifyInfo = document.getElementById('otp-verify-info');
+    const digits = Array.from(document.querySelectorAll('.bbc-otp-digit'));
+
+    let activeEmail = '';
+    let countdownTimer = null;
+
+    function showBox(el, msg) {
+        if (!el) return;
+        el.textContent = msg;
+        el.hidden = !msg;
+    }
+
+    function shake(el) {
+        if (!el) return;
+        el.classList.remove('bbc-shake');
+        void el.offsetWidth;
+        el.classList.add('bbc-shake');
+    }
+
+    function setBtnLoading(btn, loading, labelText) {
+        if (!btn) return;
+        btn.disabled = loading;
+        btn.classList.toggle('is-loading', loading);
+        const lbl = btn.querySelector('.bbc-btn-label');
+        if (lbl && labelText) lbl.textContent = labelText;
+    }
+
+    function setStepUI(step) {
+        if (step === 1) {
+            stepEmail.hidden = false;
+            stepVerify.hidden = true;
+            stepSuccess.hidden = true;
+            stepLabel.textContent = 'Step 1 of 2 · Enter your email';
+            stepFill.style.width = '50%';
+        } else if (step === 2) {
+            stepEmail.hidden = true;
+            stepVerify.hidden = false;
+            stepSuccess.hidden = true;
+            stepLabel.textContent = choice ? 'Step 3 of 3 · Verify email' : 'Step 2 of 2 · Verify email';
+            stepFill.style.width = '100%';
+        } else if (step === 3) {
+            stepEmail.hidden = true;
+            stepVerify.hidden = true;
+            stepSuccess.hidden = false;
+            stepLabel.textContent = 'Verified · Signing you in';
+            stepFill.style.width = '100%';
+            stepFill.classList.add('is-done');
+        }
+    }
+
+    function startCooldown(sec) {
+        if (countdownTimer) clearInterval(countdownTimer);
+        let left = sec || 40;
+        resendBtn.hidden = true;
+        timerText.hidden = false;
+        timerText.innerHTML = `You can request a new code in <strong>${left}s</strong>`;
+        countdownTimer = setInterval(() => {
+            left -= 1;
+            if (left <= 0) {
+                clearInterval(countdownTimer);
+                timerText.hidden = true;
+                resendBtn.hidden = false;
+            } else {
+                timerText.innerHTML = `You can request a new code in <strong>${left}s</strong>`;
+            }
+        }, 1000);
+    }
+
+    async function requestCode(isResend) {
+        const email = (isResend ? activeEmail : (emailInput.value || '')).trim().toLowerCase();
+        if (!email || !email.includes('@')) {
+            showBox(errBox, 'Please enter a valid email address.');
+            shake(emailInput);
+            emailInput.focus();
+            return;
+        }
+        showBox(errBox, '');
+        showBox(verifyErr, '');
+        showBox(verifyInfo, '');
+
+        if (isResend) {
+            resendBtn.disabled = true;
+        } else {
+            setBtnLoading(sendBtn, true, 'Sending verification code...');
+        }
+
+        try {
+            const res = await fetch(SEND_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+                body: JSON.stringify({
+                    email: email,
+                    first_name: nameInput ? (nameInput.value || '').trim() : '',
+                    purpose: AUTH_MODE,
+                    subscribe: subInput ? !!subInput.checked : false,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                const msg = data.error || 'Could not send verification code. Please try again.';
+                showBox(isResend ? verifyErr : errBox, msg);
+                shake(isResend ? document.getElementById('otp-boxes') : emailInput);
+                return;
+            }
+
+            activeEmail = data.email || email;
+            sentToEl.textContent = activeEmail;
+            setStepUI(2);
+            digits.forEach(d => { d.value = ''; d.classList.remove('is-filled'); });
+            setTimeout(() => digits[0] && digits[0].focus(), 80);
+            startCooldown(data.cooldown_sec || 40);
+            if (isResend) showBox(verifyInfo, 'A fresh 6-digit verification code has been sent.');
+        } catch (err) {
+            showBox(isResend ? verifyErr : errBox, 'Connection error. Please check your internet and try again.');
+        } finally {
+            if (isResend) {
+                resendBtn.disabled = false;
+            } else {
+                setBtnLoading(sendBtn, false, choice ? 'Register' : 'Continue');
+            }
+        }
+    }
+
+    async function submitCode() {
+        if (verifyBtn.disabled) return;
+        const code = digits.map(d => (d.value || '').trim()).join('');
+        if (code.length !== 6) {
+            showBox(verifyErr, 'Please enter all 6 digits from your email.');
+            shake(document.getElementById('otp-boxes'));
+            const firstEmpty = digits.find(d => !d.value) || digits[0];
+            if (firstEmpty) firstEmpty.focus();
+            return;
+        }
+        showBox(verifyErr, '');
+        setBtnLoading(verifyBtn, true, 'Verifying code...');
+
+        try {
+            const res = await fetch(VERIFY_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+                body: JSON.stringify({
+                    email: activeEmail,
+                    code: code,
+                    next: NEXT_URL,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showBox(verifyErr, data.error || 'Incorrect code. Please try again.');
+                shake(document.getElementById('otp-boxes'));
+                setBtnLoading(verifyBtn, false, 'Verify & Sign In');
+                return;
+            }
+            setStepUI(3);
+            setTimeout(() => {
+                window.location.href = data.redirect_url || '/';
+            }, 520);
+        } catch (err) {
+            showBox(verifyErr, 'Network error while verifying. Please try again.');
+            setBtnLoading(verifyBtn, false, 'Verify & Sign In');
+        }
+    }
+
+    const choice = document.getElementById('newsletter-choice');
+    function showChoice(show) {
+        choice.hidden = choice.disabled = !show;
+        stepEmail.classList.toggle('choosing', show);
+        sendBtn.querySelector('.bbc-btn-label').textContent = show ? 'Register' : 'Continue';
+        stepLabel.textContent = show ? 'Step 2 of 3 · Email preferences' : 'Step 1 of 3 · Your details';
+        stepFill.style.width = show ? '66%' : '33%';
+        (show ? choice.querySelector('legend') : emailInput).focus();
+    }
+    if (choice) {
+        showChoice(false);
+        document.getElementById('change-details').onclick = () => showChoice(false);
+    }
+    if (sendForm) {
+        sendForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            if (sendBtn.disabled) return;
+            if (choice && choice.hidden) return showChoice(true);
+            requestCode(false);
+        });
+    }
+    if (verifyForm) {
+        verifyForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            submitCode();
+        });
+    }
+    if (backBtn) {
+        backBtn.addEventListener('click', () => {
+            setStepUI(1);
+            if (choice) showChoice(false);
+            if (emailInput) emailInput.focus();
+        });
+    }
+    if (resendBtn) {
+        resendBtn.addEventListener('click', () => requestCode(true));
+    }
+
+    // Tactile 6-digit input navigation & instant paste support
+    digits.forEach((input, idx) => {
+        input.addEventListener('input', () => {
+            const clean = (input.value || '').replace(/\D/g, '');
+            if (clean.length > 1) {
+                clean.slice(0, 6).split('').forEach((ch, offset) => {
+                    if (digits[offset]) {
+                        digits[offset].value = ch;
+                        digits[offset].classList.add('is-filled');
+                    }
+                });
+                const nextFocus = digits[Math.min(clean.length, 5)];
+                if (nextFocus) nextFocus.focus();
+                if (clean.length >= 6) submitCode();
+                return;
+            }
+            input.value = clean;
+            input.classList.toggle('is-filled', clean.length === 1);
+            if (clean && idx < 5) digits[idx + 1].focus();
+            if (digits.every(d => d.value.length === 1)) submitCode();
+        });
+
+        input.addEventListener('keydown', (e) => {
+            if (e.key === 'Backspace' && !input.value && idx > 0) {
+                digits[idx - 1].value = '';
+                digits[idx - 1].classList.remove('is-filled');
+                digits[idx - 1].focus();
+            } else if (e.key === 'ArrowLeft' && idx > 0) {
+                digits[idx - 1].focus();
+            } else if (e.key === 'ArrowRight' && idx < 5) {
+                digits[idx + 1].focus();
+            }
+        });
+
+        input.addEventListener('paste', (e) => {
+            const text = (e.clipboardData || window.clipboardData).getData('text') || '';
+            const nums = text.replace(/\D/g, '').slice(0, 6);
+            if (nums.length >= 2) {
+                e.preventDefault();
+                nums.split('').forEach((ch, offset) => {
+                    if (digits[offset]) {
+                        digits[offset].value = ch;
+                        digits[offset].classList.add('is-filled');
+                    }
+                });
+                if (nums.length === 6) submitCode();
+                else if (digits[nums.length]) digits[nums.length].focus();
+            }
+        });
+    });
+
+    // Staff password Show/Hide toggle
+    document.querySelectorAll('.bbc-pw-toggle').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const target = document.getElementById(btn.dataset.pwTarget);
+            if (!target) return;
+            const show = target.type === 'password';
+            target.type = show ? 'text' : 'password';
+            btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+            const txt = btn.querySelector('.bbc-pw-text');
+            if (txt) txt.textContent = show ? 'Hide' : 'Show';
+        });
+    });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,137 @@
+{% extends 'admin/base_admin.html' %}
+
+{% block title %}Newsroom Analytics{% endblock %}
+{% block page_title %}Analytics{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('admin.export_articles_csv') }}" class="nr-btn nr-btn--sm nr-btn--primary">Export Catalog CSV ↓</a>
+{% endblock %}
+
+{% block content %}
+<div class="nr-kpi-grid">
+    <div class="nr-kpi nr-kpi--blue">
+        <div class="nr-kpi-top"><span class="nr-kpi-label">7-Day Story Views</span><span class="nr-kpi-dot"></span></div>
+        <div class="nr-kpi-value">{{ "{:,}".format(views_7d) }}</div>
+        <div class="nr-kpi-sub">Active reader traffic (last 7 days)</div>
+    </div>
+    <div class="nr-kpi nr-kpi--green">
+        <div class="nr-kpi-top"><span class="nr-kpi-label">30-Day Story Views</span><span class="nr-kpi-dot"></span></div>
+        <div class="nr-kpi-value">{{ "{:,}".format(views_30d) }}</div>
+        <div class="nr-kpi-sub">Monthly readership volume</div>
+    </div>
+    <div class="nr-kpi">
+        <div class="nr-kpi-top"><span class="nr-kpi-label">Published Stories</span><span class="nr-kpi-dot"></span></div>
+        <div class="nr-kpi-value">{{ "{:,}".format(total_published) }}</div>
+        <div class="nr-kpi-sub">Live articles indexed</div>
+    </div>
+    <div class="nr-kpi nr-kpi--amber">
+        <div class="nr-kpi-top"><span class="nr-kpi-label">Reader Engagement</span><span class="nr-kpi-dot"></span></div>
+        <div class="nr-kpi-value">{{ "{:,}".format(total_likes + total_bookmarks + total_comments) }}</div>
+        <div class="nr-kpi-sub">{{ total_likes }} likes &middot; {{ total_bookmarks }} saves &middot; {{ total_comments }} comments</div>
+    </div>
+</div>
+
+<section class="nr-card audience-panel">
+    <div class="nr-card-head"><h2>Page views by device</h2><span>Last 30 days</span></div>
+    <div class="nr-card-body">
+        {% set total = devices | sum(attribute='visits') %}
+        {% for device, views in devices %}
+        <div class="device-row">
+            <span>{{ device }}</span><meter min="0" max="{{ total }}" value="{{ views }}" aria-label="{{ device }} page views"></meter>
+            <strong>{{ views }} · {{ (views * 100 / total)|round(1) }}%</strong>
+        </div>
+        {% else %}Waiting for the first page views.{% endfor %}
+    </div>
+</section>
+<div class="nr-dash-grid">
+    <section class="nr-card">
+        <div class="nr-card-head">
+            <h2>7-Day Publishing Velocity</h2>
+            <span class="nr-muted-note">Daily published dispatches</span>
+        </div>
+        <div class="nr-card-body">
+            {% set max_c = (trend_counts | max) if trend_counts else 1 %}
+            {% set safe_max = max_c if max_c > 0 else 1 %}
+            <div class="nr-chart-bars">
+                {% for day in trend_days %}
+                {% set cnt = trend_counts[loop.index0] %}
+                {% set pct = ((cnt / safe_max) * 100) | round | int %}
+                <div class="nr-chart-col">
+                    <span class="nr-chart-val">{{ cnt }}</span>
+                    <div class="nr-chart-bar" style="height: {{ pct if pct > 8 else 8 }}%;"></div>
+                    <span class="nr-chart-day">{{ day }}</span>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+
+    <section class="nr-card">
+        <div class="nr-card-head">
+            <h2>Coverage by News Desk</h2>
+        </div>
+        <div class="nr-card-body nr-card-body--compact">
+            <ul class="nr-list-clean">
+                {% for row in desk_rows %}
+                <li>
+                    <a href="{{ url_for('main.category', slug=row.slug) }}" target="_blank" rel="noopener" style="font-weight:600;color:var(--nr-ink);text-decoration:none;">{{ row.name }}</a>
+                    <span class="nr-badge nr-badge--draft">{{ row.stories }} stories</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </section>
+</div>
+
+<!-- Top Stories + Top Journalists -->
+<div class="nr-two-col">
+    <section class="nr-card">
+        <div class="nr-card-head">
+            <h2>Top Performing Stories (30 Days)</h2>
+        </div>
+        <div class="nr-card-body nr-card-body--compact">
+            {% if top_30d %}
+            <ul class="nr-list-clean">
+                {% for art, views in top_30d %}
+                <li>
+                    <div style="display:flex;align-items:center;gap:0.65rem;min-width:0;flex:1;">
+                        <span style="width:22px;height:22px;border-radius:6px;background:#F3F4F6;color:var(--nr-ink);font-size:0.74rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;font-variant-numeric:tabular-nums;">{{ loop.index }}</span>
+                        <a href="{{ url_for('main.article', slug=art.slug) }}" target="_blank" rel="noopener" style="font-weight:600;color:var(--nr-ink);text-decoration:none;line-height:1.35;">{{ art.title }}</a>
+                    </div>
+                    <span class="nr-badge nr-badge--published">{{ "{:,}".format(views) }} views</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="nr-muted-note" style="padding:1rem 0;">Reader view counts will populate here as stories are read.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="nr-card">
+        <div class="nr-card-head">
+            <h2>Top Newsroom Journalists</h2>
+        </div>
+        <div class="nr-card-body nr-card-body--compact">
+            {% if top_authors %}
+            <ul class="nr-list-clean">
+                {% for author, count in top_authors %}
+                <li>
+                    <div style="display:flex;align-items:center;gap:0.65rem;">
+                        <div class="nr-user-avatar nr-user-avatar--light" style="width:30px;height:30px;font-size:0.74rem;">{{ author.name[:1].upper() }}</div>
+                        <div>
+                            <div style="font-weight:600;color:var(--nr-ink);">{{ author.name }}</div>
+                            <div style="font-size:0.73rem;color:var(--nr-ink-muted);">{{ author.get_role_display() }}</div>
+                        </div>
+                    </div>
+                    <span class="nr-badge nr-badge--draft">{{ count }} stories</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="nr-muted-note" style="padding:1rem 0;">No published stories yet.</p>
+            {% endif %}
+        </div>
+    </section>
+</div>
+{% endblock %}

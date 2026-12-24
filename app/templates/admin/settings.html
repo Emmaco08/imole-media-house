@@ -1,0 +1,476 @@
+{% extends 'admin/base_admin.html' %}
+
+{% block title %}Site Settings &amp; Channels{% endblock %}
+{% block page_title %}Settings{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('main.index') }}" target="_blank" rel="noopener" class="nr-btn nr-btn--sm">Preview Live ↗</a>
+<button type="submit" form="site-settings-form" class="nr-btn nr-btn--sm nr-btn--primary">Save All Changes</button>
+{% endblock %}
+
+{% block content %}
+<div class="settings-head">
+    <div><h2>Publication settings</h2><p>{{ settings.custom_domain or site_domain }}</p></div>
+    <button type="button" class="nr-btn" data-tours-reset>Replay page tours</button>
+</div>
+<nav id="settings-jump" aria-label="Settings sections"></nav>
+<form method="POST" action="{{ url_for('admin.site_settings') }}" id="site-settings-form" class="nr-settings-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <!-- Brand & Domain -->
+    <section class="nr-card nr-settings-section">
+        <div class="nr-card-head">
+            <h2>Brand and domain</h2>
+            <span class="nr-badge nr-badge--published">Publication</span>
+        </div>
+        <div class="nr-card-body nr-form-grid">
+            <div class="nr-field">
+                <label class="nr-label" for="site_name">Publication Name</label>
+                <input type="text" id="site_name" name="site_name" class="nr-input" value="{{ settings.site_name }}" required>
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="site_motto">Editorial Motto</label>
+                <input type="text" id="site_motto" name="site_motto" class="nr-input" value="{{ settings.site_motto }}">
+            </div>
+            <div class="nr-field nr-field--full">
+                <label class="nr-label" for="site_tagline">Primary Tagline</label>
+                <input type="text" id="site_tagline" name="site_tagline" class="nr-input" value="{{ settings.site_tagline }}">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="custom_domain">Live Custom Domain</label>
+                <input type="text" id="custom_domain" name="custom_domain" class="nr-input" value="{{ settings.custom_domain }}" placeholder="imolemediahouse.com.ng">
+                <span class="nr-help">Displayed in footer, contact bureaus &amp; legal notices.</span>
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="site_url">Canonical Website URL</label>
+                <input type="url" id="site_url" name="site_url" class="nr-input" value="{{ settings.site_url }}" placeholder="https://www.imolemediahouse.com.ng">
+                <span class="nr-help">Used in canonical links, OpenGraph, XML sitemaps, and Google News feed.</span>
+            </div>
+            <div class="nr-field nr-field--full">
+                <label class="nr-label" for="site_description">SEO Meta &amp; OpenGraph Description</label>
+                <textarea id="site_description" name="site_description" class="nr-textarea" rows="2">{{ settings.site_description }}</textarea>
+            </div>
+            <div class="nr-field nr-field--full">
+                <label class="nr-label" for="footer_note">Footer Editorial Statement</label>
+                <input type="text" id="footer_note" name="footer_note" class="nr-input" value="{{ settings.footer_note }}">
+            </div>
+        </div>
+    </section>
+
+    <!-- Newsroom, Regional Bureaus & Commercial Contacts -->
+    <section class="nr-card nr-settings-section">
+        <div class="nr-card-head">
+            <h2>Contact details &amp; bureaus</h2>
+            <span class="nr-muted-note">Updates Footer, Drawer, Contact &amp; Advertise Pages</span>
+        </div>
+        <div class="nr-card-body nr-form-grid">
+            <div class="nr-field">
+                <label class="nr-label" for="phone_primary">Primary Hotline</label>
+                <input type="text" id="phone_primary" name="phone_primary" class="nr-input" value="{{ settings.phone_primary }}" placeholder="08036956116">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="phone_secondary">Newsroom / Second Line</label>
+                <input type="text" id="phone_secondary" name="phone_secondary" class="nr-input" value="{{ settings.phone_secondary }}" placeholder="07033271789">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="phone_tertiary">Broadcast Desk / Third Line</label>
+                <input type="text" id="phone_tertiary" name="phone_tertiary" class="nr-input" value="{{ settings.phone_tertiary }}" placeholder="09155649441">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="email">Official Newsroom Email</label>
+                <input type="email" id="email" name="email" class="nr-input" value="{{ settings.email }}" placeholder="ojasopeproduction@gmail.com">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="whatsapp_number">WhatsApp News Desk Number</label>
+                <input type="text" id="whatsapp_number" name="whatsapp_number" class="nr-input" value="{{ settings.whatsapp_number }}" placeholder="+2348036956116">
+            </div>
+            <div class="nr-field nr-field--full">
+                <label class="nr-label" for="office_address">Ogbomoso Headquarters (Bureau 1)</label>
+                <input type="text" id="office_address" name="office_address" class="nr-input" value="{{ settings.office_address }}" placeholder="IMOLE MEDIA HOUSE, Tanimola, Sabo Area, Okeanu Road, Ogbomoso, Oyo State">
+            </div>
+            <div class="nr-field nr-field--full">
+                <label class="nr-label" for="office_address_2">Ibadan Bureau (Bureau 2)</label>
+                <input type="text" id="office_address_2" name="office_address_2" class="nr-input" value="{{ settings.office_address_2 }}" placeholder="Sacred C&S Secretariat, Ashi Road, Orita Basorun, Ibadan, Oyo State">
+            </div>
+            <div class="nr-field nr-field--full">
+                <label class="nr-label" for="office_address_3">Ejigbo Bureau (Bureau 3)</label>
+                <input type="text" id="office_address_3" name="office_address_3" class="nr-input" value="{{ settings.office_address_3 }}" placeholder="Adjacent Idiape Baptist Church, Ejigbo, Osun State">
+            </div>
+        </div>
+    </section>
+
+    <!-- Social accounts (IMOLE TV YORUBA) -->
+    <section class="nr-card nr-settings-section">
+        <div class="nr-card-head">
+            <h2>Social accounts (IMOLE TV YORUBA)</h2>
+            <span class="nr-muted-note">Leave any channel blank to hide its icon automatically</span>
+        </div>
+        <div class="nr-card-body nr-form-grid">
+            <div class="nr-field">
+                <label class="nr-label" for="social_facebook">Facebook Page URL</label>
+                <input type="url" id="social_facebook" name="social_facebook" class="nr-input" value="{{ settings.social_facebook }}" placeholder="https://www.facebook.com/share/1ESXkhZNdi/">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="social_youtube">YouTube Channel URL</label>
+                <input type="url" id="social_youtube" name="social_youtube" class="nr-input" value="{{ settings.social_youtube }}" placeholder="https://youtube.com/@iroyinimoleonlinetv1037">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="social_tiktok">TikTok URL</label>
+                <input type="url" id="social_tiktok" name="social_tiktok" class="nr-input" value="{{ settings.social_tiktok }}" placeholder="https://www.tiktok.com/@imoletvyoruba">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="social_x">X (Twitter) URL</label>
+                <input type="url" id="social_x" name="social_x" class="nr-input" value="{{ settings.social_x }}" placeholder="https://x.com/imoletvyoruba">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="social_instagram">Instagram URL</label>
+                <input type="url" id="social_instagram" name="social_instagram" class="nr-input" value="{{ settings.social_instagram }}" placeholder="https://instagram.com/imoletvyoruba">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="social_linkedin">LinkedIn URL</label>
+                <input type="url" id="social_linkedin" name="social_linkedin" class="nr-input" value="{{ settings.social_linkedin }}" placeholder="https://linkedin.com/company/imole-media-house">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="social_whatsapp_channel">WhatsApp Channel Invite URL</label>
+                <input type="url" id="social_whatsapp_channel" name="social_whatsapp_channel" class="nr-input" value="{{ settings.social_whatsapp_channel }}" placeholder="https://whatsapp.com/channel/...">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="social_telegram">Telegram Channel URL</label>
+                <input type="url" id="social_telegram" name="social_telegram" class="nr-input" value="{{ settings.social_telegram }}" placeholder="https://t.me/imoletvyoruba">
+            </div>
+        </div>
+    </section>
+
+    <!-- Broadcast Alert & Reader Feature Switches -->
+    <section class="nr-card nr-settings-section">
+        <div class="nr-card-head">
+            <h2>Reader features</h2>
+        </div>
+        <div class="nr-card-body">
+            <div class="nr-form-grid" style="margin-bottom: 1.25rem;">
+                <div class="nr-field">
+                    <label class="nr-label" for="breaking_alert_text">Global Breaking Banner Headline (Optional)</label>
+                    <input type="text" id="breaking_alert_text" name="breaking_alert_text" class="nr-input" value="{{ settings.breaking_alert_text }}" placeholder="Leave blank to hide global broadcast alert bar">
+                </div>
+                <div class="nr-field">
+                    <label class="nr-label" for="breaking_alert_url">Global Breaking Banner Link URL (Optional)</label>
+                    <input type="text" id="breaking_alert_url" name="breaking_alert_url" class="nr-input" value="{{ settings.breaking_alert_url }}" placeholder="/article/your-breaking-slug or https://...">
+                </div>
+            </div>
+
+            <div class="nr-switch-grid">
+                <label class="nr-switch-card">
+                    <div>
+                        <div class="nr-switch-title">Audio Briefing &amp; Listen-to-Story</div>
+                        <div class="nr-switch-desc">Shows the homepage Daily Audio Headlines Briefing bar and per-article Listen player.</div>
+                    </div>
+                    <input type="checkbox" name="enable_audio_briefing" {% if settings.enable_audio_briefing == '1' %}checked{% endif %}>
+                </label>
+
+                <label class="nr-switch-card">
+                    <div>
+                        <div class="nr-switch-title">Monochrome Dark / Light Toggle</div>
+                        <div class="nr-switch-desc">Allows readers to switch between crisp Light and pure Obsidian Dark monochrome themes.</div>
+                    </div>
+                    <input type="checkbox" name="enable_dark_mode" {% if settings.enable_dark_mode == '1' %}checked{% endif %}>
+                </label>
+
+                <label class="nr-switch-card">
+                    <div>
+                        <div class="nr-switch-title">Reader Comments</div>
+                        <div class="nr-switch-desc">Enables or pauses the reader discussion section beneath articles site-wide.</div>
+                    </div>
+                    <input type="checkbox" name="enable_comments" {% if settings.enable_comments == '1' %}checked{% endif %}>
+                </label>
+
+                <label class="nr-switch-card">
+                    <div>
+                        <div class="nr-switch-title">Global Advertisements Master Switch</div>
+                        <div class="nr-switch-desc">Instantly enables or pauses all advertisement bands across the website.</div>
+                    </div>
+                    <input type="checkbox" name="ads_enabled" {% if settings.ads_enabled == '1' %}checked{% endif %}>
+                </label>
+
+                <label class="nr-switch-card">
+                    <div>
+                        <div class="nr-switch-title">Article "Advertise With Us" Card</div>
+                        <div class="nr-switch-desc">Shows or hides the commercial partnership banner beneath articles.</div>
+                    </div>
+                    <input type="checkbox" name="show_article_advertise_card" {% if settings.get('show_article_advertise_card', '1') == '1' %}checked{% endif %}>
+                </label>
+
+                <label class="nr-switch-card">
+                    <div>
+                        <div class="nr-switch-title">Article "Follow Us" Social Card</div>
+                        <div class="nr-switch-desc">Shows or hides the social follow links bar beneath articles.</div>
+                    </div>
+                    <input type="checkbox" name="show_article_follow_card" {% if settings.get('show_article_follow_card', '1') == '1' %}checked{% endif %}>
+                </label>
+
+                <label class="nr-switch-card">
+                    <div>
+                        <div class="nr-switch-title">Auto-Remove Corner Logos on AI Photos</div>
+                        <div class="nr-switch-desc">Automatically detects and cleanly blends away rival outlet corner watermarks when Desk AI mirrors photos to R2.</div>
+                    </div>
+                    <input type="checkbox" name="ai_auto_clean_image_logos" {% if settings.get('ai_auto_clean_image_logos', '1') == '1' %}checked{% endif %}>
+                </label>
+
+                <label class="nr-switch-card">
+                    <div>
+                        <div class="nr-switch-title">AI Photo Credits</div>
+                        <div class="nr-switch-desc">Controls whether Desk AI attaches photo credits and whether "Photo via ..." labels display on articles.</div>
+                    </div>
+                    <input type="checkbox" name="ai_add_photo_credit" {% if settings.get('ai_add_photo_credit', '1') == '1' %}checked{% endif %}>
+                </label>
+
+                <label class="nr-switch-card">
+                    <div>
+                        <div class="nr-switch-title">AI Video Credits</div>
+                        <div class="nr-switch-desc">Controls whether Desk AI attaches video credits and whether "Video report via ..." captions display on embedded videos.</div>
+                    </div>
+                    <input type="checkbox" name="ai_add_video_credit" {% if settings.get('ai_add_video_credit', '1') == '1' %}checked{% endif %}>
+                </label>
+            </div>
+        </div>
+    </section>
+
+    <!-- Brevo Transactional Email (OTP Sign-In & News Briefings) -->
+    <section class="nr-card nr-settings-section" id="brevo-email-settings">
+        <div class="nr-card-head">
+            <h2>Email delivery</h2>
+            {% if brevo_db_set or brevo_env_set %}
+            <span class="nr-badge nr-badge--published">Brevo Connected{% if brevo_env_set and not brevo_db_set %} (Vercel Env){% endif %}</span>
+            {% else %}
+            <span class="nr-badge nr-badge--draft">API Key Needed</span>
+            {% endif %}
+        </div>
+        <div class="nr-card-body nr-form-grid">
+            <div class="nr-field">
+                <label class="nr-label" for="brevo_sender_email">Verified Sender Email Address</label>
+                <input type="email" id="brevo_sender_email" name="brevo_sender_email" class="nr-input" value="{{ settings.brevo_sender_email }}" placeholder="newsroom@imolemediahouse.com.ng">
+                <span class="nr-help">Authenticated via DKIM &amp; SPF on <code>{{ settings.custom_domain or 'imolemediahouse.com.ng' }}</code> (e.g. <code>newsroom@imolemediahouse.com.ng</code> or <code>noreply@imolemediahouse.com.ng</code>).</span>
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="brevo_sender_name">Sender Display Name</label>
+                <input type="text" id="brevo_sender_name" name="brevo_sender_name" class="nr-input" value="{{ settings.brevo_sender_name }}" placeholder="Imole Media House">
+                <span class="nr-help">Shown as the "From" name in Gmail, Outlook, and Apple Mail inboxes.</span>
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="brevo_reply_to">Reply-To Address</label>
+                <input type="email" id="brevo_reply_to" name="brevo_reply_to" class="nr-input" value="{{ settings.brevo_reply_to }}" placeholder="ojasopeproduction@gmail.com">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="brevo_list_id">Brevo Subscribers List ID</label>
+                <input type="text" id="brevo_list_id" name="brevo_list_id" class="nr-input" value="{{ settings.brevo_list_id or '' }}" placeholder="e.g. 2">
+                <span class="nr-help">New website subscribers automatically sync into this Brevo contact list when set.</span>
+            </div>
+            <div class="nr-field nr-field--full">
+                <label class="nr-label" for="brevo_api_key">Brevo API Key v3 {% if brevo_db_set %}(Stored in DB){% elif brevo_env_set %}(Active via Vercel Env){% endif %}</label>
+                <input type="password" id="brevo_api_key" name="brevo_api_key" class="nr-input" value="" autocomplete="new-password" placeholder="{% if brevo_db_set or brevo_env_set %}•••••••••••••••• (leave blank to keep current key){% else %}xkeysib-...{% endif %}">
+                <span class="nr-help">From Brevo Dashboard &rarr; <strong>SMTP &amp; API &rarr; API Keys</strong>. Leave blank to keep existing key.</span>
+                {% if brevo_db_set %}
+                <label style="display:inline-flex;align-items:center;gap:0.4rem;margin-top:0.35rem;font-size:0.78rem;color:#6B7280;cursor:pointer;">
+                    <input type="checkbox" name="clear_brevo_api_key"> Clear DB key (fall back to Vercel env)
+                </label>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
+    <!-- Google sign-in -->
+    <section class="nr-card nr-settings-section" id="google-oauth-settings">
+        <div class="nr-card-head">
+            <h2>Google sign-in</h2>
+            {% if google_id_effective and (google_secret_db_set or google_secret_env_set) %}
+            <span class="nr-badge nr-badge--published">Google Sign-In Active</span>
+            {% else %}
+            <span class="nr-badge nr-badge--draft">Optional &mdash; Not Configured</span>
+            {% endif %}
+        </div>
+        <div class="nr-card-body nr-form-grid">
+            <div class="nr-field">
+                <label class="nr-label" for="google_client_id">Google OAuth Client ID</label>
+                <input type="text" id="google_client_id" name="google_client_id" class="nr-input" value="{{ settings.google_client_id }}" placeholder="xxxx.apps.googleusercontent.com">
+                <span class="nr-help">From Google Cloud Console &rarr; APIs &amp; Services &rarr; Credentials &rarr; Web application.</span>
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="google_client_secret">Google OAuth Client Secret {% if google_secret_db_set %}(Stored in DB){% elif google_secret_env_set %}(Active via Vercel Env){% endif %}</label>
+                <input type="password" id="google_client_secret" name="google_client_secret" class="nr-input" value="" autocomplete="new-password" placeholder="{% if google_secret_db_set or google_secret_env_set %}•••••••••••••••• (leave blank to keep current){% else %}GOCSPX-...{% endif %}">
+                {% if google_secret_db_set %}
+                <label style="display:inline-flex;align-items:center;gap:0.4rem;margin-top:0.35rem;font-size:0.78rem;color:#6B7280;cursor:pointer;">
+                    <input type="checkbox" name="clear_google_client_secret"> Clear DB secret
+                </label>
+                {% endif %}
+            </div>
+            <div class="nr-field nr-field--full">
+                <label class="nr-label">Authorized Redirect URIs (Add ALL in Google Cloud Console)</label>
+                <div style="display:grid;gap:0.45rem;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:0.75rem 0.9rem;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:0.8rem;color:#0F172A;">
+                    <div>1. <code>https://www.imolemediahouse.com.ng/auth/google/callback</code> <span style="color:#64748B;font-family:Inter,sans-serif;">(Primary custom domain)</span></div>
+                    <div>2. <code>https://imolemediahouse.com.ng/auth/google/callback</code> <span style="color:#64748B;font-family:Inter,sans-serif;">(Apex domain)</span></div>
+                    <div>3. <code>https://imole-media-house.vercel.app/auth/google/callback</code> <span style="color:#64748B;font-family:Inter,sans-serif;">(Vercel preview/fallback)</span></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Smart Randomized Subscribe Popup -->
+    <section class="nr-card nr-settings-section" id="subscribe-popup-settings">
+        <div class="nr-card-head">
+            <h2>Newsletter popup</h2>
+            <a href="{{ url_for('admin.subscribers') }}" class="nr-btn nr-btn--sm">Manage Subscribers &rarr;</a>
+        </div>
+        <div class="nr-card-body">
+            <div class="nr-switch-grid" style="margin-bottom:1.1rem;">
+                <label class="nr-switch-card">
+                    <div>
+                        <div class="nr-switch-title">Show the subscribe popup</div>
+                        <div class="nr-switch-desc">Invite readers who haven’t subscribed. Dismissing the card pauses automatic reminders for seven days.</div>
+                    </div>
+                    <input type="checkbox" name="subscribe_popup_enabled" {% if settings.subscribe_popup_enabled == '1' %}checked{% endif %}>
+                </label>
+            </div>
+            <div class="nr-form-grid">
+                <div class="nr-field">
+                    <label class="nr-label" for="subscribe_popup_headline">Popup Headline</label>
+                    <input type="text" id="subscribe_popup_headline" name="subscribe_popup_headline" class="nr-input" value="{{ settings.subscribe_popup_headline }}" placeholder="The Light, in your inbox">
+                </div>
+                <div class="nr-field">
+                    <label class="nr-label" for="subscribe_popup_delay_sec">Delay before invitation (seconds)</label>
+                    <input type="number" min="8" max="180" id="subscribe_popup_delay_sec" name="subscribe_popup_delay_sec" class="nr-input" value="{{ settings.subscribe_popup_delay_sec or '18' }}">
+                    <span class="nr-help">The invitation waits for other dialogs to close. Readers can also open it from the footer.</span>
+                </div>
+                <div class="nr-field nr-field--full">
+                    <label class="nr-label" for="subscribe_popup_subtext">Popup Description</label>
+                    <input type="text" id="subscribe_popup_subtext" name="subscribe_popup_subtext" class="nr-input" value="{{ settings.subscribe_popup_subtext }}" placeholder="Daily Nigerian, Oyo &amp; Osun, Yorùbá, and global headlines.">
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Search Engines, AEO & IndexNow -->
+    <section class="nr-card nr-settings-section" id="seo-discovery-settings">
+        <div class="nr-card-head">
+            <h2>Search engines, AEO &amp; IndexNow</h2>
+            <span class="nr-badge nr-badge--published">SEO · AEO · GEO Ready</span>
+        </div>
+        <div class="nr-card-body nr-form-grid">
+            <div class="nr-field">
+                <label class="nr-label" for="google_site_verification">Google Search Console Verification Code</label>
+                <input type="text" id="google_site_verification" name="google_site_verification" class="nr-input" value="{{ settings.google_site_verification }}" placeholder="Paste token or full &lt;meta name=&quot;google-site-verification&quot; ...&gt;">
+                <span class="nr-help">From Google Search Console &rarr; HTML tag method. You can paste either the raw token or full meta tag.</span>
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="bing_site_verification">Bing Webmaster Tools Verification Code</label>
+                <input type="text" id="bing_site_verification" name="bing_site_verification" class="nr-input" value="{{ settings.bing_site_verification }}" placeholder="Paste token or full &lt;meta name=&quot;msvalidate.01&quot; ...&gt;">
+                <span class="nr-help">From Bing Webmaster Tools &rarr; HTML Meta Tag (<code>msvalidate.01</code>).</span>
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="yandex_site_verification">Yandex Webmaster Verification Code (Optional)</label>
+                <input type="text" id="yandex_site_verification" name="yandex_site_verification" class="nr-input" value="{{ settings.yandex_site_verification }}" placeholder="Optional yandex-verification token">
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="indexnow_key">IndexNow Instant Indexing Key (Bing / Yandex)</label>
+                <input type="text" id="indexnow_key" name="indexnow_key" class="nr-input" value="{{ settings.indexnow_key }}" placeholder="7e3a91c4d82b506f1c4e9b2d8a7f310c">
+                <span class="nr-help">Auto-hosted at <a href="{{ site_url }}/{{ settings.indexnow_key }}.txt" target="_blank" rel="noopener">/{{ settings.indexnow_key }}.txt</a> and pinged automatically on publish.</span>
+            </div>
+            <div class="nr-field nr-field--full">
+                <label class="nr-label">Live Search, News &amp; AI Crawler Endpoints</label>
+                <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1rem;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:0.75rem 0.9rem;font-size:0.84rem;">
+                    <a href="{{ url_for('main.robots') }}" target="_blank" rel="noopener">/robots.txt</a>
+                    <a href="{{ url_for('main.sitemap') }}" target="_blank" rel="noopener">/sitemap.xml</a>
+                    <a href="{{ url_for('main.news_sitemap') }}" target="_blank" rel="noopener">/news-sitemap.xml</a>
+                    <a href="{{ url_for('main.news_feed') }}" target="_blank" rel="noopener">/feed.xml (RSS)</a>
+                    <a href="{{ url_for('main.llms_txt') }}" target="_blank" rel="noopener">/llms.txt</a>
+                    <a href="{{ url_for('main.llms_full_txt') }}" target="_blank" rel="noopener">/llms-full.txt</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Monetization & Analytics -->
+    <section class="nr-card nr-settings-section">
+        <div class="nr-card-head">
+            <h2>Ads and analytics</h2>
+        </div>
+        <div class="nr-card-body nr-form-grid">
+            <div class="nr-field">
+                <label class="nr-label" for="google_analytics_id">Google Analytics 4 Measurement ID</label>
+                <input type="text" id="google_analytics_id" name="google_analytics_id" class="nr-input" value="{{ settings.google_analytics_id }}" placeholder="G-XXXXXXXXXX">
+                <span class="nr-help">Automatically injects the official GA4 tag when populated.</span>
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="og_card_style">OpenGraph Social Share Card Style (1200&times;630)</label>
+                <select id="og_card_style" name="og_card_style" class="nr-select">
+                    <option value="auto" {% if (settings.og_card_style or 'auto') == 'auto' %}selected{% endif %}>Automatic editorial selection (Recommended)</option>
+                    <option value="tilted-light" {% if settings.og_card_style == 'tilted-light' %}selected{% endif %}>Ivory · framed photograph</option>
+                    <option value="cyber-dark" {% if settings.og_card_style in ('cyber-dark', 'broadcast-dark') %}selected{% endif %}>Obsidian · full height photograph</option>
+                    <option value="bbc-broadcast" {% if settings.og_card_style in ('bbc-broadcast', 'bbc-editorial') %}selected{% endif %}>Full bleed · torch gold rule</option>
+                    <option value="editorial-split" {% if settings.og_card_style in ('editorial-split', 'magazine-split') %}selected{% endif %}>Warm newsprint · split</option>
+                    <option value="crimson-breaking" {% if settings.og_card_style == 'crimson-breaking' %}selected{% endif %}>Crimson · breaking news</option>
+                    <option value="glass-spotlight" {% if settings.og_card_style == 'glass-spotlight' %}selected{% endif %}>Studio dark · portrait</option>
+                    <option value="atlas" {% if settings.og_card_style == 'atlas' %}selected{% endif %}>Atlas · midnight photo</option>
+                    <option value="folio" {% if settings.og_card_style == 'folio' %}selected{% endif %}>Folio · print edition</option>
+                    <option value="signal" {% if settings.og_card_style == 'signal' %}selected{% endif %}>Signal · torch gold</option>
+                    {% for key, name in [('horizon','Horizon · panoramic photo'),('dispatch','Dispatch · broadsheet'),('aperture','Aperture · studio cut')] %}
+                    <option value="{{ key }}" {% if settings.og_card_style == key %}selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+                <span class="nr-help">Controls news article share cards (Automatic rotates designs across stories). The homepage always uses the Imole Media House circular crest brand card.</span>
+                <a id="og-style-link" href="{{ url_for('main.og_site_image', style=settings.og_card_style or 'auto', v='4') }}" target="_blank" rel="noopener">
+                    <img id="og-style-proof" src="{{ url_for('main.og_site_image', style=settings.og_card_style or 'auto', v='4') }}"
+                         loading="lazy" width="1200" height="630" alt="Open full-size social card preview"
+                         style="width:100%;max-width:600px;height:auto;display:block;margin-top:10px;border:1px solid #ddd">
+                </a>
+                <script>
+                    document.getElementById('og_card_style').addEventListener('change', function () {
+                        const link = document.getElementById('og-style-link');
+                        const url = new URL(link.href);
+                        url.searchParams.set('style', this.value);
+                        link.href = url.href;
+                        document.getElementById('og-style-proof').src = url.href;
+                    });
+                </script>
+            </div>
+            <div class="nr-field nr-field--full">
+                <label class="nr-label" for="ads_txt_content">Live <code>/ads.txt</code> File Content</label>
+                <textarea id="ads_txt_content" name="ads_txt_content" class="nr-textarea" rows="4" style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem;">{{ settings.ads_txt_content }}</textarea>
+                <span class="nr-help">Served live at <a href="{{ url_for('main.ads_txt') }}" target="_blank" rel="noopener">/ads.txt</a> for Google AdSense verification.</span>
+            </div>
+        </div>
+    </section>
+
+    <div class="nr-settings-sticky-save">
+        <span class="nr-muted-note">Changes apply immediately across all public pages.</span>
+        <button type="submit" class="nr-btn nr-btn--primary">Save All Site Settings</button>
+    </div>
+</form>
+
+<!-- 1-Click IndexNow Instant Indexing Ping -->
+<section class="nr-card nr-settings-section" style="margin-top:1.25rem;">
+    <div class="nr-card-head">
+        <h2>Instant Search Indexing (IndexNow)</h2>
+        <span class="nr-muted-note">Notifies Bing, Yandex, Naver, Seznam &amp; Yep of your latest 20 live reports immediately</span>
+    </div>
+    <form method="POST" action="{{ url_for('admin.ping_indexnow') }}" class="nr-card-body" style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:center;justify-content:space-between;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <span class="nr-help" style="margin:0;">Key file live at <code>{{ site_url }}/{{ settings.indexnow_key }}.txt</code></span>
+        <button type="submit" class="nr-btn nr-btn--primary" style="height:40px;">Ping IndexNow Now</button>
+    </form>
+</section>
+
+<!-- 1-Click Brevo Live Delivery Tester (Separate Form so Save Changes isn't mixed) -->
+<section class="nr-card nr-settings-section" style="margin-top:1.25rem;">
+    <div class="nr-card-head">
+        <h2>Test Brevo Email Delivery</h2>
+        <span class="nr-muted-note">Sends a live BBC-styled receipt using your currently saved Brevo settings</span>
+    </div>
+    <form method="POST" action="{{ url_for('admin.test_brevo_email') }}" class="nr-card-body" style="display:flex;flex-wrap:wrap;gap:0.75rem;align-items:flex-end;">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="nr-field" style="flex:1 1 260px;margin:0;">
+            <label class="nr-label" for="test_brevo_email_input">Recipient Test Email</label>
+            <input type="email" id="test_brevo_email_input" name="test_email" class="nr-input" value="{{ current_user.email }}" required placeholder="your-inbox@gmail.com">
+        </div>
+        <button type="submit" class="nr-btn nr-btn--primary" style="height:42px;">Send Verification Test Email</button>
+    </form>
+</section>
+{% endblock %}

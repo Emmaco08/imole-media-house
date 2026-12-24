@@ -1,0 +1,710 @@
+{% extends 'base.html' %}
+{% from 'partials/brand_logo.html' import psg_logo %}
+{% from 'partials/ad_slot.html' import bbc_ad_slot with context %}
+
+{% block title %}{{ site_tagline }}{% endblock %}
+
+{% block content %}
+
+<div class="ed-page">
+
+    <!-- ==================== EXACT BBC 1:2:1 THREE-COLUMN FRONT PAGE HERO ==================== -->
+    {% if lead %}
+    <section class="ed-frontpage" aria-label="Top stories">
+        <div class="psg-container ed-frontpage-container">
+            <div class="ed-bbc-grid">
+
+                <!-- LEFT COLUMN (25%): 2 Stacked Visual BBC Secondary Cards -->
+                {% if left_stories %}
+                <div class="ed-bbc-left" data-reveal>
+                    {% for story in left_stories %}
+                    <article class="ed-bbc-side-story">
+                        <a href="{{ url_for('main.article', slug=story.slug) }}" class="ed-bbc-side-link">
+                            <div class="ed-bbc-side-media">
+                                {% if story.featured_image %}
+                                <img src="{{ story.featured_image }}" data-psg-cover="{{ story.featured_image|cover_image_badge }}" alt="{{ story.featured_image_alt or story.title }}" loading="eager">
+                                {% else %}
+                                <div class="ed-media-placeholder"></div>
+                                {% endif %}
+                                {% if story.has_video %}
+                                <span class="bbc-video-pill" aria-label="Contains video"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg> Video</span>
+                                {% endif %}
+                            </div>
+                            <div class="ed-bbc-side-body">
+                                {% if story.is_active_breaking %}
+                                <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+                                {% endif %}
+                                <h2 class="ed-bbc-side-headline">{{ story.title }}</h2>
+                                <p class="ed-bbc-side-deck">{{ story.get_excerpt(115) | safe }}</p>
+                                <div class="ed-meta-line">
+                                    <span>{{ story.published_at|timeago }}</span>
+                                    {% if story.category %}
+                                    <span class="ed-meta-sep">|</span>
+                                    <span class="ed-meta-desk">{{ story.category.name }}</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </a>
+                    </article>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                <!-- CENTER COLUMN (50%): Commanding BBC Lead Story + Related Headlines -->
+                <div class="ed-bbc-center">
+                    <article class="ed-lead">
+                        <a href="{{ url_for('main.article', slug=lead.slug) }}" class="ed-lead-link">
+                            <div class="ed-lead-media">
+                                {% if lead.featured_image %}
+                                <img src="{{ lead.featured_image }}" data-psg-cover="{{ lead.featured_image|cover_image_badge }}"
+                                     alt="{{ lead.featured_image_alt or lead.title }}"
+                                     class="ed-lead-img"
+                                     fetchpriority="high">
+                                {% else %}
+                                <div class="ed-media-placeholder"></div>
+                                {% endif %}
+                                {% if lead.has_video %}
+                                <span class="bbc-video-pill" aria-label="Contains video"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg> Video</span>
+                                {% endif %}
+                            </div>
+                            <div class="ed-lead-body">
+                                {% if lead.is_active_breaking %}
+                                <span class="bbc-breaking-badge">Breaking</span>
+                                {% endif %}
+                                <h1 class="ed-lead-headline">{{ lead.title }}</h1>
+                                <p class="ed-lead-excerpt">{{ lead.get_excerpt(215) | safe }}</p>
+                                <div class="ed-meta-line">
+                                    <span>{{ lead.published_at|timeago }}</span>
+                                    {% if lead.category %}
+                                    <span class="ed-meta-sep">|</span>
+                                    <span class="ed-meta-desk">{{ lead.category.name }}</span>
+                                    {% endif %}
+                                    <span class="ed-meta-sep">|</span>
+                                    <span>{{ lead.get_reading_time() }}</span>
+                                </div>
+                            </div>
+                        </a>
+
+                        {% if lead_related %}
+                        <ul class="ed-lead-related" aria-label="Related headlines">
+                            {% for rel in lead_related %}
+                            <li>
+                                <a href="{{ url_for('main.article', slug=rel.slug) }}" class="ed-lead-related-link">
+                                    <span class="ed-mini-thumb">
+                                        {% if rel.featured_image %}
+                                        <img src="{{ rel.featured_image }}" data-psg-cover="{{ rel.featured_image|cover_image_badge }}" alt="{{ rel.featured_image_alt or rel.title }}" loading="lazy">
+                                        {% else %}
+                                        <span class="ed-media-placeholder ed-media-placeholder--mini"></span>
+                                        {% endif %}
+                                    </span>
+                                    <span class="ed-lead-related-title">{{ rel.title }}</span>
+                                </a>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                        {% endif %}
+                    </article>
+                </div>
+
+                <!-- RIGHT COLUMN (25%): BBC Headlines & Most Read Tabs — Every Story With Thumbnail -->
+                <aside class="ed-wire-rail" aria-label="Latest headlines and Most Read" data-reveal>
+                    <div class="ed-rail-tabs" role="tablist">
+                        <button type="button" class="ed-rail-tab is-active" role="tab" aria-selected="true" aria-controls="rail-latest" data-rail-tab="rail-latest">
+                            Latest
+                        </button>
+                        <button type="button" class="ed-rail-tab" role="tab" aria-selected="false" aria-controls="rail-most-read" data-rail-tab="rail-most-read">
+                            Most Read
+                        </button>
+                    </div>
+
+                    <div class="ed-rail-panel is-active" id="rail-latest" role="tabpanel">
+                        <ol class="ed-wire-list">
+                            {% for story in wire_stories %}
+                            <li class="ed-wire-item">
+                                <a href="{{ url_for('main.article', slug=story.slug) }}" class="ed-wire-link ed-wire-link--media">
+                                    <div class="ed-wire-content">
+                                        {% if story.is_active_breaking %}
+                                        <span class="bbc-breaking-badge bbc-breaking-badge--xs">Breaking</span>
+                                        {% endif %}
+                                        <h3 class="ed-wire-headline">{{ story.title }}</h3>
+                                        {% if loop.index <= 2 %}
+                                        <p class="ed-wire-deck">{{ story.get_excerpt(88) | safe }}</p>
+                                        {% endif %}
+                                        <div class="ed-wire-meta">
+                                            <span class="ed-meta-time">{{ story.published_at|timeago }}</span>
+                                            {% if story.category %}
+                                            <span class="ed-meta-sep">|</span>
+                                            <span class="ed-meta-desk">{{ story.category.name }}</span>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                    <div class="ed-wire-thumb">
+                                        {% if story.featured_image %}
+                                        <img src="{{ story.featured_image }}" data-psg-cover="{{ story.featured_image|cover_image_badge }}" alt="{{ story.featured_image_alt or story.title }}" loading="lazy">
+                                        {% else %}
+                                        <div class="ed-media-placeholder ed-media-placeholder--mini"></div>
+                                        {% endif %}
+                                    </div>
+                                </a>
+                            </li>
+                            {% endfor %}
+                        </ol>
+                    </div>
+
+                    <div class="ed-rail-panel" id="rail-most-read" role="tabpanel" hidden>
+                        <ol class="ed-ranked-list">
+                            {% for story in most_read %}
+                            <li class="ed-ranked-item">
+                                <a href="{{ url_for('main.article', slug=story.slug) }}" class="ed-ranked-link ed-ranked-link--media">
+                                    <span class="ed-rank-num">{{ loop.index }}</span>
+                                    <div class="ed-ranked-body">
+                                        {% if story.is_active_breaking %}
+                                        <span class="bbc-breaking-badge bbc-breaking-badge--xs">Breaking</span>
+                                        {% endif %}
+                                        <h3 class="ed-wire-headline">{{ story.title }}</h3>
+                                        <div class="ed-wire-meta">
+                                            {% if story.category %}
+                                            <span class="ed-meta-desk">{{ story.category.name }}</span>
+                                            <span class="ed-meta-sep">|</span>
+                                            {% endif %}
+                                            <span class="ed-meta-time">{{ story.published_at|timeago }}</span>
+                                        </div>
+                                    </div>
+                                    <div class="ed-ranked-thumb">
+                                        {% if story.featured_image %}
+                                        <img src="{{ story.featured_image }}" data-psg-cover="{{ story.featured_image|cover_image_badge }}" alt="{{ story.featured_image_alt or story.title }}" loading="lazy">
+                                        {% else %}
+                                        <div class="ed-media-placeholder ed-media-placeholder--mini"></div>
+                                        {% endif %}
+                                    </div>
+                                </a>
+                            </li>
+                            {% endfor %}
+                        </ol>
+                    </div>
+                    {{ bbc_ad_slot('sidebar', 'ad-home-rail') }}
+                </aside>
+
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- ==================== BEYOND-BBC: DAILY AUDIO HEADLINES BRIEFING STRIP ==================== -->
+    {{ bbc_ad_slot('home_lead', 'ad-home-lead') }}
+    {% include 'partials/briefing.html' %}
+
+    <!-- ==================== BBC MONOCHROME EXPLORE TOPICS QUICK-JUMP BAR ==================== -->
+    {% if homepage_topics %}
+    <nav class="ed-topics-bar" aria-label="Explore news topics">
+        <div class="psg-container ed-topics-inner">
+            <span class="ed-topics-label">Explore Topics</span>
+            <div class="ed-topics-list">
+                {% for topic_item in homepage_topics %}
+                <a href="{{ url_for('main.topic', topic_slug=topic_item.slug) }}" class="ed-topic-pill">{{ topic_item.name }}</a>
+                {% endfor %}
+            </div>
+        </div>
+    </nav>
+    {% endif %}
+
+    <!-- ==================== DEDICATED ÌRÒYÌN YORÙBÁ (YORÙBÁ DESK) SHOWCASE BAND ==================== -->
+    {% if yoruba_articles %}
+    <section class="imole-yoruba-band" lang="yo" aria-label="Ìròyìn Yorùbá — Yorùbá Desk" data-reveal>
+        <div class="psg-container">
+            <div class="imole-yoruba-head">
+                <div>
+                    <div class="imole-yoruba-kicker">
+                        <span>ÌRÒYÌN AKÉKÀKÁ &middot; IMOLE TV YORÙBÁ</span>
+                    </div>
+                    <h2 class="imole-yoruba-title">Ìròyìn ní Èdè Yorùbá</h2>
+                    <p class="imole-yoruba-sub">Ìròyìn tuntun láti Ogbomoso, Ìbàdàn, Èjìgbò, Nàìjíríà àti àgbáyé.</p>
+                </div>
+                <a href="{{ url_for('main.category', slug='yoruba') }}" class="imole-yoruba-cta">
+                    <span>Ka gbogbo Ìròyìn Yorùbá</span>
+                    <span aria-hidden="true">&rsaquo;</span>
+                </a>
+            </div>
+            <div class="imole-yoruba-grid" data-stagger>
+                {% for ystory in yoruba_articles %}
+                <a href="{{ url_for('main.article', slug=ystory.slug) }}" class="imole-yoruba-card">
+                    <div class="imole-yoruba-card-media">
+                        {% if ystory.featured_image %}
+                        <img src="{{ ystory.featured_image }}" data-psg-cover="{{ ystory.featured_image|cover_image_badge }}" alt="{{ ystory.featured_image_alt or ystory.title }}" loading="lazy">
+                        {% else %}
+                        <div class="ed-media-placeholder"></div>
+                        {% endif %}
+                    </div>
+                    <div class="imole-yoruba-card-body">
+                        <div>
+                            <span class="imole-lang-pill">Yorùbá</span>
+                            {% if ystory.is_active_breaking %}
+                            <span class="bbc-breaking-badge bbc-breaking-badge--xs">Breaking</span>
+                            {% endif %}
+                        </div>
+                        <h3 class="imole-yoruba-card-title">{{ ystory.title }}</h3>
+                        <div class="imole-yoruba-card-meta">
+                            <span>{{ ystory.published_at|timeago }}</span>
+                            <span>&middot;</span>
+                            <span>{{ ystory.get_reading_time() }}</span>
+                        </div>
+                    </div>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- ==================== SIGNATURE 2-COLUMN "ONLY FROM IMOLE MEDIA HOUSE" ==================== -->
+    {% if only_from_psg %}
+    <section class="ed-band ed-band--only-from" aria-label="Only from {{ site_name }}" data-reveal>
+        <div class="psg-container">
+            <div class="ed-band-head">
+                <h2 class="ed-band-title">Only from {{ site_name }}</h2>
+            </div>
+            <div class="ed-only-grid" data-stagger>
+                {% for story in only_from_psg %}
+                <article class="ed-only-card">
+                    <a href="{{ url_for('main.article', slug=story.slug) }}" class="ed-card-link">
+                        <div class="ed-only-media">
+                            {% if story.featured_image %}
+                            <img src="{{ story.featured_image }}" data-psg-cover="{{ story.featured_image|cover_image_badge }}" alt="{{ story.featured_image_alt or story.title }}" loading="lazy">
+                            {% else %}
+                            <div class="ed-media-placeholder"></div>
+                            {% endif %}
+                        </div>
+                        <div class="ed-only-body">
+                            <h3 class="ed-only-headline">{{ story.title }}</h3>
+                            <p class="ed-only-excerpt">{{ story.get_excerpt(165) | safe }}</p>
+                            <div class="ed-meta-line">
+                                <span>{{ story.published_at|timeago }}</span>
+                                {% if story.category %}
+                                <span class="ed-meta-sep">|</span>
+                                <span class="ed-meta-desk">{{ story.category.name }}</span>
+                                {% endif %}
+                                <span class="ed-meta-sep">|</span>
+                                <span>{{ story.get_reading_time() }}</span>
+                            </div>
+                        </div>
+                    </a>
+                </article>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- ==================== LATEST NEWS — 4-COLUMN BBC STRIP ==================== -->
+    {% if latest_news %}
+    <section class="ed-band" aria-label="Latest News" data-reveal>
+        <div class="psg-container">
+            <div class="ed-band-head">
+                <h2 class="ed-band-title">
+                    <a href="{{ url_for('main.category', slug='news') }}">Latest News <span class="ed-chevron" aria-hidden="true">&rsaquo;</span></a>
+                </h2>
+            </div>
+            <div class="ed-grid-4" data-stagger>
+                {% for article in latest_news %}
+                <article class="ed-card">
+                    <a href="{{ url_for('main.article', slug=article.slug) }}" class="ed-card-link">
+                        <div class="ed-card-media">
+                            {% if article.featured_image %}
+                            <img src="{{ article.featured_image }}" data-psg-cover="{{ article.featured_image|cover_image_badge }}" alt="{{ article.featured_image_alt or article.title }}" loading="lazy">
+                            {% else %}
+                            <div class="ed-media-placeholder"></div>
+                            {% endif %}
+                            {% if article.has_video %}
+                            <span class="bbc-video-pill" aria-label="Contains video"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg> Video</span>
+                            {% endif %}
+                        </div>
+                        <div class="ed-card-body">
+                            {% if article.is_active_breaking %}
+                            <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+                            {% endif %}
+                            <h3 class="ed-card-headline">{{ article.title }}</h3>
+                            <p class="ed-card-excerpt">{{ article.get_excerpt(105) | safe }}</p>
+                            <div class="ed-meta-line">
+                                <span>{{ article.published_at|timeago }}</span>
+                                {% if article.category %}
+                                <span class="ed-meta-sep">|</span>
+                                <span class="ed-meta-desk">{{ article.category.name }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </a>
+                </article>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- ==================== FULL-BLEED #141414 DARK BBC BAND (MUST READ / SPOTLIGHT) ==================== -->
+    {% if spotlight_stories %}
+    <section class="ed-spotlight" aria-label="{{ spotlight_title }}" data-reveal>
+        <div class="psg-container">
+            <div class="ed-band-head ed-band-head--dark">
+                <h2 class="ed-band-title">
+                    {% if spotlight_link %}
+                    <a href="{{ url_for('main.category', slug=spotlight_link) }}">{{ spotlight_title }} <span class="ed-chevron" aria-hidden="true">&rsaquo;</span></a>
+                    {% else %}
+                    {{ spotlight_title }}
+                    {% endif %}
+                </h2>
+            </div>
+
+            <div class="ed-spotlight-grid">
+                {% set spot_lead = spotlight_stories[0] %}
+                <article class="ed-spot-lead">
+                    <a href="{{ url_for('main.article', slug=spot_lead.slug) }}" class="ed-spot-lead-link">
+                        <div class="ed-spot-lead-media">
+                            {% if spot_lead.featured_image %}
+                            <img src="{{ spot_lead.featured_image }}" data-psg-cover="{{ spot_lead.featured_image|cover_image_badge }}" alt="{{ spot_lead.featured_image_alt or spot_lead.title }}" loading="lazy">
+                            {% else %}
+                            <div class="ed-media-placeholder"></div>
+                            {% endif %}
+                        </div>
+                        <div class="ed-spot-lead-body">
+                            <h3 class="ed-spot-lead-headline">{{ spot_lead.title }}</h3>
+                            <p class="ed-spot-lead-excerpt">{{ spot_lead.get_excerpt(170) | safe }}</p>
+                            <div class="ed-meta-line ed-meta-line--dark">
+                                <span>{{ spot_lead.published_at|timeago }}</span>
+                                {% if spot_lead.category %}
+                                <span class="ed-meta-sep">|</span>
+                                <span>{{ spot_lead.category.name }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </a>
+                </article>
+
+                {% if spotlight_stories|length > 1 %}
+                <div class="ed-spot-stack">
+                    {% for article in spotlight_stories[1:4] %}
+                    <article class="ed-spot-row">
+                        <a href="{{ url_for('main.article', slug=article.slug) }}" class="ed-spot-row-link">
+                            <div class="ed-spot-row-media">
+                                {% if article.featured_image %}
+                                <img src="{{ article.featured_image }}" data-psg-cover="{{ article.featured_image|cover_image_badge }}" alt="{{ article.featured_image_alt or article.title }}" loading="lazy">
+                                {% else %}
+                                <div class="ed-media-placeholder"></div>
+                                {% endif %}
+                            </div>
+                            <div class="ed-spot-row-body">
+                                <h3 class="ed-spot-row-headline">{{ article.title }}</h3>
+                                <div class="ed-meta-line ed-meta-line--dark">
+                                    <span>{{ article.published_at|timeago }}</span>
+                                    {% if article.category %}
+                                    <span class="ed-meta-sep">|</span>
+                                    <span>{{ article.category.name }}</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </a>
+                    </article>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- ==================== BBC WATCH — BROADCAST VIDEO REPORTS STRIP ==================== -->
+    {% if video_stories %}
+    <section class="ed-band ed-watch-band" aria-label="Watch video reports" data-reveal>
+        <div class="psg-container">
+            <div class="ed-band-head ed-watch-head">
+                <h2 class="ed-band-title">
+                    <a href="{{ url_for('main.category', slug='videos') }}">Watch <span class="ed-chevron" aria-hidden="true">&rsaquo;</span></a>
+                </h2>
+                <a href="{{ url_for('main.category', slug='videos') }}" class="ed-watch-all-link">All Videos &rsaquo;</a>
+            </div>
+            <div class="ed-grid-4" data-stagger>
+                {% for vid in video_stories %}
+                <article class="ed-card ed-watch-card">
+                    <a href="{{ url_for('main.article', slug=vid.slug) }}" class="ed-card-link">
+                        <div class="ed-card-media ed-watch-media">
+                            {% if vid.featured_image %}
+                            <img src="{{ vid.featured_image }}" data-psg-cover="{{ vid.featured_image|cover_image_badge }}" alt="{{ vid.featured_image_alt or vid.title }}" loading="lazy">
+                            {% else %}
+                            <div class="ed-media-placeholder"></div>
+                            {% endif %}
+                            <span class="bbc-video-pill" aria-label="Video report"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg> Video</span>
+                        </div>
+                        <div class="ed-card-body">
+                            {% if vid.is_active_breaking %}
+                            <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+                            {% endif %}
+                            <h3 class="ed-card-headline">{{ vid.title }}</h3>
+                            <div class="ed-meta-line">
+                                <span>{{ vid.published_at|timeago }}</span>
+                                {% if vid.category %}
+                                <span class="ed-meta-sep">|</span>
+                                <span class="ed-meta-desk">{{ vid.category.name }}</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </a>
+                </article>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- Exact BBC Mid-Page Advertisement Band -->
+    {{ bbc_ad_slot('between_sections', 'ad-sections') }}
+
+    <!-- ==================== EXACT BBC 4-COLUMN CATEGORY MATRIX ==================== -->
+    {% if matrix_sections %}
+    <section class="ed-band ed-band--matrix" aria-label="News desks overview" data-reveal>
+        <div class="psg-container">
+            <div class="ed-matrix-grid">
+                {% for section in matrix_sections %}
+                <div class="ed-matrix-col">
+                    <div class="ed-band-head ed-band-head--matrix">
+                        <h2 class="ed-matrix-title">
+                            <a href="{{ url_for('main.category', slug=section.category.slug) }}">
+                                {{ section.category.name }}
+                                <span class="ed-chevron" aria-hidden="true">&rsaquo;</span>
+                            </a>
+                        </h2>
+                    </div>
+
+                    {% set first_art = section.articles[0] %}
+                    <article class="ed-matrix-lead">
+                        <a href="{{ url_for('main.article', slug=first_art.slug) }}" class="ed-card-link">
+                            <div class="ed-card-media">
+                                {% if first_art.featured_image %}
+                                <img src="{{ first_art.featured_image }}" data-psg-cover="{{ first_art.featured_image|cover_image_badge }}" alt="{{ first_art.featured_image_alt or first_art.title }}" loading="lazy">
+                                {% else %}
+                                <div class="ed-media-placeholder"></div>
+                                {% endif %}
+                            </div>
+                            <div class="ed-card-body">
+                                <h3 class="ed-matrix-headline">{{ first_art.title }}</h3>
+                                <div class="ed-meta-line">
+                                    <span>{{ first_art.published_at|timeago }}</span>
+                                </div>
+                            </div>
+                        </a>
+                    </article>
+
+                    {% if section.articles|length > 1 %}
+                    <ul class="ed-matrix-list" role="list">
+                        {% for article in section.articles[1:4] %}
+                        <li>
+                            <a href="{{ url_for('main.article', slug=article.slug) }}" class="ed-matrix-item-link">
+                                <span class="ed-matrix-item-body">
+                                    <span class="ed-matrix-item-title">{{ article.title }}</span>
+                                    <span class="ed-meta-time">{{ article.published_at|timeago }}</span>
+                                </span>
+                                <span class="ed-matrix-mini-thumb">
+                                    {% if article.featured_image %}
+                                    <img src="{{ article.featured_image }}" data-psg-cover="{{ article.featured_image|cover_image_badge }}" alt="{{ article.featured_image_alt or article.title }}" loading="lazy">
+                                    {% else %}
+                                    <span class="ed-media-placeholder ed-media-placeholder--mini"></span>
+                                    {% endif %}
+                                </span>
+                            </a>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- ==================== ASYMMETRIC FEATURE DESKS ==================== -->
+    {% for section in feature_sections[:2] %}
+    {% if section.articles %}
+    <section class="ed-band {% if loop.index is odd %}ed-band--tint{% endif %}" aria-label="{{ section.category.name }}" data-reveal>
+        <div class="psg-container">
+            <div class="ed-band-head">
+                <h2 class="ed-band-title">
+                    <a href="{{ url_for('main.category', slug=section.category.slug) }}">{{ section.category.name }} <span class="ed-chevron" aria-hidden="true">&rsaquo;</span></a>
+                </h2>
+            </div>
+
+            {% if section.articles|length >= 2 %}
+            <div class="ed-split">
+                {% set desk_lead = section.articles[0] %}
+                <article class="ed-split-lead">
+                    <a href="{{ url_for('main.article', slug=desk_lead.slug) }}" class="ed-card-link">
+                        <div class="ed-split-lead-media">
+                            {% if desk_lead.featured_image %}
+                            <img src="{{ desk_lead.featured_image }}" data-psg-cover="{{ desk_lead.featured_image|cover_image_badge }}" alt="{{ desk_lead.featured_image_alt or desk_lead.title }}" loading="lazy">
+                            {% else %}
+                            <div class="ed-media-placeholder"></div>
+                            {% endif %}
+                        </div>
+                        <div class="ed-card-body">
+                            <h3 class="ed-split-lead-headline">{{ desk_lead.title }}</h3>
+                            <p class="ed-card-excerpt">{{ desk_lead.get_excerpt(175) | safe }}</p>
+                            <div class="ed-meta-line">
+                                <span>{{ desk_lead.published_at|timeago }}</span>
+                                <span class="ed-meta-sep">|</span>
+                                <span>{{ desk_lead.get_reading_time() }}</span>
+                            </div>
+                        </div>
+                    </a>
+                </article>
+
+                <div class="ed-split-list">
+                    {% for article in section.articles[1:4] %}
+                    <article class="ed-compact-row">
+                        <a href="{{ url_for('main.article', slug=article.slug) }}" class="ed-compact-link">
+                            <div class="ed-compact-media">
+                                {% if article.featured_image %}
+                                <img src="{{ article.featured_image }}" data-psg-cover="{{ article.featured_image|cover_image_badge }}" alt="{{ article.featured_image_alt or article.title }}" loading="lazy">
+                                {% else %}
+                                <div class="ed-media-placeholder"></div>
+                                {% endif %}
+                            </div>
+                            <div class="ed-compact-body">
+                                <h3 class="ed-compact-headline">{{ article.title }}</h3>
+                                <div class="ed-meta-line">
+                                    <span>{{ article.published_at|timeago }}</span>
+                                    <span class="ed-meta-sep">|</span>
+                                    <span>{{ article.get_reading_time() }}</span>
+                                </div>
+                            </div>
+                        </a>
+                    </article>
+                    {% endfor %}
+                </div>
+            </div>
+            {% else %}
+            {% set desk_lead = section.articles[0] %}
+            <article class="ed-split-lead" style="max-width:680px;">
+                <a href="{{ url_for('main.article', slug=desk_lead.slug) }}" class="ed-card-link">
+                    <div class="ed-split-lead-media">
+                        {% if desk_lead.featured_image %}
+                        <img src="{{ desk_lead.featured_image }}" data-psg-cover="{{ desk_lead.featured_image|cover_image_badge }}" alt="{{ desk_lead.featured_image_alt or desk_lead.title }}" loading="lazy">
+                        {% else %}
+                        <div class="ed-media-placeholder"></div>
+                        {% endif %}
+                    </div>
+                    <div class="ed-card-body">
+                        <h3 class="ed-split-lead-headline">{{ desk_lead.title }}</h3>
+                        <p class="ed-card-excerpt">{{ desk_lead.get_excerpt(175) | safe }}</p>
+                        <div class="ed-meta-line">
+                            <span>{{ desk_lead.published_at|timeago }}</span>
+                            <span class="ed-meta-sep">|</span>
+                            <span>{{ desk_lead.get_reading_time() }}</span>
+                        </div>
+                    </div>
+                </a>
+            </article>
+            {% endif %}
+        </div>
+    </section>
+    {% endif %}
+    {% endfor %}
+
+    <!-- ==================== BALANCED 4-COLUMN MORE COVERAGE MATRIX ==================== -->
+    {% if feature_sections|length > 2 %}
+    <section class="ed-band ed-band--briefing" aria-label="More coverage" data-reveal>
+        <div class="psg-container">
+            <div class="ed-briefing-grid">
+                {% for section in feature_sections[2:] %}
+                <div class="ed-briefing-col">
+                    <div class="ed-band-head ed-band-head--matrix">
+                        <h2 class="ed-matrix-title">
+                            <a href="{{ url_for('main.category', slug=section.category.slug) }}">
+                                {{ section.category.name }}
+                                <span class="ed-chevron" aria-hidden="true">&rsaquo;</span>
+                            </a>
+                        </h2>
+                    </div>
+                    {% set first_art = section.articles[0] %}
+                    <article class="ed-matrix-lead">
+                        <a href="{{ url_for('main.article', slug=first_art.slug) }}" class="ed-card-link">
+                            {% if first_art.featured_image %}
+                            <div class="ed-card-media">
+                                <img src="{{ first_art.featured_image }}" data-psg-cover="{{ first_art.featured_image|cover_image_badge }}" alt="{{ first_art.featured_image_alt or first_art.title }}" loading="lazy">
+                            </div>
+                            {% endif %}
+                            <div class="ed-card-body">
+                                <h3 class="ed-matrix-headline">{{ first_art.title }}</h3>
+                                <div class="ed-meta-line">
+                                    <span>{{ first_art.published_at|timeago }}</span>
+                                </div>
+                            </div>
+                        </a>
+                    </article>
+                    {% if section.articles|length > 1 %}
+                    <ul class="ed-matrix-list" role="list">
+                        {% for article in section.articles[1:4] %}
+                        <li>
+                            <a href="{{ url_for('main.article', slug=article.slug) }}" class="ed-matrix-item-link">
+                                <span class="ed-matrix-item-body">
+                                    <span class="ed-matrix-item-title">{{ article.title }}</span>
+                                    <span class="ed-meta-time">{{ article.published_at|timeago }}</span>
+                                </span>
+                                <span class="ed-matrix-mini-thumb">
+                                    {% if article.featured_image %}
+                                    <img src="{{ article.featured_image }}" data-psg-cover="{{ article.featured_image|cover_image_badge }}" alt="{{ article.featured_image_alt or article.title }}" loading="lazy">
+                                    {% else %}
+                                    <span class="ed-media-placeholder ed-media-placeholder--mini"></span>
+                                    {% endif %}
+                                </span>
+                            </a>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- Empty State -->
+    {% if not lead and not latest_news and not spotlight_stories and not category_sections %}
+    <div class="psg-container">
+        <div class="psg-error-card">
+            <div style="display:flex;justify-content:center;margin-bottom:1.25rem;">
+                {{ psg_logo(variant='light', size='lg', show_motto=false, show_wordmark=true) }}
+            </div>
+            <h2 style="font-family:var(--font-serif);font-size:1.75rem;font-weight:800;color:#000000;margin-bottom:0.5rem;">Welcome to {{ site_name }}</h2>
+            <p style="color:#545658;margin-bottom:1.5rem;">{{ site_tagline }} Stories published from the newsroom will appear here live.</p>
+            {% if current_user.is_authenticated and current_user.role in ('superadmin', 'admin', 'editor', 'author') %}
+            <a href="{{ url_for('admin.new_article') }}" class="bbc-btn-solid">Write Your First Story</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+    const tabs = document.querySelectorAll('[data-rail-tab]');
+    if (!tabs.length) return;
+    tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+            const targetId = tab.getAttribute('data-rail-tab');
+            tabs.forEach((t) => {
+                const active = t === tab;
+                t.classList.toggle('is-active', active);
+                t.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            document.querySelectorAll('.ed-rail-panel').forEach((panel) => {
+                const match = panel.id === targetId;
+                panel.classList.toggle('is-active', match);
+                panel.hidden = !match;
+            });
+        });
+    });
+})();
+</script>
+{% endblock %}

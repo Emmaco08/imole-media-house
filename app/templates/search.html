@@ -1,0 +1,109 @@
+{% extends 'base.html' %}
+
+{% block title %}Search{% if query %}: {{ query }}{% endif %}{% endblock %}
+
+{% block content %}
+{% from 'partials/ad_slot.html' import bbc_ad_slot with context %}
+<div class="bbc-sr-page">
+    <div class="bbc-sr-shell">
+        <h1 class="sr-only">Search {{ site_name }}{% if query %}: {{ query }}{% endif %}</h1>
+
+        <!-- Exact BBC Wide 52px Monochrome Search Bar with Flush Clear (x) + Black Submit -->
+        <form action="{{ url_for('main.search') }}" method="GET" class="bbc-sr-form" id="bbc-sr-form" role="search">
+            <input type="search"
+                   id="bbc-sr-input"
+                   name="q"
+                   value="{{ query }}"
+                   placeholder="Search news, topics and more"
+                   aria-label="Search news, topics and more"
+                   autocomplete="off"
+                   {% if not query %}autofocus{% endif %}>
+            <button type="button"
+                    class="bbc-sr-clear"
+                    id="bbc-sr-clear"
+                    aria-label="Clear search"
+                    {% if not query %}hidden{% endif %}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <path d="M18 6L6 18M6 6l12 12"/>
+                </svg>
+            </button>
+            <button type="submit" class="bbc-sr-submit" aria-label="Search">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                    <circle cx="11" cy="11" r="7"/>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                </svg>
+            </button>
+        </form>
+
+        {% if articles %}
+        <!-- Exact BBC Single-Column Left-Thumbnail Search Results (Auto-loading seamless feed) -->
+        {{ bbc_ad_slot('search_results', 'ad-search-results') }}
+        <div class="bbc-sr-list" id="search-results-feed" role="region" aria-label="{% if query %}Search results for {{ query }}{% else %}Latest stories{% endif %}">
+            {% set is_initial = true %}
+            {% include 'partials/search_result_items.html' with context %}
+        </div>
+
+        {% if has_more and next_partial_url %}
+        <div class="bbc-infinite-sentinel"
+             data-infinite-sentinel
+             data-feed-target="#search-results-feed"
+             data-next-url="{{ next_partial_url }}">
+            <div class="bbc-infinite-loader" hidden aria-hidden="true"><span></span><span></span></div>
+            <noscript>
+                <a class="bbc-noscript-next" href="{{ next_page_url }}">Next page &rsaquo;</a>
+            </noscript>
+        </div>
+        {% endif %}
+
+        {% else %}
+        <!-- BBC Monochrome Zero-Results State + Latest Stories Fallback -->
+        <div class="bbc-sr-empty">
+            <h2 class="bbc-sr-empty-title">Sorry, there are no results for &ldquo;{{ query }}&rdquo;</h2>
+            <p class="bbc-sr-empty-desc">Check your spelling, try fewer or broader keywords, or browse our latest coverage below.</p>
+        </div>
+
+        {% if fallback_articles %}
+        <div class="bbc-sr-fallback-head">Latest stories</div>
+        <div class="bbc-sr-list">
+            {% for article in fallback_articles %}
+            <article class="bbc-sr-item">
+                <a href="{{ url_for('main.article', slug=article.slug) }}" class="bbc-sr-link">
+                    <div class="bbc-sr-thumb">
+                        {% if article.featured_image %}
+                        <img src="{{ article.featured_image }}"
+                             data-psg-cover="{{ article.featured_image|cover_image_badge }}"
+                             alt="{{ article.featured_image_alt or article.title }}"
+                             loading="lazy">
+                        {% else %}
+                        <div class="bbc-cat-img-placeholder"><span>IMOLE</span></div>
+                        {% endif %}
+                        {% if article.has_video %}
+                        <span class="bbc-sr-play-badge" aria-label="Contains video">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                        </span>
+                        {% endif %}
+                    </div>
+                    <div class="bbc-sr-copy">
+                        {% if article.is_active_breaking %}
+                        <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+                        {% endif %}
+                        <h2 class="bbc-sr-headline">{{ article.title }}</h2>
+                        {% set _excerpt = article.get_excerpt(165) %}
+                        {% if _excerpt %}
+                        <p class="bbc-sr-summary">{{ _excerpt | safe }}</p>
+                        {% endif %}
+                        <div class="bbc-sr-meta">
+                            {% if article.published_at %}
+                            <time datetime="{{ article.published_at.isoformat() }}">{{ bbc_search_date(article.published_at) }}</time>
+                            {% endif %}
+                        </div>
+                    </div>
+                </a>
+            </article>
+            {% endfor %}
+        </div>
+        {% endif %}
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

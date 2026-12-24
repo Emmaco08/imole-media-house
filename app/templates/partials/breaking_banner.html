@@ -1,0 +1,20 @@
+{% if breaking %}
+<section class="newsflash" aria-label="Breaking news">
+    <div class="psg-container flash-inner">
+        <span class="flash-label">Breaking</span>
+        <div class="flash-window">
+            {% for item in breaking %}
+            <a href="{{ url_for('main.article',slug=item.slug) }}" {% if not loop.first %}hidden{% endif %}><span>{{ item.title }}</span></a>
+            {% endfor %}
+        </div>
+        <button type="button" class="flash-motion" aria-label="Pause headlines" hidden>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 2h3v12H3zm7 0h3v12h-3z"/></svg>
+        </button>
+        {% if breaking|length > 1 %}
+        <button type="button" class="flash-next" aria-label="Next headline" hidden>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 2 6 6-6 6"/></svg>
+        </button>
+        {% endif %}
+    </div>
+</section>
+{% endif %}

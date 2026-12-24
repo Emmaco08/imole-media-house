@@ -1,0 +1,253 @@
+{% from 'partials/ad_slot.html' import bbc_ad_slot with context %}
+{%- set _asset_origin = request.url_root.rstrip('/') -%}
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth" prefix="og: https://ogp.me/ns#">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#ffffff" id="psg-theme-color">
+
+    {% if enable_dark_mode %}
+    <script>
+    (function(){try{var t=localStorage.getItem('psg_theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.setAttribute('data-theme','dark');var m=document.getElementById('psg-theme-color');if(m)m.setAttribute('content','#0D0D0D');}}catch(e){}})();
+    </script>
+    {% endif %}
+
+    {% if google_site_verification %}
+    <meta name="google-site-verification" content="{{ google_site_verification }}">
+    {% endif %}
+    {% if bing_site_verification %}
+    <meta name="msvalidate.01" content="{{ bing_site_verification }}">
+    {% endif %}
+    {% if yandex_site_verification %}
+    <meta name="yandex-verification" content="{{ yandex_site_verification }}">
+    {% endif %}
+
+    {% set private_page = request.blueprint in ('account', 'auth') or request.endpoint in ('main.search','main.unsubscribe') %}
+    {% set canonical = site_url ~ request.path ~ (('?page=' ~ page) if page is defined and page > 1 and not private_page else '') %}
+    {% block seo %}
+    <meta name="description" content="{{ site_description }}">
+    <meta name="robots" content="{{ 'noindex' if private_page else 'index' }}, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <meta property="og:site_name" content="{{ site_name }}">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{{ self.title() | striptags }} | {{ site_name }}">
+    <meta property="og:description" content="{{ site_description }}">
+    <meta property="og:url" content="{{ canonical }}">
+    <meta property="og:image" content="{{ site_url }}{{ url_for('main.og_site_jpeg',v='5') }}">
+    <meta property="og:image:secure_url" content="{{ site_url }}{{ url_for('main.og_site_jpeg',v='5') }}">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="{{ site_name }}">
+    <meta property="og:locale" content="en_GB">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ self.title() | striptags }} | {{ site_name }}">
+    <meta name="twitter:description" content="{{ site_description }}">
+    <meta name="twitter:image:src" content="{{ site_url }}{{ url_for('main.og_site_jpeg',v='5') }}">
+    <meta name="twitter:image" content="{{ site_url }}{{ url_for('main.og_site_jpeg',v='5') }}">
+    <meta name="twitter:image:alt" content="{{ site_name }}">
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "NewsMediaOrganization",
+        "@id": {{ (site_url ~ '/#publisher') | tojson }},
+        "name": {{ site_name | tojson }},
+        "alternateName": ["Imole Media House", "Imole News, Radio & TV", "Ìròyìn Akékàká", "Imole TV Yoruba", "The Light"],
+        "description": {{ site_description | tojson }},
+        "url": {{ site_url | tojson }},
+        "publishingPrinciples": {{ (site_url ~ '/editorial-policy') | tojson }},
+        "ethicsPolicy": {{ (site_url ~ '/editorial-policy') | tojson }},
+        "correctionsPolicy": {{ (site_url ~ '/corrections') | tojson }},
+        "masthead": {{ (site_url ~ '/about-us') | tojson }},
+        "actionableFeedbackPolicy": {{ (site_url ~ '/contact') | tojson }},
+        "foundingLocation": {
+            "@type": "Place",
+            "name": {{ site_office | tojson }}
+        },
+        "areaServed": ["NG", "Oyo State", "Osun State", "Southwest Nigeria", "Africa", "Worldwide"],
+        "sameAs": {{ social_links | map(attribute='url') | list | tojson }},
+        "logo": {
+            "@type": "ImageObject",
+            "url": {{ (site_url ~ '/static/images/apple-touch-icon.png') | tojson }},
+            "width": 180,
+            "height": 180
+        },
+        "contactPoint": {
+            "@type": "ContactPoint",
+            "telephone": {{ site_phone_primary | tojson }},
+            "email": {{ site_email | tojson }},
+            "contactType": "editorial",
+            "areaServed": ["NG", "Africa", "Worldwide"],
+            "availableLanguage": ["English", "Yoruba"]
+        }
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "@id": {{ (site_url ~ '/#website') | tojson }},
+        "publisher": {"@id": {{ (site_url ~ '/#publisher') | tojson }}},
+        "name": {{ site_name | tojson }},
+        "url": {{ site_url | tojson }},
+        "inLanguage": ["en", "yo"],
+        "potentialAction": {
+            "@type": "SearchAction",
+            "target": {{ (site_url ~ '/search?q={search_term_string}') | tojson }},
+            "query-input": "required name=search_term_string"
+        }
+    }
+    </script>
+    {% endblock %}
+
+    {% if request.endpoint == 'main.index' and hero_articles %}
+    <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"ItemList","name":"Top stories","itemListElement":[
+        {% for news in hero_articles %}
+        {"@type":"ListItem","position":{{ loop.index }},"name":{{ news.title|tojson }},"url":{{ (site_url ~ '/article/' ~ news.slug)|tojson }}}{{ "," if not loop.last }}
+        {% endfor %}
+    ]}
+    </script>
+    {% endif %}
+    <title>{% block title %}{{ site_name }}{% endblock %}{% if page is defined and page > 1 %} – Page {{ page }}{% endif %} | {{ site_name }}</title>
+
+    <!-- Canonical, Feed, Hreflang & AI Guide Discovery -->
+    <link rel="alternate" type="application/rss+xml" title="{{ site_name }} RSS Feed" href="{{ site_url }}/feed.xml">
+    <link rel="alternate" type="text/plain" title="{{ site_name }} LLMs Guide" href="{{ site_url }}/llms.txt">
+    {% if not private_page %}
+    <link rel="alternate" hreflang="en-NG" href="{{ canonical }}">
+    <link rel="alternate" hreflang="yo-NG" href="{{ site_url }}/category/yoruba">
+    <link rel="alternate" hreflang="x-default" href="{{ canonical }}">
+    {% endif %}
+    <link rel="canonical" href="{{ canonical }}">
+
+
+
+    <!-- Imole Media House Favicon & Web App Manifest Suite -->
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='images/apple-touch-icon.png') }}?v=imole1">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='images/favicon-32x32.png') }}?v=imole1">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='images/favicon-16x16.png') }}?v=imole1">
+    <link rel="alternate icon" href="{{ url_for('static', filename='images/favicon.ico') }}?v=imole1">
+    <link rel="mask-icon" href="{{ url_for('static', filename='images/safari-pinned-tab.svg') }}?v=imole1" color="#c8102e">
+    <link rel="manifest" href="{{ url_for('static', filename='site.webmanifest') }}">
+
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/site-fixes.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/psg-theme.css', v='24') }}">
+
+    {% if google_analytics_id and not private_page %}
+    <script async src="https://www.googletagmanager.com/gtag/js?id={{ google_analytics_id }}"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', {{ google_analytics_id | tojson }});
+    </script>
+    {% endif %}
+
+    {% block extra_head %}{% endblock %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/edition.css', v='bbc-v12') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/reader.css', v='12') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-theme.css', v='imole-v1') }}">
+    <script defer src="{{ url_for('static', filename='js/reader.js', v='4') }}"></script>
+</head>
+<body data-reader-page="{{ request.endpoint.split('.')[-1] if request.blueprint == 'main' else '' }}" id="top" class="antialiased min-h-screen flex flex-col">
+
+    <a class="skip-link" href="#content">Skip to content</a>
+    {% set auth_screen = request.endpoint in ('auth.login','auth.register','auth.redeem_invite') %}
+    {% if not auth_screen %}
+    <!-- Exact BBC Two-Tier Centered Monochrome Masthead (includes sticky Breaking News bar) -->
+    {% include 'partials/header.html' %}
+
+    <!-- BBC-Style Top Leaderboard Advertisement Band -->
+    {% if not no_ads %}
+    {{ bbc_ad_slot('header', 'ad-header') }}
+    {% endif %}
+
+    {% endif %}
+    <!-- Flash Messages -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div id="flash-messages" role="status" aria-live="polite">
+            {% for category, message in messages %}
+            <div class="flash-message bbc-flash bbc-flash--{{ category }}">
+                <span>{{ message }}</span>
+                <button type="button" onclick="this.parentElement.remove()" class="bbc-flash-close" aria-label="Dismiss">&times;</button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    {% endwith %}
+
+    <!-- Main Content -->
+    <main id="content" tabindex="-1" class="flex-1">
+        {% block content %}{% endblock %}
+    </main>
+
+    {% if not no_ads and request.endpoint in ('main.article','main.index','main.category') %}
+    {{ bbc_ad_slot('footer', 'ad-footer') }}
+    {% endif %}
+    {% if not auth_screen %}{% include 'partials/footer.html' %}{% endif %}
+
+    <!-- Instant BBC Command Search Overlay (Press / or Ctrl+K) -->
+    <div class="bbc-cmd-overlay" id="psg-cmd-search" inert aria-hidden="true" role="dialog" aria-modal="true" aria-label="Instant search">
+        <div class="bbc-cmd-backdrop" data-cmd-close></div>
+        <div class="bbc-cmd-dialog">
+            <form action="{{ url_for('main.search') }}" method="GET" class="bbc-cmd-form" role="search">
+                <svg class="bbc-cmd-icon" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input type="search" name="q" id="psg-cmd-input" class="bbc-cmd-input" placeholder="Search news, topics and more" autocomplete="off" aria-label="Search news, topics and more">
+                <kbd class="bbc-cmd-kbd">ESC</kbd>
+                <button type="button" class="bbc-cmd-close" data-cmd-close aria-label="Close search">&times;</button>
+            </form>
+            <div class="bbc-cmd-results" id="psg-cmd-results">
+                <div class="bbc-cmd-hint">
+                    <span>Type at least 2 characters for instant headlines &middot; Press <kbd>Enter</kbd> for full archive search</span>
+                </div>
+                <div class="bbc-cmd-quick">
+                    <span class="bbc-cmd-quick-label">Browse Desks</span>
+                    <div class="bbc-cmd-quick-links">
+                        {% for cat in categories[:8] %}
+                        <a href="{{ url_for('main.category', slug=cat.slug) }}" class="bbc-cmd-chip">{{ cat.name }}</a>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if not request.path.startswith('/auth') and request.endpoint not in ('main.subscribe', 'main.unsubscribe') %}
+    {% include 'partials/subscribe_popup.html' %}
+    {% if not no_ads and request.endpoint in ('main.index','main.category','main.article') %}
+        {% set sponsor = bbc_ad_slot('popup', 'ad-popup') | trim %}
+        {% if sponsor %}
+        <dialog id="sponsor-dialog" aria-label="Advertisement">
+            <form method="dialog">
+                <button type="submit" aria-label="Close advertisement" autofocus>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg>
+                </button>
+            </form>
+            {{ sponsor }}
+        </dialog>
+        {% endif %}
+    {% endif %}
+    {% endif %}
+
+    {% if not auth_screen %}
+    <!-- Sleek Monochrome Floating Back-to-Top Button -->
+    <button type="button" class="bbc-scroll-top" id="psg-scroll-top" aria-label="Back to top" title="Back to top">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
+    </button>
+    {% endif %}
+
+    <!-- Core Scripts -->
+    <script src="{{ url_for('static', filename='js/main.js', v='reader-3') }}"></script>
+    <script defer src="{{ url_for('static', filename='js/edition.js', v='bbc-v12') }}"></script>
+    {% if request.endpoint in ('main.article','main.audio','main.podcast_detail') or (enable_audio_briefing and request.endpoint == 'main.index') %}
+    <script defer src="{{ url_for('static', filename='js/player.js', v='studio-16') }}"></script>
+    {% endif %}
+    {% block extra_scripts %}{% endblock %}
+
+    {% if not no_ads %}<script defer src="{{ url_for('static', filename='js/placements.js', v=3) }}"></script>{% endif %}
+</body>
+</html>

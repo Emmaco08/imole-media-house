@@ -1,0 +1,422 @@
+{% extends 'admin/base_admin.html' %}
+
+{% block title %}Advertisements{% endblock %}
+{% block page_title %}Ad campaigns{% endblock %}
+
+{% block topbar_actions %}
+<form method="POST" action="{{ url_for('admin.activate_all_ads') }}" style="display:inline;" data-confirm="Activate all campaigns within their scheduled dates?" data-async-zones="ads-kpi,ads-campaigns,ads-slots">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="nr-btn nr-btn--sm nr-btn--dark">Activate All</button>
+</form>
+<form method="POST" action="{{ url_for('admin.pause_all_ads') }}" class="nr-topbar-secondary" style="display:inline;" data-confirm="Pause all currently active advertisements?" data-async-zones="ads-kpi,ads-campaigns,ads-slots">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="nr-btn nr-btn--sm">Pause All</button>
+</form>
+{% endblock %}
+
+{% block content %}
+
+<!-- Commercial KPI Summary -->
+<div data-async-zone="ads-kpi">
+{% if not delivery_enabled %}
+<p role="status">Ad delivery is off for the entire site. <a href="{{ url_for('admin.site_settings') }}">Enable advertising in Settings</a> to display active campaigns.</p>
+{% endif %}
+{% set active_count = live_ads|length if delivery_enabled else 0 %}
+{% set total_views = ads | sum(attribute='views') %}
+{% set total_clicks = ads | sum(attribute='clicks') %}
+{% set avg_ctr = ((total_clicks / total_views) * 100) | round(2) if total_views > 0 else 0 %}
+
+<div class="nr-kpi-grid">
+    <div class="nr-kpi nr-kpi--green">
+        <div class="nr-kpi-top"><span class="nr-kpi-label">Live Campaigns</span><span class="nr-kpi-dot"></span></div>
+        <div class="nr-kpi-value">{{ active_count }} / {{ ads|length }}</div>
+        <div class="nr-kpi-sub">Master ads switch: {% if delivery_enabled %}ON{% else %}PAUSED{% endif %}</div>
+    </div>
+    <div class="nr-kpi nr-kpi--blue">
+        <div class="nr-kpi-top"><span class="nr-kpi-label">Total Impressions</span><span class="nr-kpi-dot"></span></div>
+        <div class="nr-kpi-value">{{ "{:,}".format(total_views) }}</div>
+        <div class="nr-kpi-sub">Tracked live banner views</div>
+    </div>
+    <div class="nr-kpi nr-kpi--amber">
+        <div class="nr-kpi-top"><span class="nr-kpi-label">Total Clicks</span><span class="nr-kpi-dot"></span></div>
+        <div class="nr-kpi-value">{{ "{:,}".format(total_clicks) }}</div>
+        <div class="nr-kpi-sub">Verified sponsor click-throughs</div>
+    </div>
+    <div class="nr-kpi">
+        <div class="nr-kpi-top"><span class="nr-kpi-label">Average CTR</span><span class="nr-kpi-dot"></span></div>
+        <div class="nr-kpi-value">{{ avg_ctr }}%</div>
+        <div class="nr-kpi-sub">Clicks per 100 impressions</div>
+    </div>
+</div>
+</div>
+
+{% include 'admin/_flyer_studio.html' %}
+
+<div class="nr-split-grid">
+
+    <!-- Create Campaign Builder -->
+    <div class="nr-card">
+        <div class="nr-card-head">
+            <h2>New Ad Campaign</h2>
+        </div>
+        <div class="nr-card-body">
+            <form id="campaign-create" method="POST" action="{{ url_for('admin.add_ad') }}" data-async-zones="ads-kpi,ads-campaigns,ads-slots" data-async-reset="true" style="display:flex;flex-direction:column;gap:0.9rem;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div>
+                    <label class="nr-label">Campaign Title *</label>
+                    <input type="text" name="title" class="nr-input" style="width:100%;" placeholder="e.g. Brand Sponsor Q4 Banner" required>
+                </div>
+
+                <div>
+                    <label class="nr-label">Format Type</label>
+                    <div class="ed-type-switch" style="margin-bottom:0;">
+                        <label class="ed-type-opt">
+                            <input type="radio" name="ad_type" value="image" checked onchange="toggleAdFormat('image')">
+                            <span>Image / GIF</span>
+                        </label>
+                        <label class="ed-type-opt">
+                            <input type="radio" name="ad_type" value="motion" onchange="toggleAdFormat('motion')">
+                            <span>Entrance effect</span>
+                        </label>
+                        <label class="ed-type-opt">
+                            <input type="radio" name="ad_type" value="html" onchange="toggleAdFormat('html')">
+                            <span>HTML / AdSense</span>
+                        </label>
+                    </div>
+                </div>
+
+                <p class="nr-help">For separate motion on text and artwork, <a href="#flyer-studio">create a layered GIF in Flyer Studio</a>. The entrance effect moves the entire banner.</p>
+                <div id="ad-image-fields" style="display:flex;flex-direction:column;gap:0.8rem;">
+                    <div>
+                        <label class="nr-label">Main artwork · upload or paste a link</label>
+                        <div style="display:flex;gap:0.45rem;margin-bottom:0.45rem;align-items:center;">
+                            <label class="nr-btn nr-btn--sm" style="cursor:pointer;">
+                                Upload banner or flyer
+                                <input type="file" id="ad-banner-file" accept="image/*" style="display:none;">
+                            </label>
+                            <span id="ad-upload-msg" style="font-size:0.74rem;color:var(--nr-ink-muted);"></span>
+                        </div>
+                        <input type="text" inputmode="url" name="image_url" id="ad-image-url" class="nr-input" style="width:100%;" placeholder="https://... (recommended 970x250 or 728x90)" oninput="previewAdImg(this.value)">
+                        <button type="button" class="nr-btn" id="recommend-slot" hidden></button>
+                        <div id="ad-live-preview" style="display:none;margin-top:0.5rem;border:1px solid var(--nr-border);border-radius:6px;background:var(--nr-surface-alt);padding:0.4rem;">
+                            <img id="ad-live-preview-img" src="" alt="" style="width:100%;max-height:110px;object-fit:contain;display:block;border-radius:4px;">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="nr-label">Mobile Banner Image (Optional — 320&times;100 / 300&times;250)</label>
+                        <div style="display:flex;gap:0.45rem;margin-bottom:0.45rem;align-items:center;">
+                            <label class="nr-btn nr-btn--sm" style="cursor:pointer;">
+                                Upload mobile artwork
+                                <input type="file" id="ad-mobile-file" accept="image/*" style="display:none;">
+                            </label>
+                            <span id="ad-mobile-msg" style="font-size:0.74rem;color:var(--nr-ink-muted);"></span>
+                        </div>
+                        <input type="text" inputmode="url" name="mobile_image_url" id="ad-mobile-url" class="nr-input" style="width:100%;" placeholder="Optional mobile-optimized banner URL">
+                    </div>
+
+                    <button type="button" class="nr-btn" id="preview-mobile">Preview mobile banner</button>
+                    <div>
+                        <label class="nr-label">Destination Sponsor URL *</label>
+                        <input type="url" name="link_url" id="ad-link-url" class="nr-input" style="width:100%;" placeholder="https://sponsor-website.com">
+                    </div>
+                </div>
+
+                <div id="ad-html-fields" style="display:none;">
+                    <label class="nr-label">Custom HTML / Google AdSense Snippet *</label>
+                    <textarea name="html_code" id="ad-html-code" class="nr-textarea" rows="5" style="width:100%;font-family:var(--font-mono);font-size:0.78rem;" placeholder="<ins class='adsbygoogle' ...></ins>"></textarea>
+                </div>
+
+                <div class="nr-form-row-2">
+                    <div style="min-width:0;">
+                        <label class="nr-label">Slot Position</label>
+                        <select name="position" aria-label="Slot position" class="nr-select" style="width:100%;">
+                            {% for key, (label, width, height) in slots.items() %}
+                            <option value="{{ key }}">{{ label }} · {{ width }} × {{ height }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div style="min-width:0;">
+                        <label class="nr-label">Priority</label>
+                        <input type="number" name="priority" aria-label="Priority" class="nr-input" style="width:100%;" value="10">
+                    </div>
+                </div>
+
+                <div class="nr-form-row-2">
+                    <div style="min-width:0;">
+                        <label class="nr-label">Starts (UTC)</label>
+                        <input type="datetime-local" name="starts_at" aria-label="Start time in UTC" class="nr-input" style="width:100%;min-width:0;">
+                    </div>
+                    <div style="min-width:0;">
+                        <label class="nr-label">Ends (UTC)</label>
+                        <input type="datetime-local" name="ends_at" aria-label="End time in UTC" class="nr-input" style="width:100%;min-width:0;">
+                    </div>
+                </div>
+
+                <p class="nr-help">Shared placements show one campaign per page load. Priority favours earlier turns. In a story, separate campaigns appear between paragraphs when space allows.</p>
+                <label><input type="checkbox" name="hold"> Save paused for approval</label>
+                <button type="submit" class="nr-btn nr-btn--primary">Save campaign</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Campaigns Table -->
+    <div class="nr-card" data-async-zone="ads-campaigns">
+        <div class="nr-card-head">
+            <h2>All Commercial Campaigns ({{ ads|length }})</h2>
+        </div>
+        <div class="nr-table-wrap">
+            <table class="nr-table nr-table--responsive">
+                <thead>
+                    <tr>
+                        <th>Campaign</th>
+                        <th>Slot &amp; Type</th>
+                        <th>Performance</th>
+                        <th>Status</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ad in ads %}
+                    <tr>
+                        <td data-label="Story">
+                            <div style="display:flex;align-items:center;gap:0.75rem;">
+                                {% if ad.ad_type == 'html' %}
+                                <span style="width:76px;height:44px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;background:#14171D;color:#FFFFFF;font-size:0.66rem;font-weight:700;letter-spacing:0.06em;flex-shrink:0;">HTML/AD</span>
+                                {% else %}
+                                <img src="{{ ad.image_url }}" alt="" style="width:76px;height:44px;object-fit:contain;border-radius:6px;background:#14171D;border:1px solid var(--nr-border);flex-shrink:0;" loading="lazy">
+                                {% endif %}
+                                <div style="min-width:0;">
+                                    <div style="font-weight:600;color:var(--nr-ink);">{{ ad.title }}</div>
+                                    {% if ad.link_url %}
+                                    <a href="{{ ad.link_url }}" target="_blank" rel="noopener" style="display:block;font-size:0.74rem;color:var(--nr-ink-muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:none;">{{ ad.link_url }}</a>
+                                    {% endif %}
+                                    {% if ad.starts_at or ad.ends_at %}
+                                    <div style="font-size:0.7rem;color:var(--nr-ink-muted);margin-top:0.12rem;">
+                                        Window: {{ ad.starts_at.strftime('%d %b') if ad.starts_at else 'Now' }} &rarr; {{ ad.ends_at.strftime('%d %b') if ad.ends_at else 'Open' }}
+                                    </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </td>
+                        <td data-label="Slot" style="white-space:nowrap;">
+                            <span class="nr-badge nr-badge--draft">{{ slots[ad.position][0] if ad.position in slots else ad.position }}</span>
+                            <div style="font-size:0.71rem;color:var(--nr-ink-muted);margin-top:0.2rem;">Priority {{ ad.priority or 0 }} &middot; {{ (ad.ad_type or 'image')|upper }}</div>
+                        </td>
+                        <td data-label="Performance" style="font-variant-numeric:tabular-nums;font-size:0.78rem;white-space:nowrap;">
+                            <strong style="color:var(--nr-ink);">{{ "{:,}".format(ad.clicks or 0) }}</strong> clicks<br>
+                            <span style="color:var(--nr-ink-muted);">{{ "{:,}".format(ad.views or 0) }} views &middot; {{ ad.ctr }}% CTR</span>
+                        </td>
+                        <td data-label="Status">
+                            <span class="nr-badge nr-badge--{{ 'published' if delivery_enabled and ad.is_live_now() else 'draft' }}">{{ 'Site paused' if not delivery_enabled and ad.is_live_now() else ad.delivery_state }}</span>
+                        </td>
+                        <td data-label="Actions" style="text-align:right;white-space:nowrap;">
+                            <button type="button" class="nr-btn nr-btn--sm"
+                                    onclick='openEditAdModal({{ {
+                                        "id": ad.id,
+                                        "title": ad.title,
+                                        "ad_type": ad.ad_type or "image",
+                                        "image_url": ad.image_url or "",
+                                        "mobile_image_url": ad.mobile_image_url or "",
+                                        "html_code": ad.html_code or "",
+                                        "link_url": ad.link_url or "",
+                                        "position": ad.position,
+                                        "starts_at": ad.starts_at.strftime('%Y-%m-%dT%H:%M') if ad.starts_at else '',
+                                    "ends_at": ad.ends_at.strftime('%Y-%m-%dT%H:%M') if ad.ends_at else '',
+                                    "priority": ad.priority or 0,
+                                        "edit_url": url_for("admin.edit_ad", ad_id=ad.id)
+                                    } | tojson }})'>Edit</button>
+                            <form method="POST" action="{{ url_for('admin.toggle_ad', ad_id=ad.id) }}" data-async-zones="ads-kpi,ads-campaigns,ads-slots" style="display:inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="nr-btn nr-btn--sm {% if not ad.is_active %}nr-btn--primary{% endif %}">{% if ad.is_active %}Pause{% else %}Activate{% endif %}</button>
+                            </form>
+                            <button type="button" class="nr-btn nr-btn--sm nr-btn--danger"
+                                    data-delete-url="{{ url_for('admin.delete_ad', ad_id=ad.id) }}"
+                                    data-title="{{ ad.title }}"
+                                    onclick="deleteAdRow(this)">Delete</button>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align:center;padding:2.5rem;color:var(--nr-ink-muted);">No ad campaigns created yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Campaign Modal -->
+<div class="nr-modal-backdrop" id="edit-ad-modal">
+    <div class="nr-modal">
+        <div class="nr-modal-head">
+            <h3>Edit Ad Campaign</h3>
+            <button type="button" class="nr-modal-close" onclick="document.getElementById('edit-ad-modal').classList.remove('is-open')">&times;</button>
+        </div>
+        <form method="POST" id="edit-ad-form" data-async-zones="ads-kpi,ads-campaigns,ads-slots">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="nr-modal-body" style="display:flex;flex-direction:column;gap:0.85rem;">
+                <div>
+                    <label class="nr-label">Campaign Title</label>
+                    <input type="text" name="title" id="edit-ad-title" class="nr-input" style="width:100%;" required>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.65rem;">
+                    <div>
+                        <label class="nr-label">Type</label>
+                        <select name="ad_type" id="edit-ad-type" class="nr-select" style="width:100%;">
+                            <option value="image">Image / GIF</option>
+                            <option value="motion">Entrance effect</option><option value="html">HTML / AdSense</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="nr-label">Slot Position</label>
+                        <select name="position" id="edit-ad-position" class="nr-select" style="width:100%;">
+                            {% for key, (label, width, height) in slots.items() %}
+                            <option value="{{ key }}">{{ label }} · {{ width }} × {{ height }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div>
+                    <label class="nr-label">Desktop Banner Image URL</label>
+                    <input type="text" inputmode="url" name="image_url" id="edit-ad-image" class="nr-input" style="width:100%;">
+                </div>
+                <div>
+                    <label class="nr-label">Mobile Banner Image URL (Optional)</label>
+                    <input type="text" inputmode="url" name="mobile_image_url" id="edit-ad-mobile-image" class="nr-input" style="width:100%;">
+                </div>
+                <div>
+                    <label class="nr-label">Destination Link URL</label>
+                    <input type="url" name="link_url" id="edit-ad-link" class="nr-input" style="width:100%;">
+                </div>
+                <div>
+                    <label class="nr-label">HTML / AdSense Code (if HTML type)</label>
+                    <textarea name="html_code" id="edit-ad-html" class="nr-textarea" rows="3" style="width:100%;font-family:monospace;font-size:0.78rem;"></textarea>
+                </div>
+                <div>
+                    <div class="nr-form-row-2">
+                        <label>Starts (UTC)<input class="nr-input" type="datetime-local" name="starts_at" id="edit-start"></label>
+                        <label>Ends (UTC)<input class="nr-input" type="datetime-local" name="ends_at" id="edit-end"></label>
+                    </div>
+                    <label class="nr-label">Priority</label>
+                    <input type="number" name="priority" id="edit-ad-priority" class="nr-input" style="width:120px;">
+                </div>
+            </div>
+            <div class="nr-modal-foot">
+                <button type="button" class="nr-btn" onclick="document.getElementById('edit-ad-modal').classList.remove('is-open')">Cancel</button>
+                <button type="submit" class="nr-btn nr-btn--primary">Save Campaign</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<form method="POST" id="ad-delete-form" data-async-zones="ads-kpi,ads-campaigns,ads-slots" style="display:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+</form>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function toggleAdFormat(fmt) {
+    document.getElementById('ad-image-fields').style.display = fmt !== 'html' ? 'flex' : 'none';
+    document.getElementById('ad-html-fields').style.display = fmt === 'html' ? 'block' : 'none';
+}
+
+function previewAdImg(url) {
+    const wrap = document.getElementById('ad-live-preview');
+    const img = document.getElementById('ad-live-preview-img');
+    if (url && (url.startsWith('/uploads/') || /^https?:\/\//i.test(url))) {
+        img.src = url;
+        wrap.style.display = 'block';
+    } else {
+        wrap.style.display = 'none';
+    }
+}
+
+document.getElementById('preview-mobile').onclick = function () {
+    const mobile = this.getAttribute('aria-pressed') !== 'true';
+    this.setAttribute('aria-pressed', String(mobile));
+    this.textContent = mobile ? 'Preview desktop banner' : 'Preview mobile banner';
+    const desktop = document.getElementById('ad-image-url').value;
+    previewAdImg(mobile ? document.getElementById('ad-mobile-url').value || desktop : desktop);
+    document.getElementById('ad-live-preview').style.maxWidth = mobile ? '320px' : '100%';
+};
+async function bindR2Upload(fileId, inputId, msgId, showPreview) {
+    const f = document.getElementById(fileId);
+    const m = document.getElementById(msgId);
+    if (!f) return;
+    f.addEventListener('change', async () => {
+        if (!f.files[0]) return;
+        m.textContent = 'Uploading to R2...';
+        const fd = new FormData();
+        fd.append('file', f.files[0]);
+        fd.append('purpose','advertisement');
+        fd.append('csrf_token', document.querySelector('meta[name="studio-csrf"]')?.content || {{ csrf_token() | tojson }});
+        try {
+            const res = await fetch('{{ url_for("admin.upload_media") }}', { method: 'POST', body: fd });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                document.getElementById(inputId).value = data.media.url;
+                m.textContent = 'Uploaded ✓';
+                if (showPreview) {
+                    previewAdImg(data.media.url);
+                    window.prepareFlyer(f.files[0]);
+                }
+            } else {
+                m.textContent = data.error || 'Upload failed';
+            }
+        } catch (e) {
+            m.textContent = 'Upload failed';
+        }
+    });
+}
+bindR2Upload('ad-banner-file', 'ad-image-url', 'ad-upload-msg', true);
+bindR2Upload('ad-mobile-file', 'ad-mobile-url', 'ad-mobile-msg', false);
+
+document.addEventListener('psg:admin-swapped', (e) => {
+    try { localStorage.setItem('psg-campaign-refresh', String(Date.now())); } catch {}
+    if (e.detail && e.detail.form && e.detail.form.id === 'campaign-create' && !e.detail.hasError) {
+        previewAdImg('');
+        toggleAdFormat('image');
+        const msg1 = document.getElementById('ad-upload-msg');
+        const msg2 = document.getElementById('ad-mobile-msg');
+        if (msg1) msg1.textContent = '';
+        if (msg2) msg2.textContent = '';
+    }
+});
+
+function openEditAdModal(ad) {
+    document.getElementById('edit-ad-form').action = ad.edit_url;
+    document.getElementById('edit-start').value = ad.starts_at;
+    document.getElementById('edit-end').value = ad.ends_at;
+    document.getElementById('edit-ad-title').value = ad.title;
+    document.getElementById('edit-ad-type').value = ad.ad_type;
+    document.getElementById('edit-ad-position').value = ad.position;
+    document.getElementById('edit-ad-image').value = ad.image_url;
+    document.getElementById('edit-ad-mobile-image').value = ad.mobile_image_url;
+    document.getElementById('edit-ad-link').value = ad.link_url;
+    document.getElementById('edit-ad-html').value = ad.html_code;
+    document.getElementById('edit-ad-priority').value = ad.priority;
+    document.getElementById('edit-ad-modal').classList.add('is-open');
+}
+
+async function deleteAdRow(btn) {
+    const ok = await window.psgAdminConfirm(
+        `Delete ad campaign "${btn.dataset.title}"?`,
+        { danger: true, title: 'Delete campaign?', confirmLabel: 'Delete' }
+    );
+    if (!ok) return;
+    const f = document.getElementById('ad-delete-form');
+    f.action = btn.dataset.deleteUrl;
+    await window.psgAdminSubmit(f, {
+        submitter: btn,
+        targetRow: btn.closest('tr'),
+        isDelete: true,
+        swapZones: ['ads-kpi', 'ads-campaigns', 'ads-slots'],
+    });
+}
+</script>
+{% endblock %}

@@ -1,0 +1,35 @@
+{# Imole Media House (THE LIGHT · Ìròyìn Akékàká) Broadcast Crest & Wordmark Lockup.
+   variant: 'light' (Obsidian ink + Crimson/Gold accent) | 'dark' (Crisp white + Torch Gold accent)
+   size: 'sm' | 'md' | 'lg'
+   show_wordmark: true | false #}
+{% macro imole_logo(variant='light', size='md', show_motto=false, show_wordmark=true) %}
+<span class="imole-logo bbc-logo bbc-logo--{{ variant }} bbc-logo--{{ size }}">
+    <span class="imole-logo-crest" aria-hidden="true">
+        <img src="{{ url_for('static', filename='images/imole-emblem.webp') }}"
+             alt=""
+             width="40"
+             height="40"
+             loading="eager"
+             decoding="async"
+             class="imole-logo-img">
+    </span>
+    {% if show_wordmark %}
+    <span class="imole-logo-wordmark bbc-logo-wordmark">
+        <span class="imole-logo-title-row">
+            <span class="imole-logo-primary">IMOLE</span>
+            <span class="imole-logo-light-pill">THE LIGHT</span>
+        </span>
+        <span class="imole-logo-sub bbc-logo-sub">MEDIA HOUSE{% if size == 'lg' %} &middot; ÌRÒYÌN AKÉKÀKÁ{% endif %}</span>
+        {% if show_motto %}
+        <span class="bbc-logo-motto">The Light &middot; Ìròyìn Akékàká</span>
+        {% endif %}
+    </span>
+    {% else %}
+    <span class="sr-only">Imole Media House — The Light</span>
+    {% endif %}
+</span>
+{% endmacro %}
+{# Backwards-compatible alias so every shared template renders Imole Media House #}
+{% macro psg_logo(variant='light', size='md', show_motto=false, show_wordmark=true) %}
+{{ imole_logo(variant=variant, size=size, show_motto=show_motto, show_wordmark=show_wordmark) }}
+{% endmacro %}

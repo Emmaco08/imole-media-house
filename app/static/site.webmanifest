@@ -1,0 +1,19 @@
+{
+  "name": "Imole Media House — The Light",
+  "short_name": "Imole News",
+  "icons": [
+    {
+      "src": "/static/images/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/static/images/favicon.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    }
+  ],
+  "theme_color": "#0d0d0d",
+  "background_color": "#faf9f6",
+  "display": "standalone"
+}

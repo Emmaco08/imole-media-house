@@ -1,0 +1,219 @@
+{% extends 'admin/base_admin.html' %}
+
+{% block title %}Subscribers &amp; Briefings{% endblock %}
+{% block page_title %}Subscribers &amp; News Briefings{% endblock %}
+
+{% block topbar_actions %}
+<a href="{{ url_for('main.subscribe') }}" target="_blank" rel="noopener" class="nr-btn nr-btn--sm">Public Subscribe Page ↗</a>
+<a href="{{ url_for('admin.export_subscribers_csv') }}" class="nr-btn nr-btn--sm">Export CSV</a>
+<a href="{{ url_for('admin.site_settings') }}#brevo-email-settings" class="nr-btn nr-btn--sm nr-btn--primary">Brevo Settings</a>
+{% endblock %}
+
+{% block content %}
+<section class="nr-card evening-panel">
+    <div class="nr-card-head"><h2>Evening edition</h2><strong>{{ 'Scheduled' if evening.evening_enabled == '1' else 'Off' }}</strong></div>
+    <form method="post" action="{{ url_for('admin.schedule_evening') }}" class="nr-card-body">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <p>Send up to five top stories from the last 24 hours to active subscribers. Delivery starts on the first newsroom check after the selected time.</p>
+        <label><input type="checkbox" name="enabled" {% if evening.evening_enabled == '1' %}checked{% endif %}> Send every evening</label>
+        <label>Lagos time
+            <select name="hour" class="nr-select">
+            {% for hour in range(17,22) %}<option value="{{ hour }}" {% if evening.evening_hour|int == hour %}selected{% endif %}>{{ hour }}:00 WAT</option>{% endfor %}
+            </select>
+        </label>
+        <button class="nr-btn nr-btn--primary">Save schedule</button>
+    </form>
+</section>
+<details class="nr-card delivery-log" id="delivery-history" {% if request.args.get('mail_page') %}open{% endif %}>
+    <summary>Newsletter activity · {{ sent_count }} sent · {{ opened_count }} opens in 30 days</summary>
+    <div class="nr-card-body">
+        <p>Sent means accepted by the provider. Opens count the first image request. Privacy proxies and blocked images can affect the figures.</p>
+        {% for item in deliveries.items %}
+        <div class="delivery-row">
+            <div><strong>{{ item.recipient }}</strong><br>{{ item.edition }}</div>
+            <span>{{ item.status|title }} · {{ item.created|timeago }}</span>
+            <span>{{ item.device or 'No open recorded' }}{% if item.opened %} · {{ item.opened|timeago }}{% endif %}</span>
+        </div>
+        {% else %}No newsletter sends recorded yet.{% endfor %}
+        {% if deliveries.has_prev %}<a href="?mail_page={{ deliveries.prev_num }}#delivery-history">Newer</a>{% endif %}
+        {% if deliveries.has_next %}<a href="?mail_page={{ deliveries.next_num }}#delivery-history">Older</a>{% endif %}
+    </div>
+</details>
+<div class="nr-kpi-grid">
+    <div class="nr-kpi-card">
+        <div class="nr-kpi-label">Active Subscribers</div>
+        <div class="nr-kpi-value">{{ active_count }}</div>
+        <div class="nr-kpi-meta">Ready for daily &amp; breaking briefings</div>
+    </div>
+    <div class="nr-kpi-card">
+        <div class="nr-kpi-label">New This Week</div>
+        <div class="nr-kpi-value">{{ new_week_count }}</div>
+        <div class="nr-kpi-meta">Last 7 days signups</div>
+    </div>
+    <div class="nr-kpi-card">
+        <div class="nr-kpi-label">Total Contacts</div>
+        <div class="nr-kpi-value">{{ total_count }}</div>
+        <div class="nr-kpi-meta">{{ unsub_count }} unsubscribed</div>
+    </div>
+    <div class="nr-kpi-card">
+        <div class="nr-kpi-label">Brevo Mailer</div>
+        <div class="nr-kpi-value" style="font-size:1.15rem;margin-top:0.25rem;">
+            {% if brevo_ready %}
+            <span class="nr-badge nr-badge--published">Connected</span>
+            {% else %}
+            <span class="nr-badge nr-badge--draft">Needs API Key</span>
+            {% endif %}
+        </div>
+        <div class="nr-kpi-meta" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Sender: {{ brevo_sender_email }}</div>
+    </div>
+</div>
+
+<!-- Split Workspace: Briefing Composer + Subscriber Roster -->
+<div class="nr-split-grid" style="margin-top:1.25rem;">
+    <!-- Left: BBC Daily Briefing Blast Composer -->
+    <section class="nr-card">
+        <div class="nr-card-head">
+            <h2>Send news briefing via Brevo</h2>
+            <span class="nr-badge {% if brevo_ready %}nr-badge--published{% else %}nr-badge--draft{% endif %}">
+                {% if brevo_ready %}Live Ready{% else %}Configure Key First{% endif %}
+            </span>
+        </div>
+        <form method="POST" action="{{ url_for('admin.send_briefing_blast') }}" class="nr-card-body" style="display:flex;flex-direction:column;gap:0.95rem;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="nr-field">
+                <label class="nr-label" for="blast-subject">Briefing Subject Line</label>
+                <input type="text" id="blast-subject" name="subject" class="nr-input" value="{{ site_name }} Daily briefing" required>
+            </div>
+
+            <div class="nr-field">
+                <label class="nr-label" for="blast-intro">Editor's Opening Note</label>
+                <textarea id="blast-intro" name="intro_note" class="nr-textarea" rows="3" placeholder="Here are the essential Nigerian, African, and global stories shaping today's news cycle."></textarea>
+            </div>
+
+            <div class="nr-form-row-2">
+                <div class="nr-field">
+                    <label class="nr-label" for="blast-count">Top Stories Included</label>
+                    <select id="blast-count" name="story_count" class="nr-select">
+                        <option value="3">Top 3 Stories</option>
+                        <option value="5" selected>Top 5 Stories (Recommended)</option>
+                        <option value="7">Top 7 Stories (Full Edition)</option>
+                    </select>
+                </div>
+                <div class="nr-field">
+                    <label class="nr-label" for="blast-test-email">Test Preview Email</label>
+                    <input type="email" id="blast-test-email" name="test_email" class="nr-input" value="{{ current_user.email }}" placeholder="you@gmail.com">
+                </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:0.6rem;padding-top:0.35rem;">
+                <button type="submit" name="mode" value="test" class="nr-btn" data-busy-text="Sending Preview..." {% if not brevo_ready %}disabled{% endif %}>Send Preview to Test Email</button>
+                <button type="submit" name="mode" value="blast" class="nr-btn nr-btn--primary" data-busy-text="Sending Briefing..." {% if not brevo_ready or active_count == 0 %}disabled{% endif %} data-confirm="Send this news briefing to all {{ active_count }} active subscriber(s) now?">
+                    Send to {{ active_count }} Active Subscriber(s)
+                </button>
+            </div>
+
+            {% if recent_articles %}
+            <div style="border-top:1px solid #E5E7EB;padding-top:0.85rem;margin-top:0.25rem;">
+                <div class="nr-label" style="margin-bottom:0.45rem;">Stories queued for this edition:</div>
+                <ul style="margin:0;padding-left:1.1rem;font-size:0.82rem;color:#4B5563;display:grid;gap:0.3rem;">
+                    {% for art in recent_articles[:5] %}
+                    <li><strong style="color:#111827;">{{ art.category.name if art.category else 'News' }}:</strong> {{ art.title }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </form>
+    </section>
+
+    <!-- Right: Subscriber Directory -->
+    <section class="nr-card">
+        <div class="nr-card-head" style="flex-wrap:wrap;gap:0.65rem;">
+            <h2>Subscriber Roster</h2>
+            <form method="GET" action="{{ url_for('admin.subscribers') }}" data-async-get style="display:flex;flex-wrap:wrap;gap:0.45rem;align-items:center;">
+                <input type="search" name="q" value="{{ search_q }}" placeholder="Filter email or name..." class="nr-input" style="height:34px;width:185px;font-size:0.82rem;">
+                <select aria-label="Filter by subscription status" name="status" class="nr-select" style="height:34px;width:auto;font-size:0.82rem;" data-auto-submit>
+                    <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All ({{ total_count }})</option>
+                    <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active ({{ active_count }})</option>
+                    <option value="unsubscribed" {% if status_filter == 'unsubscribed' %}selected{% endif %}>Unsubscribed ({{ unsub_count }})</option>
+                </select>
+                <button type="submit" class="nr-btn nr-btn--sm">Filter</button>
+            </form>
+        </div>
+
+        <div class="nr-table-wrap">
+            {% if subscribers %}
+            <table class="nr-table">
+                <thead>
+                    <tr>
+                        <th>Subscriber</th>
+                        <th>Topics</th>
+                        <th>Source</th>
+                        <th>Status</th>
+                        <th>Joined</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in subscribers %}
+                    <tr>
+                        <td>
+                            <div style="font-weight:600;color:#111827;">{{ s.email }}</div>
+                            {% if s.first_name %}
+                            <div style="font-size:0.78rem;color:#6B7280;">{{ s.first_name }}</div>
+                            {% endif %}
+                        </td>
+                        <td style="font-size:0.78rem;color:#4B5563;">
+                            {% for t in s.topics_list()[:4] %}
+                            <span class="nr-badge nr-badge--draft" style="margin:1px;">{{ t }}</span>
+                            {% endfor %}
+                        </td>
+                        <td style="font-size:0.8rem;color:#6B7280;text-transform:capitalize;">{{ s.source }}</td>
+                        <td>
+                            {% if s.is_active %}
+                            <span class="nr-badge nr-badge--published">Active</span>
+                            {% else %}
+                            <span class="nr-badge nr-badge--draft">Unsubscribed</span>
+                            {% endif %}
+                        </td>
+                        <td style="font-size:0.8rem;color:#6B7280;white-space:nowrap;">
+                            {{ s.subscribed_at.strftime('%d %b %Y') if s.subscribed_at else '—' }}
+                        </td>
+                        <td style="text-align:right;white-space:nowrap;">
+                            <form method="POST" action="{{ url_for('admin.toggle_subscriber', sub_id=s.id) }}" style="display:inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="nr-btn nr-btn--sm">{{ 'Pause' if s.is_active else 'Activate' }}</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('admin.delete_subscriber', sub_id=s.id) }}" style="display:inline;" data-confirm="Delete subscriber {{ s.email }} permanently?">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="nr-btn nr-btn--sm nr-btn--danger">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div style="padding:2.5rem 1.5rem;text-align:center;color:#6B7280;">
+                <p style="margin:0 0 0.5rem 0;font-weight:600;color:#111827;">No subscribers match your filter yet.</p>
+                <p style="margin:0;font-size:0.86rem;">Readers who sign up via the BBC Subscribe Popup, <code>/subscribe</code>, or Email OTP Registration appear here automatically.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        {% if pagination.pages > 1 %}
+        <div class="nr-card-foot" style="display:flex;justify-content:space-between;align-items:center;padding:0.85rem 1.15rem;border-top:1px solid #E5E7EB;">
+            <span style="font-size:0.82rem;color:#6B7280;">Page {{ pagination.page }} of {{ pagination.pages }}</span>
+            <div style="display:flex;gap:0.4rem;">
+                {% if pagination.has_prev %}
+                <a href="{{ url_for('admin.subscribers', page=pagination.prev_num, status=status_filter, q=search_q) }}" class="nr-btn nr-btn--sm">&larr; Prev</a>
+                {% endif %}
+                {% if pagination.has_next %}
+                <a href="{{ url_for('admin.subscribers', page=pagination.next_num, status=status_filter, q=search_q) }}" class="nr-btn nr-btn--sm">Next &rarr;</a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

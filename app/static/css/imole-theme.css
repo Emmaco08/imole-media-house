@@ -1,0 +1,540 @@
+/* ==========================================================================
+   IMOLE MEDIA HOUSE (THE LIGHT · ÌRÒYÌN AKÉKÀKÁ)
+   Bespoke Nigerian Local Broadcast Editorial Theme
+   Palette derived directly from the Imole circular emblem:
+     - Obsidian Ink:       #0D0D0D
+     - Broadcast Crimson:  #C8102E / #A00D24
+     - Torch Gold:         #F4CE14 / #B58100 (light-mode accessible gold)
+     - Warm Newsprint:     #FAF9F6
+   ========================================================================== */
+
+:root {
+  --imole-obsidian: #0d0d0d;
+  --imole-crimson: #c8102e;
+  --imole-crimson-dark: #9e0c24;
+  --imole-gold: #f4ce14;
+  --imole-gold-ink: #9a6d00;
+  --imole-paper: #faf9f6;
+  --imole-surface: #ffffff;
+  --imole-border: #e5e1d8;
+  --imole-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Harmonize core BBC/PSG theme tokens with Imole's warm newsprint & broadcast crimson */
+  --bbc-bg: #faf9f6;
+  --bbc-surface: #ffffff;
+  --bbc-surface-alt: #f3f0e8;
+  --bbc-ink: #111111;
+  --bbc-ink-muted: #4b4842;
+  --bbc-border: #e4e0d7;
+  --bbc-accent: #c8102e;
+  --bbc-red: #c8102e;
+  --accent: #c8102e;
+}
+
+[data-theme="dark"] {
+  --imole-paper: #0d0d0d;
+  --imole-surface: #151515;
+  --imole-border: #2a2824;
+  --imole-gold-ink: #f4ce14;
+
+  --bbc-bg: #0d0d0d;
+  --bbc-surface: #151515;
+  --bbc-surface-alt: #1c1b19;
+  --bbc-ink: #f5f3ef;
+  --bbc-ink-muted: #b8b3aa;
+  --bbc-border: #2b2926;
+  --bbc-accent: #e11d3f;
+  --bbc-red: #e11d3f;
+  --accent: #e11d3f;
+}
+
+body {
+  background-color: var(--imole-paper);
+}
+
+/* Broadcast Crimson + Torch Gold Crown Hairline across Masthead */
+.bbc-header {
+  border-top: 4px solid var(--imole-crimson);
+  position: sticky;
+  top: 0;
+  z-index: 60;
+}
+
+.bbc-header::before {
+  content: "";
+  display: block;
+  height: 2px;
+  background: linear-gradient(90deg, var(--imole-crimson) 0%, var(--imole-gold) 45%, var(--imole-crimson) 100%);
+}
+
+/* Imole Circular Crest + Wordmark Lockup */
+.imole-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.62rem;
+  text-decoration: none;
+  color: inherit;
+  line-height: 1;
+}
+
+.imole-logo-crest {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #0d0d0d;
+  box-shadow: 0 0 0 1.5px rgba(244, 206, 20, 0.7), 0 3px 10px rgba(13, 13, 13, 0.16);
+  transition: transform 0.28s var(--imole-ease), box-shadow 0.28s var(--imole-ease);
+}
+
+.psg-brand-link:hover .imole-logo-crest {
+  transform: scale(1.05);
+  box-shadow: 0 0 0 2px var(--imole-gold), 0 4px 14px rgba(200, 16, 46, 0.28);
+}
+
+.imole-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.imole-logo-wordmark {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.imole-logo-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36rem;
+}
+
+.imole-logo-primary {
+  font-weight: 900;
+  font-size: 1.38rem;
+  letter-spacing: 0.04em;
+  color: var(--bbc-ink, #111111);
+  line-height: 1;
+}
+
+.imole-logo-light-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  background: var(--imole-crimson);
+  color: var(--imole-gold);
+  border: 1px solid rgba(244, 206, 20, 0.6);
+  line-height: 1.15;
+}
+
+.imole-logo-sub {
+  font-size: 0.62rem !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.16em !important;
+  color: var(--bbc-ink-muted, #4b4842) !important;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+/* Size variants */
+.bbc-logo--sm .imole-logo-crest { width: 34px; height: 34px; }
+.bbc-logo--sm .imole-logo-primary { font-size: 1.1rem; }
+.bbc-logo--sm .imole-logo-light-pill { font-size: 0.5rem; padding: 1.5px 5px; }
+.bbc-logo--sm .imole-logo-sub { font-size: 0.54rem !important; }
+
+.bbc-logo--lg .imole-logo-crest { width: 58px; height: 58px; }
+.bbc-logo--lg .imole-logo-primary { font-size: 1.7rem; }
+.bbc-logo--lg .imole-logo-light-pill { font-size: 0.64rem; padding: 3px 8px; }
+
+/* Dark variant (used on obsidian surfaces, dark mode, login cards) */
+.bbc-logo--dark .imole-logo-primary,
+[data-theme="dark"] .imole-logo-primary {
+  color: #ffffff;
+}
+
+.bbc-logo--dark .imole-logo-sub,
+[data-theme="dark"] .imole-logo-sub {
+  color: #d1cbc0 !important;
+}
+
+@media (max-width: 640px) {
+  .bbc-header-center .imole-logo-crest { width: 34px; height: 34px; }
+  .bbc-header-center .imole-logo-primary { font-size: 1.08rem; }
+  .bbc-header-center .imole-logo-light-pill { display: none; }
+  .bbc-header-center .imole-logo-sub { font-size: 0.52rem !important; letter-spacing: 0.12em !important; }
+}
+
+/* Primary Nav — Crisp Active Crimson Bar + Yorùbá Desk Highlight */
+.bbc-nav-link {
+  position: relative;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+.bbc-nav-link.is-active::after,
+.bbc-nav-link.is-active--news::after {
+  background-color: var(--imole-crimson) !important;
+}
+
+.bbc-nav-link--yoruba {
+  font-weight: 800 !important;
+  color: var(--imole-crimson) !important;
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0.32rem;
+}
+
+.bbc-nav-link--yoruba .imole-yo-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--imole-gold);
+  box-shadow: 0 0 0 1.5px var(--imole-crimson);
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .bbc-nav-link--yoruba {
+  color: var(--imole-gold) !important;
+}
+
+[data-theme="dark"] .bbc-nav-link--yoruba .imole-yo-dot {
+  background: var(--imole-crimson);
+  box-shadow: 0 0 0 1.5px var(--imole-gold);
+}
+
+/* Buttons — Obsidian + Crimson + Torch Gold Polish */
+.bbc-btn-solid {
+  background: var(--imole-obsidian);
+  color: #ffffff;
+  border: 1px solid var(--imole-obsidian);
+  transition: background-color 0.2s var(--imole-ease), border-color 0.2s var(--imole-ease), transform 0.16s var(--imole-ease);
+}
+
+.bbc-btn-solid:hover {
+  background: var(--imole-crimson);
+  border-color: var(--imole-crimson);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+[data-theme="dark"] .bbc-btn-solid {
+  background: var(--imole-gold);
+  color: #0d0d0d;
+  border-color: var(--imole-gold);
+}
+
+[data-theme="dark"] .bbc-btn-solid:hover {
+  background: var(--imole-crimson);
+  border-color: var(--imole-crimson);
+  color: #ffffff;
+}
+
+/* Imole Image Photo Cover Badge — replaces old PSG cover SVG across all cards */
+.psg-img-cover::after,
+.bbc-img-cover::after {
+  background-image: url('/static/images/imole-news-cover.svg') !important;
+}
+
+/* Yorùbá Language Pill Badge on Article Cards & Reader Page */
+.imole-lang-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 2px 7px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: var(--imole-crimson);
+  color: var(--imole-gold);
+  border-radius: 2px;
+  vertical-align: middle;
+  line-height: 1.25;
+}
+
+/* Dedicated Homepage Ìròyìn Yorùbá (Yorùbá Desk) Broadcast Band */
+.imole-yoruba-band {
+  margin: 2.25rem 0;
+  padding: 1.75rem 0 2rem;
+  border-top: 3px solid var(--imole-crimson);
+  border-bottom: 1px solid var(--imole-border);
+  background: linear-gradient(180deg, rgba(200, 16, 46, 0.045) 0%, rgba(244, 206, 20, 0.04) 100%);
+  position: relative;
+}
+
+[data-theme="dark"] .imole-yoruba-band {
+  background: linear-gradient(180deg, rgba(200, 16, 46, 0.12) 0%, rgba(244, 206, 20, 0.05) 100%);
+  border-bottom-color: #2b2926;
+}
+
+.imole-yoruba-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.35rem;
+}
+
+.imole-yoruba-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--imole-crimson);
+  margin-bottom: 0.28rem;
+}
+
+[data-theme="dark"] .imole-yoruba-kicker {
+  color: var(--imole-gold);
+}
+
+.imole-yoruba-title {
+  font-family: 'Noto Serif', Georgia, serif;
+  font-size: clamp(1.35rem, 2.2vw, 1.8rem);
+  font-weight: 800;
+  color: var(--bbc-ink);
+  margin: 0;
+  line-height: 1.15;
+}
+
+.imole-yoruba-sub {
+  font-size: 0.88rem;
+  color: var(--bbc-ink-muted);
+  margin: 0.25rem 0 0;
+}
+
+.imole-yoruba-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.95rem;
+  font-size: 0.82rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  background: var(--imole-obsidian);
+  color: var(--imole-gold);
+  border: 1px solid var(--imole-obsidian);
+  text-decoration: none;
+  transition: background-color 0.2s var(--imole-ease), transform 0.18s var(--imole-ease);
+}
+
+.imole-yoruba-cta:hover {
+  background: var(--imole-crimson);
+  border-color: var(--imole-crimson);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+[data-theme="dark"] .imole-yoruba-cta {
+  background: var(--imole-crimson);
+  border-color: var(--imole-gold);
+  color: var(--imole-gold);
+}
+
+.imole-yoruba-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+@media (max-width: 1024px) {
+  .imole-yoruba-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 600px) {
+  .imole-yoruba-grid { grid-template-columns: 1fr; }
+}
+
+.imole-yoruba-card {
+  background: var(--imole-surface);
+  border: 1px solid var(--imole-border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.26s var(--imole-ease), box-shadow 0.26s var(--imole-ease), border-color 0.2s ease;
+}
+
+.imole-yoruba-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--imole-crimson);
+  box-shadow: 0 12px 26px rgba(13, 13, 13, 0.08);
+}
+
+[data-theme="dark"] .imole-yoruba-card:hover {
+  border-color: var(--imole-gold);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.45);
+}
+
+.imole-yoruba-card-media {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #141414;
+  position: relative;
+}
+
+.imole-yoruba-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.42s var(--imole-ease);
+}
+
+.imole-yoruba-card:hover .imole-yoruba-card-media img {
+  transform: scale(1.04);
+}
+
+.imole-yoruba-card-body {
+  padding: 0.9rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  flex: 1;
+}
+
+.imole-yoruba-card-title {
+  font-family: 'Noto Serif', Georgia, serif;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.32;
+  margin: 0;
+  color: var(--bbc-ink);
+}
+
+.imole-yoruba-card:hover .imole-yoruba-card-title {
+  color: var(--imole-crimson);
+}
+
+[data-theme="dark"] .imole-yoruba-card:hover .imole-yoruba-card-title {
+  color: var(--imole-gold);
+}
+
+.imole-yoruba-card-meta {
+  margin-top: auto;
+  padding-top: 0.45rem;
+  font-size: 0.74rem;
+  color: var(--bbc-ink-muted);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Bureaus Grid (Footer & Contact Page) */
+.imole-bureaus-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin: 1.15rem 0 1.4rem;
+}
+
+@media (max-width: 820px) {
+  .imole-bureaus-grid { grid-template-columns: 1fr; }
+}
+
+.imole-bureau-card {
+  padding: 0.85rem 1rem;
+  background: var(--imole-surface);
+  border: 1px solid var(--imole-border);
+  border-left: 3px solid var(--imole-crimson);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  transition: border-color 0.2s ease, transform 0.2s var(--imole-ease);
+}
+
+.imole-bureau-card:hover {
+  border-left-color: var(--imole-gold);
+  transform: translateY(-1px);
+}
+
+.imole-bureau-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--imole-crimson);
+}
+
+[data-theme="dark"] .imole-bureau-label {
+  color: var(--imole-gold);
+}
+
+.imole-bureau-addr {
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--bbc-ink);
+}
+
+/* Smooth Card Image Micro-Motion across News Fronts */
+.bbc-card img,
+.bbc-hero-media img,
+.bbc-spot-media img {
+  transition: transform 0.42s var(--imole-ease);
+}
+
+.bbc-card:hover img {
+  transform: scale(1.03);
+}
+
+/* Back-to-top button with Crimson/Gold Imole touch */
+.bbc-scroll-top:hover {
+  background: var(--imole-crimson) !important;
+  color: var(--imole-gold) !important;
+  border-color: var(--imole-crimson) !important;
+}
+
+/* Local Newsroom Footer Top Broadcast Rule */
+.bbc-footer {
+  border-top: 4px solid var(--imole-obsidian) !important;
+  position: relative;
+}
+
+[data-theme="dark"] .bbc-footer {
+  border-top-color: var(--imole-crimson) !important;
+}
+
+.bbc-footer::before {
+  content: "";
+  display: block;
+  height: 2px;
+  background: linear-gradient(90deg, var(--imole-crimson) 0%, var(--imole-gold) 50%, var(--imole-crimson) 100%);
+}
+
+/* Admin Sidebar Brand Crest */
+.nr-imole-crest {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #f4ce14;
+  flex-shrink: 0;
+  background: #0d0d0d;
+}
+
+/* Reduced Motion Respect */
+@media (prefers-reduced-motion: reduce) {
+  .imole-logo-crest,
+  .imole-yoruba-card,
+  .imole-yoruba-card-media img,
+  .bbc-card img,
+  .imole-bureau-card {
+    transition: none !important;
+    transform: none !important;
+  }
+}

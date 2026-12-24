@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block title %}Advertise with us{% endblock %}
+{% block content %}
+<article class="company-page psg-container">
+    <header>
+        <span>Commercial partnerships</span>
+        <h1>Advertise with {{ site_name }}</h1>
+        <p>Reach readers in Nigeria, across Africa and in the diaspora through our news, features and podcasts.</p>
+        <a class="company-action" href="mailto:{{ site_email }}?subject=Campaign%20enquiry">Discuss a campaign →</a>
+    </header>
+    <section class="company-section">
+        <h2>Display advertising</h2>
+        <div><p>Place a banner above the headlines, beside a story or between sections. Reach podcast listeners on the audio page or sponsor a full-screen placement on mobile.</p>
+        <p>Supply a landscape or portrait image, an animated GIF, or separate artwork for mobile and desktop.</p></div>
+    </section>
+    <section class="company-section">
+        <h2>Sponsored features</h2>
+        <div><p>Work with our commercial team on a feature about your business, product or event. We clearly label sponsored content so readers know who paid for it.</p></div>
+    </section>
+    <section class="company-section">
+        <h2>Request a proposal</h2>
+        <div><p>Tell us who you want to reach, your campaign dates and your budget. We’ll recommend placements and artwork sizes.</p>
+        <a href="mailto:{{ site_email }}">{{ site_email }}</a> · <a href="tel:{{ site_phone_primary|replace(' ','') }}">{{ site_phone_primary }}</a></div>
+    </section>
+</article>
+{% endblock %}

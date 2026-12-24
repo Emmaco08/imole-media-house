@@ -1,0 +1,358 @@
+"""Comprehensive Imole Media House (THE LIGHT · Ìròyìn Akékàká) verification suite."""
+from __future__ import annotations
+
+import io
+import json
+from datetime import datetime, timezone
+from unittest.mock import MagicMock, patch
+
+import pytest
+from PIL import Image
+
+from app import create_app
+from app.extensions import db
+from app.models.ai_news import AIBatchJob, AISource
+from app.models.article import Article
+from app.models.auth_otp import AdminInviteToken
+from app.models.category import Category
+from app.models.setting import SiteSetting
+from app.models.user import User
+
+
+@pytest.fixture()
+def imole_app(tmp_path):
+    app = create_app('testing')
+    app.config.update(
+        SQLALCHEMY_DATABASE_URI='sqlite:///:memory:',
+        UPLOAD_FOLDER=str(tmp_path / 'uploads'),
+        WTF_CSRF_ENABLED=False,
+        R2_ACCESS_KEY_ID='',
+        R2_SECRET_ACCESS_KEY='',
+        R2_BUCKET_NAME='',
+        SUPABASE_URL='',
+        SUPABASE_SERVICE_ROLE_KEY='',
+        SUPABASE_STORAGE_BUCKET='',
+    )
+    with app.app_context():
+        from app.models.setting import DEFAULT_SETTINGS
+        db.create_all()
+        SiteSetting.set_many(DEFAULT_SETTINGS)
+        AISource.ensure_defaults(sync_missing=True)
+
+        cat_news = Category(name='News', slug='news', color='#C8102E', sort_order=1, is_active=True)
+        cat_yo = Category(name='Yorùbá', slug='yoruba', color='#C8102E', sort_order=2, is_active=True)
+        cat_ng = Category(name='Nigeria', slug='nigeria', color='#0D0D0D', sort_order=3, is_active=True)
+        db.session.add_all([cat_news, cat_yo, cat_ng])
+
+        author = User(
+            email='desk@imolemediahouse.com.ng',
+            name='Imole Desk',
+            role='admin',
+            is_active=True,
+            email_verified=True,
+        )
+        author.set_password('unused-test-secret')
+        db.session.add(author)
+        db.session.flush()
+
+        now = datetime.now(timezone.utc)
+        en_art = Article(
+            title='Oyo State Unveils New Ogbomoso-Ibadan Expressway Corridor',
+            slug='oyo-state-unveils-ogbomoso-ibadan-corridor',
+            subtitle='Commuters and traders across Southwest Nigeria welcome major road upgrade.',
+            language='en',
+            category_id=cat_ng.id,
+            author_id=author.id,
+            status='published',
+            is_featured=True,
+            published_at=now,
+            content_blocks=[
+                {'type': 'paragraph', 'content': 'The Oyo State Government has commissioned a fresh phase of the Ogbomoso-Ibadan road corridor.'},
+                {'type': 'paragraph', 'content': 'Transport unions and agricultural traders in Sabo and Basorun described the project as timely.'},
+            ],
+            ai_summary='Oyo State upgrades the vital Ogbomoso-Ibadan highway link.',
+            ai_bullets=['Corridor cuts travel time between Ogbomoso and Ibadan.', 'Agricultural traders expect lower haulage costs.'],
+        )
+        yo_art = Article(
+            title='Ìjọba Ìpínlẹ̀ Ọ̀yọ́ Ṣí Ọ̀nà Tuntun ní Ògbómọ̀ṣọ́ àti Ìbàdàn',
+            slug='ijoba-ipinle-oyo-si-ona-tuntun-ogbomoso',
+            subtitle='Àwọn aráàlú ní Ògbómọ̀ṣọ́, Ìbàdàn àti Èjìgbò yọ̀ fún ìdàgbàsókè ọ̀nà yìí.',
+            language='yo',
+            category_id=cat_yo.id,
+            author_id=author.id,
+            status='published',
+            is_featured=False,
+            published_at=now,
+            content_blocks=[
+                {'type': 'paragraph', 'content': 'Ìjọba Ìpínlẹ̀ Ọ̀yọ́ ti ṣí iṣẹ́ ọ̀nà tuntun tó so Ògbómọ̀ṣọ́ mọ́ Ìbàdàn fún ìrọ̀rùn aráàlú.'},
+                {'type': 'paragraph', 'content': 'Àwọn oníṣòwò ní agbègbè Sabo àti Bášọ̀run sọ pé èyí yóò mú ètò ọrọ̀ ajé gbèrú sí i.'},
+            ],
+            ai_summary='Ìpínlẹ̀ Ọ̀yọ́ ti mú ìdàgbàsókè bá ọ̀nà Ògbómọ̀ṣọ́ sí Ìbàdàn.',
+            ai_bullets=['Ìrìnàjò láti Ògbómọ̀ṣọ́ sí Ìbàdàn yóò yára sí i.', 'Àwọn àgbẹ̀ àti oníṣòwò yóò jàǹfààní rẹ̀.'],
+        )
+        db.session.add_all([en_art, yo_art])
+        db.session.commit()
+        yield app
+        db.session.remove()
+        db.drop_all()
+
+
+@pytest.fixture()
+def imole_client(imole_app):
+    return imole_app.test_client()
+
+
+def test_imole_branding_bureaus_phones_socials_and_zero_psg_leakage(imole_client):
+    """Verify full Imole Media House identity, all 3 bureaus, all 3 phones, IMOLE TV YORUBA socials, and zero PSG text."""
+    for path in ('/', '/contact', '/about-us', '/category/yoruba', '/audio', '/auth/login', '/robots.txt', '/llms.txt'):
+        resp = imole_client.get(path)
+        assert resp.status_code == 200, f'Failed on {path}: {resp.status_code}'
+        body = resp.get_data(as_text=True)
+        assert 'PSG Global Media' not in body, f'PSG leakage in {path}'
+        assert 'psgglobalmedia.com.ng' not in body, f'psgglobalmedia domain leakage in {path}'
+        assert 'psgglobalworldltd' not in body, f'PSG email leakage in {path}'
+
+    home_html = imole_client.get('/').get_data(as_text=True)
+    assert 'Imole Media House' in home_html
+    assert 'Ìròyìn Yorùbá' in home_html
+    assert '08036956116' in home_html
+    assert '07033271789' in home_html
+    assert '09155649441' in home_html
+    assert 'Ogbomoso' in home_html
+    assert 'Orita Basorun' in home_html
+    assert 'Ejigbo' in home_html
+    assert 'ojasopeproduction@gmail.com' in home_html
+    assert 'https://www.facebook.com/share/1ESXkhZNdi/' in home_html
+    assert 'https://youtube.com/@iroyinimoleonlinetv1037' in home_html
+    assert 'https://www.tiktok.com/@imoletvyoruba' in home_html
+
+    contact_html = imole_client.get('/contact').get_data(as_text=True)
+    assert 'Tanimola, Sabo Area, Okeanu Road, Ogbomoso' in contact_html
+    assert 'Sacred C&amp;S Secretariat' in contact_html or 'Sacred C&S Secretariat' in contact_html
+    assert 'Adjacent Idiape Baptist Church, Ejigbo' in contact_html
+
+
+def test_yoruba_desk_article_and_homepage_showcase(imole_client):
+    """Yorùbá Desk route, homepage Yorùbá band, and article Kókó Ìròyìn / lang='yo' markup work cleanly."""
+    yo_page = imole_client.get('/category/yoruba').get_data(as_text=True)
+    assert 'Ìjọba Ìpínlẹ̀ Ọ̀yọ́' in yo_page
+
+    art_resp = imole_client.get('/article/ijoba-ipinle-oyo-si-ona-tuntun-ogbomoso')
+    assert art_resp.status_code == 200
+    art_html = art_resp.get_data(as_text=True)
+    assert 'lang="yo"' in art_html
+    assert 'Kókó Ìròyìn' in art_html
+    assert 'YORÙBÁ' in art_html
+
+
+def test_imole_og_cards_and_cover_watermark_render_yoruba_cleanly(imole_app):
+    """Render Imole logo OG card, Yorùbá article OG card, and cover watermark without errors."""
+    from app.utils.og_image import (
+        apply_imole_cover_watermark,
+        render_article_og_card,
+        render_site_logo_og_card,
+    )
+
+    with imole_app.app_context():
+        site_og = render_site_logo_og_card()
+        with Image.open(io.BytesIO(site_og)) as img:
+            assert img.size == (1200, 630)
+
+        yo_card = render_article_og_card(
+            title='Ìròyìn Akékàká: Ọ̀yọ́ àti Ọ̀ṣun ṣí iṣẹ́ ìdàgbàsókè tuntun',
+            category_name='Yorùbá',
+            excerpt='Ìjọba ti ṣe ìlérí ìrọ̀rùn fún àwọn ará Ògbómọ̀ṣọ́, Ìbàdàn àti Èjìgbò.',
+            style='auto',
+        )
+        with Image.open(io.BytesIO(yo_card)) as img:
+            assert img.size == (1200, 630)
+
+        sample = io.BytesIO()
+        Image.new('RGB', (1200, 675), (30, 50, 70)).save(sample, format='JPEG')
+        wm = apply_imole_cover_watermark(sample.getvalue(), label='NEWS')
+        with Image.open(io.BytesIO(wm)) as img:
+            assert img.size == (1200, 675)
+
+
+def test_nigeria_first_and_yoruba_ai_desk_sources_and_batch_language(imole_app):
+    """Default AI sources include BBC News Yorùbá & Oyo/Osun feeds; Nigeria-first ordering prioritizes local wires."""
+    from app.utils.ai_newsroom import _order_sources_by_region, create_batch_job
+
+    with imole_app.app_context():
+        sources = AISource.query.filter_by(is_active=True).all()
+        names = [s.name for s in sources]
+        assert any('Yorùbá' in n or 'Yoruba' in n for n in names)
+        assert any('InsideOyo' in n for n in names)
+        assert any('OyoInsight' in n for n in names)
+        assert any('Osun Defender' in n for n in names)
+
+        ng_first = _order_sources_by_region(sources, 'nigeria_first')
+        local_top8 = sum(1 for s in ng_first[:8] if (s.region or '') in ('nigeria', 'yoruba'))
+        assert local_top8 >= 5, f'Expected Nigeria-first top 8 to be mostly local, got {local_top8}'
+
+        yo_only = _order_sources_by_region(sources, 'yoruba')
+        assert yo_only and all((s.region or '') in ('yoruba', 'nigeria') for s in yo_only[:4])
+
+        # Verify output_language persists cleanly on AIBatchJob
+        SiteSetting.set_many({'ai_nvidia_api_key': 'nvapi-test-key'})
+        res = create_batch_job(
+            target_count=2,
+            publish_mode='manual',
+            region_mode='yoruba',
+            output_language='yoruba',
+            preselected_items=[{
+                'title': 'Oyo road project opens in Ogbomoso',
+                'url': 'https://example.org/oyo-road',
+                'source_name': 'InsideOyo',
+                'region': 'nigeria',
+                'language': 'en',
+                'category_slug': 'nigeria',
+            }],
+        )
+        assert res['ok'] is True
+        job = db.session.get(AIBatchJob, res['job']['id'])
+        assert job.output_language == 'yoruba'
+        assert job.region_mode == 'yoruba'
+
+
+def test_translate_yoruba_admin_api(imole_app, imole_client):
+    """Verify /admin/api/translate-yoruba endpoint returns translated Yorùbá draft for authenticated staff."""
+    with imole_app.app_context():
+        admin = User.query.filter_by(email='desk@imolemediahouse.com.ng').first()
+        SiteSetting.set_many({'ai_nvidia_api_key': 'nvapi-test-key'})
+        admin_id = admin.id
+
+    with imole_client.session_transaction() as sess:
+        sess['_user_id'] = str(admin_id)
+
+    mock_result = {
+        'ok': True,
+        'title': 'Ìjọba Ṣí Ọ̀nà Tuntun ní Ògbómọ̀ṣọ́',
+        'subtitle': 'Ìrọ̀rùn bá aráàlú.',
+        'summary': 'Ọ̀nà tuntun ṣí ní Ọ̀yọ́.',
+        'bullets': ['Kókó 1', 'Kókó 2', 'Kókó 3'],
+        'blocks': [{'type': 'paragraph', 'content': 'Ìròyìn kíkún ní èdè Yorùbá.'}],
+        'language': 'yo',
+    }
+    with patch('app.utils.ai_newsroom.translate_draft_to_yoruba', return_value=mock_result):
+        resp = imole_client.post(
+            '/admin/api/translate-yoruba',
+            json={'title': 'New road opens in Ogbomoso', 'blocks': [{'type': 'paragraph', 'content': 'Full report.'}]},
+        )
+        assert resp.status_code == 200
+        data = resp.get_json()
+        assert data['ok'] is True
+        assert 'Ògbómọ̀ṣọ́' in data['title']
+
+
+def test_supabase_storage_backend_unit(imole_app):
+    """Verify r2_helper seamlessly routes uploads, HEAD, reads, signed PUTs, and deletes to Supabase Storage."""
+    from app.utils.r2_helper import (
+        create_r2_presigned_put,
+        delete_from_r2,
+        head_object_in_cloud,
+        is_r2_configured,
+        is_supabase_storage_configured,
+        put_object_to_cloud,
+        read_bytes_from_r2,
+    )
+
+    imole_app.config.update(
+        SUPABASE_URL='https://demo.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY='svc-test-key',
+        SUPABASE_STORAGE_BUCKET='imole-media',
+    )
+
+    def _fake_urlopen(req, timeout=15):
+        resp = MagicMock()
+        resp.__enter__.return_value = resp
+        resp.status = 200
+        resp.headers = {'Content-Length': '512'}
+        url = req.full_url
+        method = req.get_method()
+        if '/upload/sign/' in url:
+            resp.read.return_value = json.dumps({'url': '/object/upload/sign/imole-media/podcasts/a.mp3?token=abc'}).encode()
+        elif url.endswith('.meta.json') and method == 'GET':
+            resp.read.return_value = json.dumps({'duration_seconds': '125.5', 'levels': '[10,50,90]'}).encode()
+        elif method == 'GET':
+            resp.read.return_value = b'MP3-DATA'
+        else:
+            resp.read.return_value = b'{"Key":"ok"}'
+        return resp
+
+    with imole_app.app_context(), patch('urllib.request.urlopen', side_effect=_fake_urlopen):
+        assert is_supabase_storage_configured()
+        assert is_r2_configured()
+        pub_url, prov = put_object_to_cloud('audio/test.mp3', b'MP3-DATA', content_type='audio/mpeg', metadata={'duration_seconds': '125.5'})
+        assert prov == 'supabase'
+        assert pub_url == 'https://demo.supabase.co/storage/v1/object/public/imole-media/audio/test.mp3'
+
+        head = head_object_in_cloud('audio/test.mp3')
+        assert head and head['storage'] == 'supabase'
+        assert head['metadata'].get('duration_seconds') == '125.5'
+
+        assert read_bytes_from_r2(pub_url) == b'MP3-DATA'
+
+        signed = create_r2_presigned_put('show.mp3', 'audio/mpeg', folder='podcasts')
+        assert signed and signed['provider'] == 'supabase'
+        assert signed['upload_url'].startswith('https://demo.supabase.co/storage/v1/object/upload/sign/')
+
+        assert delete_from_r2(pub_url) is True
+
+
+def test_audio_endpoints_block_bots_and_prefetch_live_synthesis(imole_client):
+    """Bots & browser prefetch headers must never trigger live TTS synthesis on /api/audio/*."""
+    bot_resp = imole_client.get(
+        '/api/audio/article/oyo-state-unveils-ogbomoso-ibadan-corridor',
+        headers={'User-Agent': 'Googlebot/2.1 (+http://www.google.com/bot.html)'},
+    )
+    assert bot_resp.status_code == 403
+
+    prefetch_resp = imole_client.get(
+        '/api/audio/roundup',
+        headers={'Sec-Purpose': 'prefetch'},
+    )
+    assert prefetch_resp.status_code == 403
+
+    # Cache-only probe remains harmless & allowed
+    cached_resp = imole_client.get(
+        '/api/audio/article/oyo-state-unveils-ogbomoso-ibadan-corridor?cached=1',
+        headers={'User-Agent': 'Googlebot/2.1'},
+    )
+    assert cached_resp.status_code == 200
+
+
+def test_founder_one_time_bootstrap_superadmin_invite(imole_app, imole_client):
+    """Founder bootstrap token works strictly once, GET does not consume, POST creates & signs in Superadmin."""
+    with imole_app.app_context():
+        invite, raw = AdminInviteToken.create_invite(
+            role='superadmin',
+            label='bootstrap:ojasopeproduction@gmail.com',
+            created_by_id=None,
+            expires_hours=72,
+        )
+        assert invite.is_bootstrap is True
+
+    # GET does not consume token (safe from WhatsApp/Telegram link preview crawlers)
+    get_resp = imole_client.get(f'/auth/invite/{raw}')
+    assert get_resp.status_code == 200
+    assert 'Claim Super Administrator Access' in get_resp.get_data(as_text=True)
+
+    # POST atomically consumes token, creates superadmin, logs them in, and redirects to /admin/settings
+    post_resp = imole_client.post(
+        f'/auth/invite/{raw}',
+        data={'name': 'Imole Founder', 'email': 'ojasopeproduction@gmail.com'},
+        follow_redirects=False,
+    )
+    assert post_resp.status_code == 302
+    assert '/admin/settings' in post_resp.headers['Location']
+
+    with imole_app.app_context():
+        founder = User.query.filter_by(email='ojasopeproduction@gmail.com').first()
+        assert founder is not None
+        assert founder.role == 'superadmin'
+        assert founder.email_verified is True
+
+    # Second GET/POST shows already redeemed
+    second_resp = imole_client.get(f'/auth/invite/{raw}')
+    assert 'already been used' in second_resp.get_data(as_text=True).lower()

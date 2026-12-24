@@ -1,0 +1,729 @@
+{% extends 'base.html' %}
+{% from 'partials/ad_slot.html' import bbc_ad_slot with context %}
+
+{% block seo %}
+{# Dynamic Multi-Style 1200x630 OpenGraph, Twitter, Google Discover & NewsArticle Structured Data #}
+<meta name="description" content="{{ article.get_excerpt(160) }}">
+<meta name="author" content="{{ article.author.name }}">
+<meta name="robots" content="{{ 'index' if article.status == 'published' else 'noindex' }}, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+
+{%- set _og_card_url = site_url ~ url_for('main.og_article_jpeg', slug=article.slug, v='4-' ~ (article.updated_at.strftime('%Y%m%d%H%M%S') if article.updated_at else article.id) ~ '-' ~ (site_settings.og_card_style or 'auto')) -%}
+<meta property="og:site_name" content="{{ site_name }}">
+<meta property="og:type" content="article">
+<meta property="og:title" content="{{ article.display_title }}">
+<meta property="og:description" content="{{ article.get_excerpt(200) }}">
+<meta property="og:url" content="{{ site_url }}{{ request.path }}">
+<meta property="og:locale" content="en_GB">
+<meta property="og:image" content="{{ _og_card_url }}">
+<meta property="og:image:secure_url" content="{{ _og_card_url }}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{ article.featured_image_alt or article.display_title }}">
+
+<meta property="article:published_time" content="{{ article.published_at|iso_utc if article.published_at else '' }}">
+<meta property="article:modified_time" content="{{ (article.updated_at or article.published_at)|iso_utc if (article.updated_at or article.published_at) else '' }}">
+<meta property="article:author" content="{{ site_url }}/author/{{ article.author.id }}">
+{% if article.category %}
+<meta property="article:section" content="{{ article.category.name }}">
+{% endif %}
+{% if article.public_tags %}
+{% for _tag in article.public_tags[:6] %}
+<meta property="article:tag" content="{{ _tag }}">
+{% endfor %}
+{% endif %}
+
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="{{ article.display_title }}">
+<meta name="twitter:description" content="{{ article.get_excerpt(200) }}">
+<meta name="twitter:image:src" content="{{ _og_card_url }}">
+<meta name="twitter:image" content="{{ _og_card_url }}">
+<meta name="twitter:image:alt" content="{{ article.featured_image_alt or article.display_title }}">
+
+{%- set _art_video = article.primary_video_url -%}
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "NewsArticle",
+    "@id": {{ (canonical ~ '#report')|tojson }},
+    "url": {{ canonical|tojson }},
+    "isAccessibleForFree": true,
+    "isPartOf": {"@id": {{ (site_url ~ '/#website') | tojson }}},
+    {% if article.ai_summary %}"abstract": {{ article.ai_summary|tojson }},{% endif %}
+    {% if article.public_tags %}"keywords": {{ article.public_tags|tojson }},{% endif %}
+    "headline": {{ article.display_title[:110] | tojson }},
+    "description": {{ article.get_excerpt(200) | tojson }},
+    "wordCount": {{ article.get_word_count() }},
+    "thumbnailUrl": {{ (article.featured_image or _og_card_url) | tojson }},
+    "image": [{{ _og_card_url | tojson }}{% if article.featured_image %}, {{ article.featured_image | tojson }}{% endif %}],
+    "datePublished": {{ (article.published_at|iso_utc if article.published_at else '') | tojson }},
+    "dateModified": {{ ((article.updated_at or article.published_at)|iso_utc if article.updated_at or article.published_at else '') | tojson }},
+    "articleSection": {{ (article.category.name if article.category else 'News') | tojson }},
+    "inLanguage": {{ (article.language or 'en') | tojson }},
+    "speakable": {
+        "@type": "SpeakableSpecification",
+        "cssSelector": [".bbc-article-headline", ".bbc-article-standfirst", ".bbc-highlights-lead", ".bbc-highlights-list"]
+    },
+    {% if enable_audio_briefing %}
+    "audio": {
+        "@type": "AudioObject",
+        "name": {{ ('Listen: ' ~ article.display_title) | tojson }},
+        "encodingFormat": "audio/mpeg",
+        "contentUrl": {{ (site_url ~ '/api/audio/article/' ~ article.slug) | tojson }}
+    },
+    {% endif %}
+    {% if _art_video %}
+    "video": {
+        "@type": "VideoObject",
+        "name": {{ article.display_title | tojson }},
+        "description": {{ article.get_excerpt(180) | tojson }},
+        "thumbnailUrl": {{ (article.featured_image or _og_card_url) | tojson }},
+        "uploadDate": {{ (article.published_at|iso_utc if article.published_at else '') | tojson }},
+        "embedUrl": {{ _art_video | tojson }}
+    },
+    {% endif %}
+    "author": {
+        "@type": "Person",
+        "name": {{ article.author.name | tojson }},
+        "jobTitle": {{ article.author.get_role_display() | tojson }},
+        "url": {{ (site_url ~ '/author/' ~ article.author.id) | tojson }}
+    },
+    "publisher": {
+        "@type": "NewsMediaOrganization",
+        "@id": {{ (site_url ~ '/#publisher') | tojson }},
+        "name": {{ site_name | tojson }},
+        "url": {{ site_url | tojson }},
+        "logo": {
+            "@type": "ImageObject",
+            "url": {{ (site_url ~ '/static/images/apple-touch-icon.png') | tojson }},
+            "width": 180,
+            "height": 180
+        }
+    },
+    "mainEntityOfPage": {
+        "@type": "WebPage",
+        "@id": {{ canonical | tojson }}
+    }
+}
+</script>
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Home", "item": {{ (site_url ~ '/') | tojson }}}{% if article.category %},
+        {"@type": "ListItem", "position": 2, "name": {{ article.category.name | tojson }}, "item": {{ (site_url ~ '/category/' ~ article.category.slug) | tojson }}},
+        {"@type": "ListItem", "position": 3, "name": {{ article.display_title[:80] | tojson }}, "item": {{ canonical | tojson }}}{% else %},
+        {"@type": "ListItem", "position": 2, "name": {{ article.display_title[:80] | tojson }}, "item": {{ canonical | tojson }}}{% endif %}
+    ]
+}
+</script>
+{% endblock %}
+
+{% block title %}{{ article.display_title }}{% endblock %}
+
+{% block content %}
+{% set liked = article.is_liked_by(current_user) %}
+{% set like_count = article.get_like_count() %}
+{% set bookmarked = article.is_bookmarked_by(current_user) %}
+{% macro like_button(footer=false) %}
+    <button type="button" class="bbc-meta-btn {% if liked %}is-active{% endif %}" {% if footer %}id="like-btn"{% endif %} data-like aria-pressed="{{ 'true' if liked else 'false' }}" title="Like this story" onclick="toggleLike()">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="{% if liked %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
+        <span class="sr-only">Like this story </span><span {% if footer %}id="like-count"{% endif %} data-like-count aria-live="polite">{{ like_count }}</span>
+    </button>
+{% endmacro %}
+
+<article class="bbc-article" lang="{{ article.language or 'en' }}" data-article-id="{{ article.id }}" data-article-slug="{{ article.slug }}">
+
+    <!-- 1. Centered 720px BBC Article Header -->
+    <header class="bbc-article-head">
+        {% if article.is_active_breaking or article.is_yoruba %}
+        <div class="bbc-article-breaking-wrap" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            {% if article.is_active_breaking %}
+            <span class="bbc-breaking-badge bbc-breaking-badge--article">Breaking</span>
+            {% endif %}
+            {% if article.is_yoruba %}
+            <span class="imole-lang-pill">YORÙBÁ &middot; ÌRÒYÌN AKÉKÀKÁ</span>
+            {% endif %}
+        </div>
+        {% endif %}
+        <h1 class="bbc-article-headline">{{ article.display_title }}</h1>
+
+        {% if article.display_subtitle %}
+        <p class="bbc-article-standfirst">{{ article.display_subtitle }}</p>
+        {% endif %}
+
+        <!-- Byline & Utility Action Row -->
+        <div class="bbc-article-meta-row">
+            <div class="bbc-article-meta-left">
+                {% if article.published_at %}
+                <time class="bbc-article-time" title="{{ article.published_at.strftime('%d %B %Y') }}" datetime="{{ article.published_at.isoformat() }}">
+                    {{ article.published_at|timeago }}
+                </time>
+                {% endif %}
+                <div class="bbc-article-byline-wrap">
+                    <span class="portrait" aria-hidden="true">
+                        {% if article.author.avatar %}<img src="{{ article.author.avatar }}" alt="">{% endif %}
+                        {{ article.author.name[:1]|upper }}
+                    </span>
+                    <div class="bbc-article-byline">
+                        <a href="{{ url_for('main.author', user_id=article.author.id) }}" class="bbc-article-author">{{ article.author.name }}</a>
+                        <span class="bbc-article-role">{{ site_name }}{% if article.category %} · <a href="{{ url_for('main.category', slug=article.category.slug) }}">{{ article.category.name }}</a>{% endif %}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bbc-article-meta-actions">
+                <button type="button" class="bbc-meta-btn" onclick="shareStory('copy')" title="Share / Copy link">
+                    <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
+                    <span>Share</span>
+                </button>
+                <button type="button" class="bbc-meta-btn {% if bookmarked %}is-active{% endif %}" id="bookmark-btn" onclick="toggleBookmark()">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="{% if bookmarked %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
+                    <span>{% if bookmarked %}Saved{% else %}Save{% endif %}</span>
+                </button>
+                {{ like_button() }}
+                <div class="story-font-controls" role="group" aria-label="Text size">
+                    <button type="button" class="story-font-btn" data-font-size="sm" title="Smaller text">A-</button>
+                    <button type="button" class="story-font-btn is-active" data-font-size="md" title="Default text">A</button>
+                    <button type="button" class="story-font-btn" data-font-size="lg" title="Larger text">A+</button>
+                </div>
+            </div>
+        </div>
+
+        {% if enable_audio_briefing %}
+        {% include 'partials/player.html' %}
+        {% endif %}
+
+        {% if linked_podcasts %}
+        {% for ep in linked_podcasts %}
+            {% set pod_compact = true %}
+            {% if ep.media_type == 'video' %}
+                {% include 'partials/original_video_player.html' %}
+            {% else %}
+                {% include 'partials/original_audio_player.html' %}
+            {% endif %}
+        {% endfor %}
+        {% endif %}
+    </header>
+
+    <!-- 2. Breakout Wide Lead Media -->
+    {% if article.featured_image %}
+    <figure class="bbc-article-media">
+        <div class="bbc-article-media-frame lead-media">
+            <img src="{{ article.featured_image }}" data-psg-cover="{{ article.featured_image|cover_image_badge }}" alt="{{ article.featured_image_alt or article.title }}" fetchpriority="high" onerror="var f=this.closest('figure');if(f)f.hidden=true;">
+        </div>
+        {% set raw_photo_credit = article.featured_image_credit|default('', true)|trim %}
+        {% set photo_credit = raw_photo_credit if show_photo_credit else '' %}
+        {% set photo_caption = article.featured_image_caption|default('', true)|trim %}
+        {% if photo_caption == ('Photo via ' ~ raw_photo_credit) or (not show_photo_credit and photo_caption.lower().startswith('photo via ')) %}{% set photo_caption = '' %}{% endif %}
+        {% if photo_caption or photo_credit %}
+        <figcaption class="bbc-article-caption">
+            {% if photo_caption %}<span>{{ photo_caption }}</span>{% endif %}
+            {% if photo_credit %}
+            <span class="bbc-photo-credit">Photo via {% if photo_credit_url %}<a href="{{ photo_credit_url }}">{{ photo_credit }}</a>{% else %}{{ photo_credit }}{% endif %}</span>
+            {% endif %}
+        </figcaption>
+        {% endif %}
+    </figure>
+    {% endif %}
+
+    <!-- 3. Centered 640px Editorial Body Prose -->
+    <div class="bbc-article-body" id="story-body">
+
+        {% set glance = article.clean_at_a_glance %}
+        {% if glance.summary or (glance.bullets and glance.bullets|length > 0) %}
+        <div class="bbc-highlights">
+            <span class="bbc-highlights-label">{{ 'Kókó Ìròyìn' if article.is_yoruba else 'At a glance' }}</span>
+            {% if glance.summary %}
+            <p class="bbc-highlights-lead">{{ glance.summary }}</p>
+            {% endif %}
+            {% if glance.bullets %}
+            <ul class="bbc-highlights-list">
+                {% for bullet in glance.bullets %}
+                <li>{{ bullet }}</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% set ns = namespace(para_count=0, related_inserted=false) %}
+
+        {% set story_blocks = article.public_content_blocks %}
+        {% set paragraph_total = story_blocks|selectattr('type','equalto','paragraph')|list|length %}
+        {% for block in story_blocks %}
+            {% if block.type == 'paragraph' %}
+            {% set ns.para_count = ns.para_count + 1 %}
+            <p class="bbc-p">{{ block.content | safe }}</p>
+
+            {% elif block.type == 'heading' %}
+            <h2 class="bbc-h2">{{ block.content }}</h2>
+
+            {% elif block.type == 'image' and block.url %}
+            {% set _img_cap = (block.caption or '')|trim|lower %}
+            {% if 'place your ads' in _img_cap %}
+            {# Legacy promo flyer replaced by unified PSG Global Media monochrome advertise strip below #}
+            {% elif _img_cap.startswith('advertisement') or _img_cap == 'ad' %}
+            <div class="bbc-ad-band bbc-ad-band--embedded" role="region" aria-label="Advertisement">
+                <div class="bbc-ad-inner">
+                    <div class="bbc-ad-label-row">
+                        <span class="bbc-ad-label">Advertisement</span>
+                    </div>
+                    <div class="bbc-ad-embedded-media">
+                        <img src="{{ block.url }}" alt="{{ block.alt or 'Advertisement' }}" loading="lazy" onerror="var b=this.closest('.bbc-ad-band');if(b)b.hidden=true;">
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <figure class="bbc-inline-figure">
+                <div class="bbc-article-media-frame">
+                    <img src="{{ block.url }}" data-psg-cover="{{ block.url|cover_image_badge }}" alt="{{ block.alt or article.title }}" loading="lazy" onerror="var f=this.closest('figure');if(f)f.hidden=true;">
+                    {% if block.credit and show_photo_credit %}<span class="bbc-credit-pill">{{ block.credit }}</span>{% endif %}
+                </div>
+                {% if block.caption and (show_photo_credit or not (block.caption|trim|lower).startswith('photo via ')) %}<figcaption class="bbc-inline-caption">{{ block.caption }}</figcaption>{% endif %}
+            </figure>
+            {% endif %}
+
+            {% elif block.type == 'video' and block.url %}
+            <figure class="bbc-inline-figure" data-video-figure>
+                <div class="story-video-wrapper">
+                    {% if 'watch?v=' in block.url %}
+                    <iframe title="Embedded video" src="https://www.youtube.com/embed/{{ block.url.split('watch?v=')[1].split('&')[0] }}" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                    {% elif 'youtu.be/' in block.url %}
+                    <iframe title="Embedded video" src="https://www.youtube.com/embed/{{ block.url.split('youtu.be/')[1].split('?')[0] }}" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                    {% elif 'embed/' in block.url or 'player.vimeo.com' in block.url %}
+                    <iframe title="Embedded video" src="{{ block.url }}" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+                    {% elif block.url.lower().endswith(('.mp4', '.webm')) or '.mp4?' in block.url.lower() or '.webm?' in block.url.lower() %}
+                    {% set _vid_mime = 'video/webm' if ('.webm' in block.url.lower()) else 'video/mp4' %}
+                    <video controls playsinline preload="metadata"{% if article.featured_image %} poster="{{ article.featured_image }}"{% endif %} style="width:100%;height:100%;background:#000;" onerror="var f=this.closest('[data-video-figure]');if(f)f.hidden=true;">
+                        <source src="{{ block.url }}" type="{{ _vid_mime }}" onerror="var f=this.closest('[data-video-figure]');if(f)f.hidden=true;">
+                    </video>
+                    {% else %}
+                    <a href="{{ block.url }}" target="_blank" rel="noopener" class="bbc-btn-solid" style="margin:1.5rem;">Watch Video Report ↗</a>
+                    {% endif %}
+                </div>
+                {% set _vid_cap = (block.caption or '')|trim %}
+                {% set _vid_credit = (block.credit or '')|trim %}
+                {% set _is_auto_vid_credit = _vid_cap.lower().startswith(('video report via ', 'video via ', 'video credit:', 'credit:')) %}
+                {% if _vid_cap and (show_video_credit or not _is_auto_vid_credit) %}
+                <figcaption class="bbc-inline-caption">{{ _vid_cap }}{% if _vid_credit and show_video_credit %} &middot; {{ _vid_credit }}{% endif %}</figcaption>
+                {% elif _vid_credit and show_video_credit %}
+                <figcaption class="bbc-inline-caption">Video via {{ _vid_credit }}</figcaption>
+                {% endif %}
+            </figure>
+
+            {% elif block.type == 'quote' %}
+            <blockquote class="bbc-quote">
+                <p>{{ block.text }}</p>
+                {% if block.attribution %}<cite>{{ block.attribution }}</cite>{% endif %}
+            </blockquote>
+
+            {% elif block.type == 'pullquote' %}
+            <div class="bbc-pullquote"><p>{{ block.content }}</p></div>
+
+            {% elif block.type == 'list' %}
+            {% set list_items = block.get('items', []) %}
+            {% if list_items is iterable and list_items is not string %}
+            <ul class="bbc-list">
+                {% for item in list_items %}
+                {% if item is string %}<li>{{ item | safe }}</li>{% endif %}
+                {% endfor %}
+            </ul>
+            {% endif %}
+            {% endif %}
+
+            {# One fallback space. The live feed distributes campaigns across safe breaks. #}
+            {% if block.type == 'paragraph' and ns.para_count == (1 if paragraph_total == 2 else 2) %}
+            {{ bbc_ad_slot('article_inline', 'ad-inline') }}
+            {% endif %}
+
+            {# Upgraded BBC Mid-Story "More on this story" Box — inserted cleanly after 4th paragraph (never after a heading) #}
+            {% if block.type == 'paragraph' and ns.para_count == 4 and not ns.related_inserted and related %}
+            {% set ns.related_inserted = true %}
+            <aside class="bbc-inline-related bbc-inline-related--rich" aria-label="More on this story">
+                <div class="bbc-inline-related-head">
+                    <span class="bbc-inline-related-label">More on this story</span>
+                </div>
+                <div class="bbc-inline-related-grid">
+                    {% for rel in related[:2] %}
+                    <a href="{{ url_for('main.article', slug=rel.slug) }}" class="bbc-inline-rel-card">
+                        <span class="bbc-inline-rel-media">
+                            {% if rel.featured_image %}
+                            <img src="{{ rel.featured_image }}" data-psg-cover="{{ rel.featured_image|cover_image_badge }}" alt="{{ rel.featured_image_alt or rel.title }}" loading="lazy">
+                            {% else %}
+                            <span class="ed-media-placeholder ed-media-placeholder--mini"></span>
+                            {% endif %}
+                        </span>
+                        <span class="bbc-inline-rel-body">
+                            <span class="bbc-inline-rel-title">{{ rel.title }}</span>
+                            <span class="bbc-inline-rel-meta">{{ rel.published_at|timeago }}{% if rel.category %} &middot; {{ rel.category.name }}{% endif %}</span>
+                        </span>
+                    </a>
+                    {% endfor %}
+                </div>
+            </aside>
+            {% endif %}
+        {% endfor %}
+
+        <!-- Exact BBC Monochrome Rectangular Topic Chips -->
+        {% set display_tags = article.public_tags %}
+        {% if display_tags %}
+        <div class="bbc-topic-chips" aria-label="Related topics">
+            {% for tag in display_tags %}
+            <a href="{{ url_for('main.search', q=tag) }}" class="bbc-topic-chip">{{ tag }}</a>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <!-- Monochrome Like & Share Row -->
+        <div class="bbc-article-engage-bar">
+            {{ like_button(true) }}
+
+            <div class="bbc-share-group">
+                <span class="bbc-share-label">Share</span>
+                <button type="button" class="bbc-share-icon" onclick="shareStory('whatsapp')" title="WhatsApp" aria-label="Share on WhatsApp">
+                    <svg fill="currentColor" viewBox="0 0 24 24" width="15" height="15"><path d="M12.031 2C6.508 2 2.012 6.494 2.01 12.018c0 1.766.461 3.49 1.337 5.008L2 22l5.106-1.339a9.985 9.985 0 004.922 1.255h.004c5.522 0 10.017-4.494 10.019-10.018C22.052 6.377 17.554 2 12.031 2zm5.826 14.185c-.246.693-1.43 1.326-1.995 1.41-.513.077-1.178.109-1.901-.12-.441-.141-1.006-.328-1.727-.64-3.038-1.312-5.022-4.38-5.174-4.582-.152-.202-1.236-1.644-1.236-3.136 0-1.492.782-2.226 1.06-2.53.277-.303.605-.379.807-.379.202 0 .404.002.58.01.186.009.436-.071.682.521.253.606.858 2.097.934 2.248.076.152.126.329.025.53-.101.202-.152.329-.303.506-.152.177-.319.395-.455.53-.151.151-.309.316-.133.619.177.303.786 1.296 1.688 2.1 1.159 1.033 2.136 1.354 2.439 1.505.303.152.48.126.656-.076.177-.202.757-.884.959-1.187.202-.303.404-.253.682-.152.277.101 1.767.834 2.07.985.303.152.505.228.58.354.076.126.076.732-.17 1.425z"/></svg>
+                </button>
+                <button type="button" class="bbc-share-icon" onclick="shareStory('twitter')" title="X" aria-label="Share on X">
+                    <svg fill="currentColor" viewBox="0 0 24 24" width="14" height="14"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+                </button>
+                <button type="button" class="bbc-share-icon" onclick="shareStory('facebook')" title="Facebook" aria-label="Share on Facebook">
+                    <svg fill="currentColor" viewBox="0 0 24 24" width="14" height="14"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+                </button>
+                <button type="button" class="bbc-share-icon" onclick="shareStory('linkedin')" title="LinkedIn" aria-label="Share on LinkedIn">
+                    <svg fill="currentColor" viewBox="0 0 24 24" width="14" height="14"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+                </button>
+                <button type="button" class="bbc-share-icon" onclick="shareStory('copy')" title="Copy link" aria-label="Copy link">
+                    <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" width="15" height="15"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Monochrome Commercial & Follow Strip -->
+        {{ bbc_ad_slot('article_end', 'ad-article-end') }}
+        {% include 'partials/article_engage.html' %}
+
+        {% if enable_comments %}
+        <!-- Comments Section -->
+        <section class="story-comments" id="comments-section">
+            <h3 class="story-comments-title">Comments <span id="comment-count">(0)</span></h3>
+            <div class="story-comment-form">
+                {% if current_user.is_authenticated %}
+                <textarea aria-label="Your comment" id="comment-input" placeholder="Share your thoughts..." rows="3"></textarea>
+                <button type="button" onclick="postComment()" class="story-comment-submit">Post Comment</button>
+                {% else %}
+                <div class="story-comment-login-prompt">
+                    <p>Want to join the discussion?</p>
+                    <button type="button" onclick="startAccount('register')" class="story-comment-register-btn">Register</button>
+                    <span>or</span>
+                    <button type="button" onclick="startAccount('login')" class="story-comment-login-btn">Sign In</button>
+                </div>
+                {% endif %}
+            </div>
+            <div class="story-comments-list" id="comments-list"></div>
+        </section>
+        {% endif %}
+
+        <!-- Prev / Next Navigation -->
+        <nav class="story-nav">
+            {% if prev_article %}
+            <a href="{{ url_for('main.article', slug=prev_article.slug) }}" class="story-nav-link story-nav-prev">
+                <span class="story-nav-label">&larr; Previous Story</span>
+                <span class="story-nav-title">{{ prev_article.title }}</span>
+            </a>
+            {% else %}<div></div>{% endif %}
+            {% if next_article %}
+            <a href="{{ url_for('main.article', slug=next_article.slug) }}" class="story-nav-link story-nav-next">
+                <span class="story-nav-label">Next Story &rarr;</span>
+                <span class="story-nav-title">{{ next_article.title }}</span>
+            </a>
+            {% endif %}
+        </nav>
+
+    </div>
+
+    <!-- Exact BBC Bottom Advertisement Band -->
+    {{ bbc_ad_slot('article_bottom', 'ad-bottom') }}
+
+    <!-- 4. Full-Width "RELATED STORIES" 3-Column Cards + Zero-Duplicate "MORE FROM IMOLE MEDIA HOUSE" Feed -->
+    <aside class="bbc-article-below" aria-label="Related and more stories">
+        <div class="psg-container">
+
+            {% if desk_latest %}
+            <section class="bbc-below-block">
+                <div class="ed-band-head">
+                    <h2 class="ed-band-title">Related Stories</h2>
+                </div>
+                <div class="bbc-related-3">
+                    {% for item in desk_latest[:3] %}
+                    <a href="{{ url_for('main.article', slug=item.slug) }}" class="bbc-related-card">
+                        <div class="bbc-related-card-media">
+                            {% if item.featured_image %}
+                            <img src="{{ item.featured_image }}" data-psg-cover="{{ item.featured_image|cover_image_badge }}" alt="{{ item.featured_image_alt or item.title }}" loading="lazy">
+                            {% else %}
+                            <div class="ed-media-placeholder ed-media-placeholder--mini"></div>
+                            {% endif %}
+                        </div>
+                        <div class="bbc-related-card-body">
+                            {% if item.category %}<span class="bbc-related-card-desk">{{ item.category.name }}</span>{% endif %}
+                            <h3 class="bbc-related-card-title">{{ item.title }}</h3>
+                            <p class="bbc-related-card-excerpt">{{ item.get_excerpt(110) | safe }}</p>
+                            <span class="ed-meta-time">{{ item.published_at|timeago }} &middot; {{ item.get_reading_time() }}</span>
+                        </div>
+                    </a>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+
+            {% set below_list = more_stories if (more_stories is defined and more_stories) else article.get_related_stories() %}
+            {% if below_list or most_read %}
+            <section class="bbc-below-block">
+                <div class="ed-band-head">
+                    <h2 class="ed-band-title">More from {{ site_name }}</h2>
+                </div>
+                <div class="bbc-liverpool-list">
+                    {% for story in (below_list[:5] if below_list else most_read[:5]) %}
+                    <a href="{{ url_for('main.article', slug=story.slug) }}" class="bbc-liverpool-row">
+                        <span class="bbc-liverpool-time">{{ story.published_at|timeago }}</span>
+                        <div class="bbc-liverpool-thumb">
+                            {% if story.featured_image %}
+                            <img src="{{ story.featured_image }}" data-psg-cover="{{ story.featured_image|cover_image_badge }}" alt="{{ story.title }}" loading="lazy">
+                            {% else %}
+                            <div class="ed-media-placeholder"></div>
+                            {% endif %}
+                        </div>
+                        <div class="bbc-liverpool-text">
+                            <h3>{{ story.title }}</h3>
+                            <p>{{ story.get_excerpt(140) | safe }}</p>
+                            <span class="ed-meta-time">{% if story.category %}{{ story.category.name }} &middot; {% endif %}{{ story.get_reading_time() }}</span>
+                        </div>
+                    </a>
+                    {% endfor %}
+                </div>
+            </section>
+            {% endif %}
+
+        </div>
+    </aside>
+
+</article>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const articleCsrf = {{ (csrf_token() if (current_user.is_authenticated or config.get('WTF_CSRF_ENABLED')) else '') | tojson }};
+const articleId = {{ article.id }};
+const articleTitleText = {{ article.display_title | tojson }};
+window.psgArticleId = articleId;
+window.psgIsAuthenticated = {{ 'true' if current_user.is_authenticated else 'false' }};
+window.psgArticleCsrf = articleCsrf;
+
+// Deduplicated human view beacon (fires at most once per article per browser session so /article HTML stays 100% CDN-cacheable)
+(function() {
+    try {
+        const k = 'psg_viewed_' + articleId;
+        if (sessionStorage.getItem(k)) return;
+        sessionStorage.setItem(k, '1');
+        const url = `/api/articles/${articleId}/view`;
+        if (navigator.sendBeacon) {
+            navigator.sendBeacon(url);
+        } else {
+            fetch(url, { method: 'POST', keepalive: true }).catch(() => {});
+        }
+    } catch (e) {}
+})();
+
+// Font Size Controls (A- / A / A+)
+(function() {
+    const articleEl = document.querySelector('.bbc-article');
+    const bodies = document.querySelectorAll('.bbc-article-body');
+    const btns = document.querySelectorAll('.story-font-btn');
+    if ((!articleEl && !bodies.length) || !btns.length) return;
+    const VALID = { sm: true, md: true, lg: true };
+    let saved = 'md';
+    try {
+        const stored = localStorage.getItem('psg_font_size');
+        if (stored && VALID[stored]) saved = stored;
+    } catch (e) {}
+    function applySize(sz) {
+        const size = VALID[sz] ? sz : 'md';
+        if (articleEl) articleEl.setAttribute('data-font-size', size);
+        bodies.forEach(body => {
+            body.classList.remove('story-body--sm', 'story-body--md', 'story-body--lg');
+            body.classList.add('story-body--' + size);
+        });
+        btns.forEach(b => {
+            const active = b.dataset.fontSize === size;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-pressed', String(active));
+        });
+    }
+    applySize(saved);
+    btns.forEach(b => b.addEventListener('click', () => {
+        const sz = VALID[b.dataset.fontSize] ? b.dataset.fontSize : 'md';
+        try { localStorage.setItem('psg_font_size', sz); } catch (e) {}
+        applySize(sz);
+    }));
+})();
+
+async function toggleLike() {
+    if (!window.psgIsAuthenticated) {
+        startAccount('login');
+        return;
+    }
+    const buttons = document.querySelectorAll('[data-like]');
+    buttons.forEach(button => button.disabled = true);
+    try {
+        const response = await fetch(`/api/articles/${articleId}/like`, {
+            method: 'POST', headers: {'X-CSRFToken': window.psgArticleCsrf || articleCsrf}
+        });
+        if (response.redirected) return startAccount('login');
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        buttons.forEach(button => {
+            button.querySelector('[data-like-count]').textContent = data.count;
+            button.classList.toggle('is-active', data.liked);
+            button.setAttribute('aria-pressed', String(data.liked));
+            button.querySelector('svg').setAttribute('fill', data.liked ? 'currentColor' : 'none');
+        });
+
+    } catch {
+        window.psgToast?.('Unable to update like. Reload the page and try again.');
+    } finally {
+        buttons.forEach(button => button.disabled = false);
+    }
+}
+
+function toggleBookmark() {
+    if (!window.psgIsAuthenticated) {
+        startAccount('register');
+        return;
+    }
+    fetch(`/api/articles/${articleId}/bookmark`, { method: 'POST', headers: {'X-CSRFToken': window.psgArticleCsrf || articleCsrf} })
+        .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+        .then(data => {
+            const btn = document.getElementById('bookmark-btn');
+            const span = btn.querySelector('span');
+            const svg = btn.querySelector('svg');
+            btn.classList.toggle('is-active', !!data.bookmarked);
+            svg.setAttribute('fill', data.bookmarked ? 'currentColor' : 'none');
+            span.textContent = data.bookmarked ? 'Saved' : 'Save';
+        })
+        .catch(() => { if (window.psgToast) window.psgToast('Unable to update bookmark right now.'); });
+}
+
+function loadComments() {
+    fetch(`/api/articles/${articleId}/comments`)
+        .then(r => { if (!r.ok) throw new Error(); return r.json(); })
+        .then(data => {
+            const list = document.getElementById('comments-list');
+            const comments = Array.isArray(data.comments) ? data.comments : [];
+            document.getElementById('comment-count').textContent = `(${comments.length})`;
+            if (comments.length === 0) {
+                list.innerHTML = '<p class="story-comments-empty">No comments yet. Be the first to share your thoughts.</p>';
+                return;
+            }
+            list.innerHTML = comments.map(c => {
+                const safeAuthor = escapeHtml(c.author || 'Reader');
+                const safeAvatarInitial = escapeHtml(c.author_avatar || 'R');
+                const safeTime = escapeHtml(c.time_ago || '');
+                const safeBody = escapeHtml(c.body || '');
+                const avatarHtml = (c.author_avatar_url && /^https?:\/\//i.test(c.author_avatar_url))
+                    ? `<img src="${escapeHtml(c.author_avatar_url)}" alt="${safeAuthor}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`
+                    : safeAvatarInitial;
+                return `
+                <div class="story-comment-item" id="comment-${c.id}">
+                    <div class="story-comment-avatar">${avatarHtml}</div>
+                    <div class="story-comment-body">
+                        <div class="story-comment-header">
+                            <span class="story-comment-author">${safeAuthor}</span>
+                            <span class="story-comment-time">${safeTime}</span>
+                        </div>
+                        <p class="story-comment-text" id="comment-text-${c.id}">${safeBody}</p>
+                        ${c.is_owner ? `
+                        <div class="story-comment-actions">
+                            <button type="button" onclick="editComment(${c.id})" class="story-comment-action-btn">Edit</button>
+                            <button type="button" onclick="deleteComment(${c.id})" class="story-comment-action-btn story-comment-action-delete">Delete</button>
+                        </div>` : ''}
+                        <div id="comment-edit-area-${c.id}" style="display:none;margin-top:0.5rem;">
+                            <textarea id="comment-edit-input-${c.id}" class="story-comment-edit-input" rows="2">${safeBody}</textarea>
+                            <div style="display:flex;gap:0.5rem;margin-top:0.5rem;">
+                                <button type="button" onclick="saveCommentEdit(${c.id})" class="story-comment-submit" style="padding:0.375rem 0.75rem;font-size:0.75rem;">Save</button>
+                                <button type="button" onclick="cancelCommentEdit(${c.id})" class="story-comment-cancel-btn">Cancel</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            }).join('');
+        })
+        .catch(() => {
+            const list = document.getElementById('comments-list');
+            if (list) list.innerHTML = '<p class="story-comments-empty">Comments are temporarily unavailable.</p>';
+        });
+}
+
+function editComment(id) {
+    document.getElementById('comment-text-' + id).style.display = 'none';
+    document.getElementById('comment-edit-area-' + id).style.display = 'block';
+    document.getElementById('comment-edit-input-' + id).focus();
+}
+function cancelCommentEdit(id) {
+    document.getElementById('comment-text-' + id).style.display = 'block';
+    document.getElementById('comment-edit-area-' + id).style.display = 'none';
+}
+function saveCommentEdit(id) {
+    const body = document.getElementById('comment-edit-input-' + id).value.trim();
+    if (!body || body.length < 3) { if (window.psgToast) window.psgToast('Comment must be at least 3 characters.'); return; }
+    fetch(`/api/comments/${id}`, { method: 'PUT', headers: {'Content-Type': 'application/json', 'X-CSRFToken': window.psgArticleCsrf || articleCsrf}, body: JSON.stringify({body}) })
+        .then(r => r.json()).then(d => { if (d.success) loadComments(); });
+}
+function deleteComment(id) {
+    if (!confirm('Delete this comment? This cannot be undone.')) return;
+    fetch(`/api/comments/${id}`, { method: 'DELETE', headers: {'X-CSRFToken': window.psgArticleCsrf || articleCsrf} }).then(r => r.json()).then(d => { if (d.success) loadComments(); });
+}
+function postComment() {
+    const input = document.getElementById('comment-input');
+    const body = input.value.trim();
+    if (!body || body.length < 3) { if (window.psgToast) window.psgToast('Comment must be at least 3 characters.'); return; }
+    fetch(`/api/articles/${articleId}/comments`, { method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': window.psgArticleCsrf || articleCsrf}, body: JSON.stringify({body}) })
+        .then(r => r.json()).then(d => { if (!d.error) { input.value = ''; loadComments(); } else if (window.psgToast) window.psgToast(d.error); });
+}
+
+function startAccount(mode) {
+    window.location.assign(mode === 'login'
+        ? {{ url_for('auth.login', next=request.path) | tojson }}
+        : {{ url_for('auth.register', next=request.path) | tojson }});
+}
+
+function shareStory(platform) {
+    const url = encodeURIComponent(window.location.href);
+    const title = encodeURIComponent(articleTitleText);
+    if (platform === 'whatsapp') window.open('https://wa.me/?text=' + title + '%20' + url, '_blank', 'noopener');
+    else if (platform === 'twitter') window.open('https://twitter.com/intent/tweet?url=' + url + '&text=' + title, '_blank', 'width=600,height=400');
+    else if (platform === 'facebook') window.open('https://www.facebook.com/sharer/sharer.php?u=' + url, '_blank', 'width=600,height=400');
+    else if (platform === 'linkedin') window.open('https://www.linkedin.com/sharing/share-offsite/?url=' + url, '_blank', 'width=600,height=500');
+    else if (platform === 'copy' && navigator.clipboard) {
+        navigator.clipboard.writeText(window.location.href).catch(() => window.psgToast?.('Could not copy the link.'));
+    }
+}
+function escapeHtml(t) { const d = document.createElement('div'); d.textContent = String(t); return d.innerHTML; }
+(function initLazyComments() {
+    const list = document.getElementById('comments-list');
+    if (!list) return;
+    if (!('IntersectionObserver' in window)) {
+        loadComments();
+        return;
+    }
+    const io = new IntersectionObserver((entries, obs) => {
+        if (entries.some(e => e.isIntersecting)) {
+            obs.disconnect();
+            loadComments();
+        }
+    }, { rootMargin: '350px 0px' });
+    io.observe(list);
+})();
+</script>
+{% endblock %}

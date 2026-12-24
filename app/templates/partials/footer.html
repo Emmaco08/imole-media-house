@@ -1,0 +1,90 @@
+{% from 'partials/brand_logo.html' import imole_logo %}
+{% from 'partials/social_icons.html' import render_social_icon %}
+<footer class="bbc-footer" role="contentinfo">
+    <div class="bbc-footer-inner">
+
+        <!-- Row 1: Imole Media House (THE LIGHT) Crest & Wordmark -->
+        <div class="bbc-footer-brand">
+            <a href="{{ url_for('main.index') }}" class="psg-brand-link" aria-label="{{ site_name }} Home">
+                {{ imole_logo(variant='light', size='sm', show_motto=false, show_wordmark=true) }}
+            </a>
+        </div>
+
+        <!-- Row 2: Horizontal Section Navigation -->
+        <nav class="bbc-footer-nav" aria-label="Footer sections">
+            <a href="{{ url_for('main.index') }}">Home</a>
+            {% for cat in categories %}
+            <a href="{{ url_for('main.category', slug=cat.slug) }}">{{ cat.name }}</a>
+            {% endfor %}
+            <a href="{{ url_for('main.audio') }}">Audio &amp; Podcasts</a>
+            <a href="{{ url_for('main.subscribe') }}">Newsletters</a>
+            <a href="{{ url_for('main.search') }}">Search</a>
+        </nav>
+
+        <!-- Row 3: Newsroom Hotlines & Email Strip (All 3 Numbers + Email, 100% Admin-Editable) -->
+        <div class="bbc-footer-contact-strip">
+            <div class="bbc-footer-contact-items">
+                {% for phone in site_phones %}
+                {%- set _tel = phone | replace(' ', '') | replace('-', '') -%}
+                <a href="tel:{{ _tel }}" class="bbc-footer-contact-link">
+                    <span class="bbc-footer-contact-k">{{ 'Hotline' if loop.first else ('Newsroom' if loop.index == 2 else 'Desk') }}</span>
+                    <span class="bbc-footer-contact-v">{{ phone }}</span>
+                </a>
+                <span class="bbc-footer-contact-sep" aria-hidden="true">|</span>
+                {% endfor %}
+                <a href="mailto:{{ site_email }}" class="bbc-footer-contact-link">
+                    <span class="bbc-footer-contact-k">Email</span>
+                    <span class="bbc-footer-contact-v">{{ site_email }}</span>
+                </a>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
+                <a href="{{ url_for('main.subscribe') }}" data-open-newsletter class="bbc-btn-outline bbc-footer-adv-btn">Subscribe Free</a>
+                <a href="{{ url_for('main.advertise') }}" class="bbc-btn-solid bbc-footer-adv-btn">Advertise with us</a>
+            </div>
+        </div>
+
+        <!-- Row 3B: Imole Media House Regional Bureaus (Ogbomoso HQ, Ibadan, Ejigbo) -->
+        {% if site_bureaus %}
+        <div class="imole-bureaus-grid" aria-label="Newsroom Bureaus">
+            {% for bureau in site_bureaus %}
+            <div class="imole-bureau-card">
+                <span class="imole-bureau-label">{{ bureau.label }}</span>
+                <span class="imole-bureau-addr">{{ bureau.address }}</span>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        <hr class="bbc-footer-rule">
+
+        <!-- Row 4: Follow IMOLE TV YORUBA on Social Channels -->
+        <div class="bbc-footer-social-row">
+            <span class="bbc-footer-social-label">Follow <strong>IMOLE TV YORUBA</strong> &amp; {{ site_name }} on:</span>
+            <div class="bbc-footer-socials">
+                {% for s in social_links %}
+                <a href="{{ s.url }}" aria-label="{{ s.label }} — IMOLE TV YORUBA" title="{{ s.label }} — IMOLE TV YORUBA" target="_blank" rel="noopener">
+                    {{ render_social_icon(s.key, 17) }}
+                </a>
+                {% endfor %}
+                <a href="mailto:{{ site_email }}" aria-label="Email {{ site_email }}" title="Email {{ site_email }}">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6L12 13 2 6"/></svg>
+                </a>
+            </div>
+        </div>
+
+        <!-- Row 5: Legal & Company Links -->
+        <nav class="bbc-footer-legal" aria-label="Legal and company">
+            <a href="{{ url_for('main.terms_of_service') }}">Terms of Use</a>
+            <a href="{{ url_for('main.about_us') }}">About {{ site_name }}</a>
+            <a href="{{ url_for('main.privacy_policy') }}">Privacy Policy</a>
+            <a href="{{ url_for('main.editorial_policy') }}">Editorial Standards</a>
+            <a href="{{ url_for('main.corrections') }}">Corrections</a>
+            <a href="{{ url_for('main.contact') }}">Contact {{ site_name }}</a>
+            <a href="{{ url_for('main.advertise') }}">Advertise with us</a>
+        </nav>
+
+        <div class="bbc-footer-bottom">
+            <p class="bbc-footer-copy">&copy; {{ current_year }} {{ site_name }} (THE LIGHT). All rights reserved.{% if footer_note %} {{ footer_note }}{% endif %}</p>
+        </div>
+    </div>
+</footer>

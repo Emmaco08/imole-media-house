@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Editorial Policy &amp; Standards{% endblock %}
+{% block seo %}
+{%- set _ep_desc = site_name ~ ' editorial policy — our journalism standards for verification, fairness, independence, and transparency across all coverage.' -%}
+<meta name="description" content="{{ _ep_desc }}">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta property="og:site_name" content="{{ site_name }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Editorial Policy &amp; Standards | {{ site_name }}">
+<meta property="og:description" content="{{ _ep_desc }}">
+<meta property="og:url" content="{{ canonical }}">
+<meta property="og:image" content="{{ site_url }}{{ url_for('main.og_site_jpeg', v='5') }}">
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "name": {{ ('Editorial Policy & Standards | ' ~ site_name) | tojson }},
+    "description": {{ _ep_desc | tojson }},
+    "url": {{ canonical | tojson }},
+    "publisher": {"@id": {{ (site_url ~ '/#publisher') | tojson }}}
+}
+</script>
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Home", "item": {{ (site_url ~ '/') | tojson }}},
+        {"@type": "ListItem", "position": 2, "name": "Editorial Policy", "item": {{ canonical | tojson }}}
+    ]
+}
+</script>
+{% endblock %}
+{% block content %}
+<div class="page-prose" data-reveal>
+    <h1>Editorial Policy</h1>
+    <p>{{ site_name }} is committed to independent, accurate, and fair reporting &mdash; <em>{{ site_tagline }}</em></p>
+
+    <h2>Core Standards</h2>
+    <ul>
+        <li><strong>Verification:</strong> Reports are verified through primary sources, official records, or named correspondents prior to publication.</li>
+        <li><strong>Fairness &amp; Right of Reply:</strong> Subjects of significant reporting are given a fair opportunity to respond.</li>
+        <li><strong>Independence:</strong> Editorial decisions are made solely in the public interest, separate from advertising and commercial sponsorships.</li>
+        <li><strong>Transparency:</strong> Opinion and blog commentary are clearly distinguished from straight news reporting.</li>
+    </ul>
+
+    <h2>Contact the Editorial Desk</h2>
+    <p>Questions about our reporting standards: <a href="mailto:{{ site_email }}">{{ site_email }}</a>.</p>
+</div>
+{% endblock %}

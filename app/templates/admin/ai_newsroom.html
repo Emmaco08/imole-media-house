@@ -1,0 +1,1232 @@
+{% extends 'admin/base_admin.html' %}
+
+{% block title %}Desk AI Newsroom{% endblock %}
+{% block page_title %}Desk AI Newsroom{% endblock %}
+
+{% block topbar_actions %}
+<form method="POST" action="{{ url_for('admin.ai_newsroom_recurate') }}" class="nr-topbar-secondary" style="display:inline;" data-async-zones="ai-kpis,ai-logs-tab-label,ai-logs-pane">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="nr-btn nr-btn--sm" data-busy-text="Curating...">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
+        <span>Curate Front Page</span>
+    </button>
+</form>
+<button type="button" class="nr-btn nr-btn--sm nr-btn--primary" onclick="openBatchLaunchModal('batch')">
+    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+    <span>Start Desk AI</span>
+</button>
+{% endblock %}
+
+{% block content %}
+
+<!-- 1. BBC EDITORIAL DESK AI COMMAND PANEL + LIVE SCHEDULE CLOCK -->
+<section class="nr-desk-panel">
+    <div class="nr-desk-panel-top">
+        <div class="nr-desk-panel-copy">
+            <div class="nr-desk-kicker-row">
+                <span class="nr-badge nr-badge--published">CLOUD AUTONOMOUS</span>
+                <span class="nr-desk-cloud-note">Continues in the cloud even if you close this page</span>
+            </div>
+            <h2 class="nr-desk-panel-title">Imole Desk AI · Bilingual Broadcast Intelligence</h2>
+            <p class="nr-desk-panel-sub">
+                Reads full reports across <strong>{{ sources|length }} verified Yorùbá, Oyo/Osun, Nigerian &amp; Global wires</strong>, drafts deep broadcast stories in <strong>English &amp; tone-marked Yorùbá</strong>, and places each report into <strong>Breaking</strong>, <strong>Hero Lead</strong>, <strong>Ìròyìn Yorùbá</strong>, <strong>Spotlight</strong>, or its exact desk.
+            </p>
+        </div>
+
+        <!-- LIVE BBC SCHEDULE COUNTDOWN CLOCK -->
+        <div class="nr-clock-card" id="schedule-clock-card">
+            <div class="nr-clock-top" data-async-zone="ai-clock-top">
+                <span class="nr-clock-status" id="clock-status-pill">
+                    <span class="nr-live-dot" id="clock-dot" style="{% if not telemetry.enabled %}background:#9CA3AF;box-shadow:none;{% endif %}"></span>
+                    <span id="clock-status-label">{% if telemetry.enabled %}Auto-Schedule Active{% else %}Schedule Paused{% endif %}</span>
+                </span>
+                <span class="nr-clock-meta" id="clock-meta-label">Every {{ telemetry.interval_minutes }}m &middot; {{ telemetry.articles_per_run }} stories</span>
+            </div>
+            <div class="nr-clock-digits" id="schedule-countdown">
+                {% if telemetry.enabled %}--:--:--{% else %}PAUSED{% endif %}
+            </div>
+            <div class="nr-clock-foot">
+                <span id="clock-sub-note">
+                    {% if telemetry.enabled %}
+                    Emails all Admins automatically on completion
+                    {% else %}
+                    Enable schedule in Playbook &amp; Schedule tab
+                    {% endif %}
+                </span>
+                <button type="button" class="nr-clock-trigger" id="clock-run-now-btn" onclick="triggerScheduledNow()" title="Run scheduled dispatch now">
+                    Run Now &rarr;
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Clean Editorial Batch Controls (Clicking Launch opens animated Publish-Mode popup!) -->
+    <div class="nr-desk-controls-grid">
+        <div class="nr-desk-field">
+            <label class="nr-label" for="mission-count">Stories to Pull</label>
+            <select id="mission-count" class="nr-select">
+                <option value="1">1 Story (Quick)</option>
+                <option value="3">3 Stories</option>
+                <option value="5" selected>5 Stories (Balanced)</option>
+                <option value="8">8 Stories</option>
+                <option value="10">10 Stories (Full Refresh)</option>
+                <option value="15">15 Stories (Major Fill)</option>
+                <option value="20">20 Stories (Full Edition)</option>
+            </select>
+        </div>
+        <div class="nr-desk-field">
+            <label class="nr-label" for="mission-region">Wire Region Mix</label>
+            <select id="mission-region" class="nr-select">
+                <option value="nigeria_first" selected>Nigeria-First (75% NG &amp; Yorùbá + 25% World)</option>
+                <option value="yoruba">Yorùbá &amp; Oyo/Osun Desk ({{ yoruba_count }})</option>
+                <option value="nigeria">Nigeria Only ({{ ng_count + yoruba_count }})</option>
+                <option value="balanced">Balanced 50/50 (Nigeria + Global)</option>
+                <option value="international">International Only ({{ intl_count }})</option>
+            </select>
+        </div>
+        <div class="nr-desk-field">
+            <label class="nr-label" for="mission-language">Output Language</label>
+            <select id="mission-language" class="nr-select">
+                <option value="bilingual" selected>Bilingual (English + Yorùbá)</option>
+                <option value="english">English Only</option>
+                <option value="yoruba">Yorùbá Only (Ìròyìn Yorùbá)</option>
+            </select>
+        </div>
+        <div class="nr-desk-field">
+            <label class="nr-label" for="mission-placement">Homepage Strategy</label>
+            <select id="mission-placement" class="nr-select">
+                <option value="auto" selected>Smart Auto-Place</option>
+                <option value="breaking">Force Breaking + Top Lead</option>
+                <option value="hero_lead">Force Hero Lead Pool</option>
+                <option value="spotlight">Force Dark Spotlight</option>
+                <option value="standard">Standard Desk Only</option>
+            </select>
+        </div>
+        <div class="nr-desk-field">
+            <label class="nr-label" for="mission-source">Specific Outlet (Optional)</label>
+            <select id="mission-source" class="nr-select" data-async-zone="ai-source-select">
+                <option value="">All Active Sources ({{ sources|selectattr('is_active')|list|length }})</option>
+                {% for s in sources %}
+                <option value="{{ s.id }}">[{{ 'YORÙBÁ' if s.region == 'yoruba' else ('NG' if s.region == 'nigeria' else 'GLOBAL') }}] {{ s.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="nr-desk-launch-wrap">
+            <button type="button" id="mission-launch-btn" onclick="openBatchLaunchModal('batch')" class="nr-btn nr-btn--primary nr-desk-launch-btn">
+                <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                <span>Launch Desk AI</span>
+            </button>
+            <button type="button" id="mission-stop-btn" onclick="stopActiveJob()" class="nr-btn nr-btn--danger" style="display:none;height:40px;">
+                Stop
+            </button>
+        </div>
+    </div>
+
+    <!-- LIVE CLOUD ACTIVITY & PROGRESS CONSOLE (Clean Editorial Light Tray — auto-restores on reload!) -->
+    <div id="mission-console" class="nr-mission-console" style="display:none;">
+        <div class="nr-mission-head">
+            <div class="nr-mission-status-wrap">
+                <span class="nr-live-pulse" id="mission-live-pulse" aria-hidden="true"></span>
+                <strong id="mission-status-text">Standing by...</strong>
+            </div>
+            <div class="nr-mission-meta">
+                <span id="mission-mode-badge" class="nr-badge nr-badge--published">AUTO-PUBLISH</span>
+                <span id="mission-counter" class="nr-mission-counter">0 / 0</span>
+            </div>
+        </div>
+        <div class="nr-mission-track">
+            <div id="mission-progress-bar" class="nr-mission-fill"></div>
+        </div>
+
+        <!-- Live Timestamped Editorial Telemetry Feed -->
+        <div id="mission-telemetry-log" class="nr-telemetry-stream"></div>
+
+        <!-- Live Generated Story Cards -->
+        <div id="mission-results-list" class="nr-mission-results"></div>
+    </div>
+</section>
+
+<!-- 2. KPI SUMMARY STRIP -->
+<div class="nr-kpi-grid" data-async-zone="ai-kpis">
+    <div class="nr-kpi nr-kpi--green">
+        <div class="nr-kpi-top">
+            <span class="nr-kpi-label">Active Wire Sources</span>
+            <span class="nr-kpi-dot" aria-hidden="true"></span>
+        </div>
+        <div class="nr-kpi-value">{{ sources | selectattr('is_active') | list | length }} / {{ sources|length }}</div>
+        <div class="nr-kpi-sub">{{ yoruba_count }} Yorùbá &middot; {{ ng_count }} Nigeria &middot; {{ intl_count }} Global</div>
+    </div>
+    <div class="nr-kpi nr-kpi--blue">
+        <div class="nr-kpi-top">
+            <span class="nr-kpi-label">Homepage Intelligence</span>
+            <span class="nr-kpi-dot" aria-hidden="true"></span>
+        </div>
+        <div class="nr-kpi-value">{% if settings.ai_smart_placement == '1' %}Smart Auto{% else %}Standard{% endif %}</div>
+        <div class="nr-kpi-sub">Breaking &ge; {{ settings.ai_breaking_threshold }} &middot; Hero &ge; {{ settings.ai_hero_threshold }}</div>
+    </div>
+    <div class="nr-kpi {% if settings.ai_enabled == '1' %}nr-kpi--green{% else %}nr-kpi--amber{% endif %}">
+        <div class="nr-kpi-top">
+            <span class="nr-kpi-label">Cloud Scheduler</span>
+            <span class="nr-kpi-dot" aria-hidden="true"></span>
+        </div>
+        <div class="nr-kpi-value">{% if settings.ai_enabled == '1' %}24/7 Live{% else %}Paused{% endif %}</div>
+        <div class="nr-kpi-sub">Every {{ settings.ai_interval_minutes }} min &middot; {{ (settings.ai_language_mode or 'bilingual')|title }}</div>
+    </div>
+    <div class="nr-kpi">
+        <div class="nr-kpi-top">
+            <span class="nr-kpi-label">Stories Written</span>
+            <span class="nr-kpi-dot" aria-hidden="true"></span>
+        </div>
+        <div class="nr-kpi-value">{{ total_generated }}</div>
+        <div class="nr-kpi-sub">English &amp; Yorùbá reporting &amp; dedup active</div>
+    </div>
+</div>
+
+<!-- 3. CLEAN TABBED WORKSPACE NAVIGATION -->
+<div class="nr-subtabs" role="group" aria-label="Desk AI tools">
+    <button type="button" class="nr-subtab is-active" data-tab="scout" onclick="switchAiTab('scout', this)">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35"/></svg>
+        <span>Wire Scout &amp; Direct URL</span>
+    </button>
+    <button type="button" class="nr-subtab" data-tab="sources" onclick="switchAiTab('sources', this)">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9"/></svg>
+        <span data-async-zone="ai-sources-tab-label">News Sources ({{ sources|length }})</span>
+    </button>
+    <button type="button" class="nr-subtab" data-tab="playbook" onclick="switchAiTab('playbook', this)">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span>Schedule &amp; Playbook</span>
+    </button>
+    <button type="button" class="nr-subtab" data-tab="logs" onclick="switchAiTab('logs', this)">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        <span data-async-zone="ai-logs-tab-label">Activity Logs ({{ recent_logs|length }})</span>
+    </button>
+</div>
+
+<!-- TAB 1: LIVE BREAKING WIRE SCOUT + WRITE FROM ANY URL -->
+<div class="nr-tab-pane" id="ai-pane-scout">
+    <div class="nr-dash-grid" style="margin-bottom:0;">
+
+        <!-- Live Breaking Wire Scout -->
+        <section class="nr-card">
+            <div class="nr-card-head">
+                <h2>Live Breaking Wire Scout</h2>
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
+                    <select id="scout-region" aria-label="Source region" class="nr-select" style="height:30px;font-size:0.76rem;padding:0 0.55rem;">
+                        <option value="nigeria_first" selected>Nigeria-First + Yorùbá</option>
+                        <option value="yoruba">Yorùbá &amp; Oyo/Osun</option>
+                        <option value="nigeria">Nigeria Only</option>
+                        <option value="balanced">Balanced (NG + Global)</option>
+                        <option value="international">International Only</option>
+                    </select>
+                    <button type="button" class="nr-btn nr-btn--sm nr-btn--primary" id="scout-scan-btn" onclick="scanLiveWires()">Scan Live Wires</button>
+                </div>
+            </div>
+            <div class="nr-card-body">
+                <p class="nr-muted-note" style="margin:0 0 0.9rem;">
+                    Scan fresh, uncovered headlines across BBC Yorùbá, InsideOyo, OyoInsight, Osun Defender, Channels TV, Punch, Premium Times, BBC &amp; Al Jazeera in 2 seconds — then cherry-pick stories in English or Yorùbá.
+                </p>
+                <div id="scout-toolbar" style="display:none;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.6rem 0.85rem;background:var(--nr-surface-alt);border:1px solid var(--nr-border);border-radius:7px;margin-bottom:0.85rem;flex-wrap:wrap;">
+                    <span id="scout-count-label" style="font-size:0.8rem;font-weight:600;color:var(--nr-ink);">0 selected</span>
+                    <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
+                        <select id="scout-language" class="nr-select" style="height:30px;font-size:0.75rem;padding:0 0.55rem;">
+                            <option value="bilingual">Bilingual (EN + Yorùbá)</option>
+                            <option value="english">English</option>
+                            <option value="yoruba">Yorùbá (Ìròyìn Yorùbá)</option>
+                        </select>
+                        <select id="scout-placement" class="nr-select" style="height:30px;font-size:0.75rem;padding:0 0.55rem;">
+                            <option value="auto">Smart Auto-Place</option>
+                            <option value="breaking">Force Breaking</option>
+                            <option value="hero_lead">Force Hero Lead</option>
+                            <option value="spotlight">Force Spotlight</option>
+                        </select>
+                        <button type="button" class="nr-btn nr-btn--sm nr-btn--primary" id="scout-write-btn" onclick="openBatchLaunchModal('scout')">Write Selected</button>
+                    </div>
+                </div>
+                <div id="scout-results" style="display:flex;flex-direction:column;gap:0.55rem;max-height:420px;overflow-y:auto;">
+                    <div style="padding:2rem 1.25rem;text-align:center;color:var(--nr-ink-muted);border:1.5px dashed var(--nr-border-strong);border-radius:8px;background:var(--nr-surface-alt);font-size:0.83rem;">
+                        Click <strong>Scan Live Wires</strong> above to inspect breaking headlines from Oyo/Osun, Nigeria &amp; around the world.
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Write From Any URL + AI Front-Page Re-Curator -->
+        <div style="display:flex;flex-direction:column;gap:1.25rem;">
+            <section class="nr-card">
+                <div class="nr-card-head">
+                    <h2>Instant Write From Any News URL</h2>
+                </div>
+                <div class="nr-card-body">
+                    <form id="direct-url-form" method="POST" action="{{ url_for('admin.ai_newsroom_write_url') }}" data-async-zones="ai-kpis,ai-logs-tab-label,ai-logs-pane" data-async-reset="true" style="display:flex;flex-direction:column;gap:0.9rem;">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="fine_tune" value="1">
+                        <div>
+                            <label class="nr-label" for="direct_url">News Article URL *</label>
+                            <input type="url" id="direct_url" name="url" class="nr-input" style="width:100%;" placeholder="https://www.bbc.com/yoruba/... or https://www.channelstv.com/..." required>
+                            <span class="nr-help">Extracts full reporting, direct quotes, high-res photo (branded with IMOLE cover), and video automatically — in English or broadcast Yorùbá.</span>
+                        </div>
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.7rem;">
+                            <div>
+                                <label class="nr-label" for="direct_language">Output Language</label>
+                                <select id="direct_language" name="target_language" class="nr-select" style="width:100%;">
+                                    <option value="en">English (Imole News)</option>
+                                    <option value="yo">Yorùbá (Ìròyìn Yorùbá)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="nr-label" for="direct_placement">Placement</label>
+                                <select id="direct_placement" name="placement_override" class="nr-select" style="width:100%;">
+                                    <option value="auto">Smart Auto-Place</option>
+                                    <option value="breaking">Breaking Ticker + Top</option>
+                                    <option value="hero_lead">Hero Lead Pool</option>
+                                    <option value="spotlight">Dark Spotlight Band</option>
+                                    <option value="standard">Standard News Desk</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="nr-label" for="direct_cat">Desk Fallback</label>
+                                <select id="direct_cat" name="category_slug" class="nr-select" style="width:100%;">
+                                    <option value="">Auto-Classify Desk</option>
+                                    {% for cat in categories %}
+                                    <option value="{{ cat.slug }}">{{ cat.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="nr-label" for="direct_delivery">Delivery</label>
+                                <select id="direct_delivery" name="draft_only" class="nr-select" style="width:100%;">
+                                    <option value="0">Publish Live</option>
+                                    <option value="1">Save as Draft</option>
+                                </select>
+                            </div>
+                        </div>
+                        <button type="submit" class="nr-btn nr-btn--primary" data-busy-text="Reading &amp; Drafting Full Report...">Read &amp; Draft Full Report</button>
+                    </form>
+                </div>
+            </section>
+
+            <section class="nr-card">
+                <div class="nr-card-head">
+                    <h2>Autonomous Front-Page Re-Curator</h2>
+                    <span class="nr-badge nr-badge--info">Editorial Chief</span>
+                </div>
+                <div class="nr-card-body">
+                    <p class="nr-muted-note" style="margin:0 0 0.9rem;line-height:1.55;">
+                        Review your latest 24 published stories and automatically refresh the <strong>Breaking Ticker</strong>, <strong>6 Hero Leads</strong>, and <strong>4 Dark Spotlight</strong> features for optimal Nigeria-first &amp; global balance.
+                    </p>
+                    <form method="POST" action="{{ url_for('admin.ai_newsroom_recurate') }}" data-async-zones="ai-kpis,ai-logs-tab-label,ai-logs-pane">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="nr-btn nr-btn--primary" data-busy-text="Curating Front Page...">Run Front-Page Re-Curator</button>
+                    </form>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<!-- TAB 2: NEWS WIRE SOURCES DIRECTORY -->
+<div class="nr-tab-pane" id="ai-pane-sources" hidden>
+    <section class="nr-card" data-async-zone="ai-sources-card">
+        <div class="nr-card-head">
+            <div>
+                <h2>News Wire Directory ({{ sources|length }})</h2>
+            </div>
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+                <button type="button" class="nr-btn nr-btn--sm nr-btn--primary" data-src-filter="all" onclick="filterSources('all', this)">All ({{ sources|length }})</button>
+                <button type="button" class="nr-btn nr-btn--sm" data-src-filter="yoruba" onclick="filterSources('yoruba', this)">Yorùbá ({{ yoruba_count }})</button>
+                <button type="button" class="nr-btn nr-btn--sm" data-src-filter="nigeria" onclick="filterSources('nigeria', this)">Nigeria ({{ ng_count }})</button>
+                <button type="button" class="nr-btn nr-btn--sm" data-src-filter="international" onclick="filterSources('international', this)">International ({{ intl_count }})</button>
+                <form method="POST" action="{{ url_for('admin.ai_sources_sync_defaults') }}" data-async-zones="ai-kpis,ai-sources-tab-label,ai-source-select,ai-sources-card" style="display:inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="nr-btn nr-btn--sm nr-btn--success" data-busy-text="Syncing Feeds...">Sync Verified Feeds</button>
+                </form>
+            </div>
+        </div>
+
+        <div style="padding:1rem 1.25rem;background:var(--nr-surface-alt);border-bottom:1px solid var(--nr-border);">
+            <form method="POST" action="{{ url_for('admin.ai_source_add') }}" data-async-zones="ai-kpis,ai-sources-tab-label,ai-source-select,ai-sources-card" data-async-reset="true" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:0.65rem;align-items:end;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div>
+                    <label class="nr-label">Outlet Name *</label>
+                    <input type="text" name="name" class="nr-input" style="width:100%;" placeholder="e.g. BBC News Yorùbá" required>
+                </div>
+                <div>
+                    <label class="nr-label">Website or RSS URL *</label>
+                    <input type="url" name="url" class="nr-input" style="width:100%;" placeholder="https://..." required>
+                </div>
+                <div>
+                    <label class="nr-label">Region</label>
+                    <select name="region" class="nr-select" style="width:100%;">
+                        <option value="nigeria">Nigeria</option>
+                        <option value="yoruba">Yorùbá / Oyo &amp; Osun</option>
+                        <option value="international">International</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="nr-label">Language</label>
+                    <select name="language" class="nr-select" style="width:100%;">
+                        <option value="en">English</option>
+                        <option value="yo">Yorùbá (Èdè Yorùbá)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="nr-label">Default Desk</label>
+                    <select name="category_slug" class="nr-select" style="width:100%;">
+                        <option value="">Auto-Classify</option>
+                        {% for cat in categories %}
+                        <option value="{{ cat.slug }}">{{ cat.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <button type="submit" class="nr-btn nr-btn--primary">Add Source</button>
+            </form>
+        </div>
+
+        <div class="nr-table-wrap">
+            <table class="nr-table nr-table--responsive" id="sources-table">
+                <thead>
+                    <tr>
+                        <th>Outlet &amp; Feed URL</th>
+                        <th>Region &amp; Desk</th>
+                        <th>Published</th>
+                        <th>Status</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for src in sources %}
+                    <tr data-region="{{ src.region or 'international' }}">
+                        <td data-label="Outlet">
+                            <div style="font-weight:600;color:var(--nr-ink);">{{ src.name }}</div>
+                            <div style="font-size:0.73rem;color:var(--nr-ink-muted);word-break:break-all;">{{ src.url }}</div>
+                        </td>
+                        <td data-label="Region">
+                            <span class="nr-badge {% if src.region == 'yoruba' %}nr-badge--breaking{% elif src.region == 'nigeria' %}nr-badge--published{% else %}nr-badge--info{% endif %}">{{ 'Yorùbá' if src.region == 'yoruba' else ('Nigeria' if src.region == 'nigeria' else 'Global') }}</span>
+                            {% if src.language == 'yo' %}<span class="nr-badge nr-badge--warning">YO</span>{% endif %}
+                            <span class="nr-badge nr-badge--draft">{{ src.category_slug or 'Auto' }}</span>
+                        </td>
+                        <td data-label="Published" style="font-weight:600;font-variant-numeric:tabular-nums;">{{ src.articles_generated or 0 }}</td>
+                        <td data-label="Status">
+                            {% if src.is_active %}
+                            <span class="nr-badge nr-badge--published">Active</span>
+                            {% else %}
+                            <span class="nr-badge nr-badge--draft">Paused</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Actions" style="text-align:right;white-space:nowrap;">
+                            <button type="button" class="nr-btn nr-btn--sm nr-btn--primary" onclick="openSingleSourceModal({{ src.id }}, {{ src.name | tojson }})">Pull 1</button>
+                            <form method="POST" action="{{ url_for('admin.ai_source_toggle', source_id=src.id) }}" data-async-zones="ai-kpis,ai-sources-tab-label,ai-source-select,ai-sources-card" style="display:inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="nr-btn nr-btn--sm">{% if src.is_active %}Pause{% else %}Enable{% endif %}</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('admin.ai_source_delete', source_id=src.id) }}" data-async-zones="ai-kpis,ai-sources-tab-label,ai-source-select,ai-sources-card" data-confirm="Remove {{ src.name }} from Desk AI sources?" style="display:inline;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="nr-btn nr-btn--sm nr-btn--danger">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+
+<!-- TAB 3: SCHEDULE & EDITORIAL PLAYBOOK (Clean — zero model picker, zero check button, zero manual publish toggle!) -->
+<div class="nr-tab-pane" id="ai-pane-playbook" hidden>
+    <section class="nr-card">
+        <div class="nr-card-head">
+            <div>
+                <h2>Automated Cloud Schedule &amp; Editorial Playbook</h2>
+                <p class="nr-muted-note" style="margin:0.15rem 0 0;">Runs reliably in the cloud every interval and automatically emails all Admins &amp; Superadmins when fresh news is added.</p>
+            </div>
+        </div>
+        <div class="nr-card-body">
+            <form method="POST" action="{{ url_for('admin.ai_newsroom') }}" data-async-zones="ai-kpis,ai-clock-top" style="display:flex;flex-direction:column;gap:1.25rem;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="nr-switch-grid">
+                    <label class="nr-switch-card">
+                        <div>
+                            <div class="nr-switch-title">Enable 24/7 Scheduled News Automation</div>
+                            <div class="nr-switch-desc">Automatically scans wires, writes deep BBC-grade reports on your chosen interval, and emails all Admins with a live dispatch summary.</div>
+                        </div>
+                        <input type="checkbox" name="ai_enabled" {% if settings.ai_enabled == '1' %}checked{% endif %}>
+                    </label>
+
+                    <label class="nr-switch-card">
+                        <div>
+                            <div class="nr-switch-title">Smart Homepage &amp; Breaking Placement</div>
+                            <div class="nr-switch-desc">Scores every story (1–100) and automatically routes genuine breaking news to the Breaking Ticker, Hero Lead, Dark Spotlight, or News Desks.</div>
+                        </div>
+                        <input type="checkbox" name="ai_smart_placement" {% if settings.ai_smart_placement == '1' %}checked{% endif %}>
+                    </label>
+
+                    <label class="nr-switch-card">
+                        <div>
+                            <div class="nr-switch-title">Mirror &amp; Brand Photos to Cloudflare R2</div>
+                            <div class="nr-switch-desc">Applies the IMOLE NEWS broadcast cover badge and hosts photos cleanly on cloud storage.</div>
+                        </div>
+                        <input type="checkbox" name="ai_mirror_images_r2" {% if settings.ai_mirror_images_r2 == '1' %}checked{% endif %}>
+                    </label>
+
+                    <label class="nr-switch-card">
+                        <div>
+                            <div class="nr-switch-title">Extract &amp; Embed Video Reports</div>
+                            <div class="nr-switch-desc">Automatically embeds YouTube, Vimeo, or MP4 broadcast clips when present in source articles.</div>
+                        </div>
+                        <input type="checkbox" name="ai_include_video" {% if settings.ai_include_video == '1' %}checked{% endif %}>
+                    </label>
+
+                    <label class="nr-switch-card">
+                        <div>
+                            <div class="nr-switch-title">Auto-Clean Rival Logos on AI Photos</div>
+                            <div class="nr-switch-desc">Automatically detects and removes rival news corner watermarks before storing mirrored images on R2.</div>
+                        </div>
+                        <input type="checkbox" name="ai_auto_clean_image_logos" {% if settings.get('ai_auto_clean_image_logos', '1') == '1' %}checked{% endif %}>
+                    </label>
+
+                    <label class="nr-switch-card">
+                        <div>
+                            <div class="nr-switch-title">Add AI Photo Credits</div>
+                            <div class="nr-switch-desc">Attaches photo credits to Desk AI images and shows "Photo via ..." labels on article pages.</div>
+                        </div>
+                        <input type="checkbox" name="ai_add_photo_credit" {% if settings.get('ai_add_photo_credit', '1') == '1' %}checked{% endif %}>
+                    </label>
+
+                    <label class="nr-switch-card">
+                        <div>
+                            <div class="nr-switch-title">Add AI Video Credits</div>
+                            <div class="nr-switch-desc">Attaches "Video report via ..." credit captions on embedded video blocks.</div>
+                        </div>
+                        <input type="checkbox" name="ai_add_video_credit" {% if settings.get('ai_add_video_credit', '1') == '1' %}checked{% endif %}>
+                    </label>
+                </div>
+
+                <div class="nr-form-grid">
+                    <div class="nr-field">
+                        <label class="nr-label" for="ai_interval_preset">Automation Interval</label>
+                        <select id="ai_interval_preset" class="nr-select" onchange="if(this.value!=='custom'){document.getElementById('ai_interval_minutes').value=this.value;}">
+                            <option value="30" {% if settings.ai_interval_minutes == '30' %}selected{% endif %}>Every 30 Minutes</option>
+                            <option value="60" {% if settings.ai_interval_minutes == '60' %}selected{% endif %}>Every 1 Hour (Recommended)</option>
+                            <option value="120" {% if settings.ai_interval_minutes == '120' %}selected{% endif %}>Every 2 Hours</option>
+                            <option value="180" {% if settings.ai_interval_minutes == '180' %}selected{% endif %}>Every 3 Hours</option>
+                            <option value="360" {% if settings.ai_interval_minutes == '360' %}selected{% endif %}>Every 6 Hours</option>
+                            <option value="720" {% if settings.ai_interval_minutes == '720' %}selected{% endif %}>Every 12 Hours</option>
+                            <option value="1440" {% if settings.ai_interval_minutes == '1440' %}selected{% endif %}>Once Daily (24 Hours)</option>
+                            <option value="custom" {% if settings.ai_interval_minutes not in ['30','60','120','180','360','720','1440'] %}selected{% endif %}>Custom Minutes</option>
+                        </select>
+                    </div>
+                    <div class="nr-field">
+                        <label class="nr-label" for="ai_interval_minutes">Exact Interval (Minutes)</label>
+                        <input type="number" id="ai_interval_minutes" name="ai_interval_minutes" class="nr-input" min="15" max="10080" value="{{ settings.ai_interval_minutes or '60' }}">
+                    </div>
+                    <div class="nr-field">
+                        <label class="nr-label" for="ai_articles_per_run">Stories Per Scheduled Run (1–15)</label>
+                        <input type="number" id="ai_articles_per_run" name="ai_articles_per_run" class="nr-input" min="1" max="15" value="{{ settings.ai_articles_per_run or '3' }}">
+                    </div>
+                    <div class="nr-field">
+                        <label class="nr-label" for="ai_region_mix">Scheduled Wire Mix</label>
+                        <select id="ai_region_mix" name="ai_region_mix" class="nr-select">
+                            <option value="nigeria_first" {% if (settings.ai_region_mix or 'nigeria_first') == 'nigeria_first' %}selected{% endif %}>Nigeria-First (75% NG &amp; Yorùbá + 25% World)</option>
+                            <option value="yoruba" {% if settings.ai_region_mix == 'yoruba' %}selected{% endif %}>Yorùbá &amp; Oyo/Osun Desks</option>
+                            <option value="nigeria" {% if settings.ai_region_mix == 'nigeria' %}selected{% endif %}>Nigeria Desks Only</option>
+                            <option value="balanced" {% if settings.ai_region_mix == 'balanced' %}selected{% endif %}>Balanced 50/50 (Nigeria + Global)</option>
+                            <option value="international" {% if settings.ai_region_mix == 'international' %}selected{% endif %}>International Desks Only</option>
+                        </select>
+                    </div>
+                    <div class="nr-field">
+                        <label class="nr-label" for="ai_language_mode">Scheduled Language Mode</label>
+                        <select id="ai_language_mode" name="ai_language_mode" class="nr-select">
+                            <option value="bilingual" {% if (settings.ai_language_mode or 'bilingual') == 'bilingual' %}selected{% endif %}>Bilingual (English + Yorùbá)</option>
+                            <option value="english" {% if settings.ai_language_mode == 'english' %}selected{% endif %}>English Only</option>
+                            <option value="yoruba" {% if settings.ai_language_mode == 'yoruba' %}selected{% endif %}>Yorùbá Only (Ìròyìn Yorùbá)</option>
+                        </select>
+                    </div>
+                    <div class="nr-field">
+                        <label class="nr-label" for="ai_breaking_threshold">Breaking Ticker Threshold (60–98)</label>
+                        <input type="number" id="ai_breaking_threshold" name="ai_breaking_threshold" class="nr-input" min="60" max="98" value="{{ settings.ai_breaking_threshold or '88' }}">
+                    </div>
+                    <div class="nr-field">
+                        <label class="nr-label" for="ai_hero_threshold">Hero Lead Threshold (50–95)</label>
+                        <input type="number" id="ai_hero_threshold" name="ai_hero_threshold" class="nr-input" min="50" max="95" value="{{ settings.ai_hero_threshold or '76' }}">
+                    </div>
+                    <div class="nr-field">
+                        <label class="nr-label" for="ai_scheduled_publish_mode">Scheduled Run Delivery</label>
+                        <select id="ai_scheduled_publish_mode" name="ai_scheduled_publish_mode" class="nr-select">
+                            <option value="auto" {% if settings.ai_auto_publish != '0' %}selected{% endif %}>Publish Live Automatically &amp; Email Admins</option>
+                            <option value="manual" {% if settings.ai_auto_publish == '0' %}selected{% endif %}>Save to Drafts for Review &amp; Email Admins</option>
+                        </select>
+                    </div>
+                    <div class="nr-field">
+                        <label class="nr-label" for="ai_nvidia_api_key">Engine API Key Override (Optional)</label>
+                        <input type="password" id="ai_nvidia_api_key" name="ai_nvidia_api_key" class="nr-input" value="" placeholder="{% if env_has_key %}Connected &amp; Encrypted{% else %}Enter API key{% endif %}" autocomplete="off">
+                    </div>
+                    <div class="nr-field nr-field--full">
+                        <label class="nr-label" for="ai_tone">Editorial Voice &amp; Brand Standard</label>
+                        <input type="text" id="ai_tone" name="ai_tone" class="nr-input" value="{{ settings.ai_tone }}">
+                    </div>
+                    <div class="nr-field nr-field--full">
+                        <label class="nr-label" for="ai_training_playbook">Newsroom Editorial Playbook</label>
+                        <textarea id="ai_training_playbook" name="ai_training_playbook" class="nr-textarea" rows="7">{{ settings.ai_training_playbook }}</textarea>
+                        <span class="nr-help">Shapes how Desk AI evaluates breaking urgency, structures Nigerian, Yorùbá &amp; global depth, and balances your front page.</span>
+                    </div>
+                </div>
+
+                <div style="display:flex;justify-content:flex-end;">
+                    <button type="submit" class="nr-btn nr-btn--primary nr-btn--lg">Save Schedule &amp; Playbook</button>
+                </div>
+            </form>
+        </div>
+    </section>
+</div>
+
+<!-- TAB 4: ACTIVITY LOGS & REVIEW QUEUE (Clean — zero model identifiers shown!) -->
+<div class="nr-tab-pane" id="ai-pane-logs" hidden>
+    <div data-async-zone="ai-logs-pane">
+    {% if review_queue %}
+    <section class="nr-card" style="margin-bottom:1.1rem;border-left:3px solid var(--nr-ink);">
+        <div class="nr-card-head">
+            <h2>Editorial Review Queue ({{ review_queue|length }})</h2>
+            <span class="nr-muted-note">Draft stories waiting for editor review before publication</span>
+        </div>
+        <div class="nr-card-body" style="padding:0.75rem 1.15rem;">
+            <div style="display:flex;flex-direction:column;gap:0.6rem;">
+                {% for art, log in review_queue %}
+                <div class="draft-check">
+                    <div style="min-width:0;">
+                        <a href="{{ url_for('admin.edit_article', article_id=art.id) }}" style="font-weight:700;color:var(--nr-ink);text-decoration:none;display:block;font-size:0.88rem;line-height:1.35;">{{ art.title }}</a>
+                        <div style="font-size:0.74rem;color:var(--nr-ink-muted);margin-top:0.2rem;">
+                            {{ log.source_name }} · {{ art.created_at|timeago }}{% if log.message %} · {{ log.message }}{% endif %}
+                        </div>
+                    </div>
+                    <a href="{{ url_for('admin.edit_article', article_id=art.id) }}" class="nr-btn nr-btn--primary nr-btn--sm">Review draft</a>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </section>
+    {% endif %}
+    <section class="nr-card">
+        <div class="nr-card-head">
+            <h2>Desk AI Editorial Activity &amp; Placement Decisions</h2>
+            <span class="nr-muted-note">Most recent autonomous stories</span>
+        </div>
+        <div class="nr-table-wrap">
+            <table class="nr-table nr-table--responsive">
+                <thead>
+                    <tr>
+                        <th>Story &amp; Editorial Rationale</th>
+                        <th>Placement &amp; Score</th>
+                        <th>Source &amp; Depth</th>
+                        <th>Status</th>
+                        <th>Time</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for log in recent_logs %}
+                    <tr>
+                        <td data-label="Story">
+                            {% if log.article_id %}
+                            <a href="{{ url_for('admin.edit_article', article_id=log.article_id) }}" style="font-weight:600;color:var(--nr-ink);text-decoration:none;display:block;line-height:1.35;">{{ log.article_title }}</a>
+                            {% if log.message %}<div style="font-size:0.75rem;color:var(--nr-ink-muted);margin-top:0.2rem;">{{ log.message }}</div>{% endif %}
+                            {% else %}
+                            <span style="font-size:0.82rem;color:var(--nr-ink-secondary);">{{ log.message or log.source_url }}</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Placement">
+                            {% set pl = (log.placement or 'standard') %}
+                            <span class="nr-badge {% if pl == 'breaking' %}nr-badge--breaking{% elif pl == 'hero_lead' %}nr-badge--hero{% elif pl == 'spotlight' %}nr-badge--spotlight{% else %}nr-badge--draft{% endif %}">
+                                {{ pl.replace('_', ' ')|title }}
+                            </span>
+                            {% if log.importance_score %}
+                            <span style="font-size:0.74rem;font-weight:600;color:var(--nr-ink-secondary);margin-left:0.35rem;font-variant-numeric:tabular-nums;">{{ log.importance_score }}/100</span>
+                            {% endif %}
+                        </td>
+                        <td data-label="Source">
+                            <div style="font-weight:600;font-size:0.8rem;color:var(--nr-ink);">{{ log.source_name }}</div>
+                            <div style="font-size:0.72rem;color:var(--nr-ink-muted);">{{ log.media_found or 'text' }}</div>
+                        </td>
+                        <td data-label="Status">
+                            <span class="nr-badge nr-badge--{% if log.status == 'published' %}published{% elif log.status == 'error' %}breaking{% else %}draft{% endif %}">{{ log.status }}</span>
+                        </td>
+                        <td data-label="Time" style="font-size:0.77rem;color:var(--nr-ink-muted);white-space:nowrap;">{{ log.created_at|timeago }}</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" style="text-align:center;padding:2.5rem;color:var(--nr-ink-muted);">Click <strong>Launch Desk AI</strong> above to generate deep English &amp; Yorùbá broadcast stories.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+    </div>
+</div>
+
+<!-- ANIMATED BATCH LAUNCH POPUP CARD (Asks Auto-Publish vs Manual Review before every batch!) -->
+<div class="nr-launch-backdrop" id="batch-launch-modal" inert aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="launch-modal-title">
+    <div class="nr-launch-card">
+        <div class="nr-launch-accent-bar" aria-hidden="true"></div>
+        <div class="nr-launch-head">
+            <div>
+                <span class="nr-launch-kicker">IMOLE DESK AI LAUNCH CONFIGURATION</span>
+                <h3 id="launch-modal-title">How should these stories be published?</h3>
+            </div>
+            <button type="button" class="nr-launch-close" onclick="closeBatchLaunchModal()" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="nr-launch-summary" id="launch-modal-summary">
+            <span class="nr-launch-pill" id="pill-count">5 Stories</span>
+            <span class="nr-launch-pill" id="pill-region">Nigeria-First</span>
+            <span class="nr-launch-pill" id="pill-language">Bilingual (EN + Yorùbá)</span>
+            <span class="nr-launch-pill nr-launch-pill--cloud">Runs in Cloud &middot; Safe to Leave Page</span>
+        </div>
+
+        <div class="nr-launch-choices" role="radiogroup" aria-label="Publishing mode">
+            <button type="button" class="nr-choice-card is-selected" data-publish-mode="auto" onclick="selectPublishMode('auto')">
+                <div class="nr-choice-icon nr-choice-icon--auto">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                </div>
+                <div class="nr-choice-copy">
+                    <div class="nr-choice-title-row">
+                        <strong>Auto-Publish Live</strong>
+                        <span class="nr-choice-tag">Fastest</span>
+                    </div>
+                    <p>Publish deep English &amp; Yorùbá reports straight to the live homepage, Breaking ticker, Hero Lead, Ìròyìn Yorùbá, and category desks automatically.</p>
+                </div>
+                <span class="nr-choice-radio" aria-hidden="true"></span>
+            </button>
+
+            <button type="button" class="nr-choice-card" data-publish-mode="manual" onclick="selectPublishMode('manual')">
+                <div class="nr-choice-icon nr-choice-icon--manual">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+                </div>
+                <div class="nr-choice-copy">
+                    <div class="nr-choice-title-row">
+                        <strong>Manual Editorial Review</strong>
+                        <span class="nr-choice-tag nr-choice-tag--draft">Drafts</span>
+                    </div>
+                    <p>Save every finished article to Drafts with pre-assigned desk &amp; homepage placement so admins/editors approve before going live.</p>
+                </div>
+                <span class="nr-choice-radio" aria-hidden="true"></span>
+            </button>
+        </div>
+
+        <div class="nr-launch-foot">
+            <button type="button" class="nr-btn" onclick="closeBatchLaunchModal()">Cancel</button>
+            <button type="button" class="nr-btn nr-btn--primary nr-btn--lg nr-launch-go" id="confirm-launch-btn" onclick="confirmAndLaunchBatch()">
+                <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+                <span id="confirm-launch-label">Launch &amp; Auto-Publish</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+const CSRF_TOKEN = {{ csrf_token() | tojson }};
+const INITIAL_TELEMETRY = {{ telemetry | tojson }};
+
+let scoutItemsCache = [];
+let pendingLaunchPayload = null;
+let selectedPublishMode = 'auto';
+let activeJobId = INITIAL_TELEMETRY.active_job ? INITIAL_TELEMETRY.active_job.id : null;
+let pollTimer = null;
+let stepInFlight = false;
+let lastJobUpdateIso = null;
+let scheduleEnabled = Boolean(INITIAL_TELEMETRY.enabled);
+let nextRunEpochMs = INITIAL_TELEMETRY.next_run_at ? Date.parse(INITIAL_TELEMETRY.next_run_at) : null;
+let tickTriggeredForEpoch = null;
+let activeSourceRegion = 'all';
+
+function switchAiTab(tabName, btn) {
+    document.querySelectorAll('.nr-tab-pane').forEach(p => p.hidden = true);
+    document.querySelectorAll('.nr-subtab').forEach(b => b.classList.remove('is-active'));
+    const pane = document.getElementById('ai-pane-' + tabName);
+    if (pane) pane.hidden = false;
+    if (btn) btn.classList.add('is-active');
+}
+
+function esc(str) {
+    const d = document.createElement('div');
+    d.textContent = String(str || '');
+    return d.innerHTML;
+}
+
+function placementBadgeHtml(placement, score) {
+    const p = (placement || 'standard').toLowerCase();
+    let cls = 'nr-badge--draft', lbl = 'Desk';
+    if (p === 'breaking') { cls = 'nr-badge--breaking'; lbl = 'Breaking'; }
+    else if (p === 'hero_lead') { cls = 'nr-badge--hero'; lbl = 'Hero Lead'; }
+    else if (p === 'spotlight') { cls = 'nr-badge--spotlight'; lbl = 'Spotlight'; }
+    return `<span class="nr-badge ${cls}">${lbl}${score ? ' · ' + score + '/100' : ''}</span>`;
+}
+
+function langPillLabel(lang) {
+    if (lang === 'yoruba') return 'Yorùbá Only';
+    if (lang === 'english') return 'English Only';
+    return 'Bilingual (EN + Yorùbá)';
+}
+
+function regionPillLabel(region) {
+    const map = {
+        nigeria_first: 'Nigeria-First + Yorùbá',
+        yoruba: 'Yorùbá & Oyo/Osun',
+        nigeria: 'Nigeria Desks',
+        balanced: 'Nigeria + Global',
+        international: 'Global Desks',
+    };
+    return map[region] || 'Nigeria-First';
+}
+
+// =========================================================================
+// ANIMATED BATCH LAUNCH MODAL (Auto-Publish vs Manual Editorial Review)
+// =========================================================================
+function selectPublishMode(mode) {
+    selectedPublishMode = mode === 'manual' ? 'manual' : 'auto';
+    document.querySelectorAll('#batch-launch-modal .nr-choice-card').forEach(card => {
+        card.classList.toggle('is-selected', card.dataset.publishMode === selectedPublishMode);
+    });
+    const lbl = document.getElementById('confirm-launch-label');
+    if (lbl) {
+        lbl.textContent = selectedPublishMode === 'auto'
+            ? 'Launch & Auto-Publish'
+            : 'Launch & Save as Drafts';
+    }
+}
+
+function openBatchLaunchModal(kind) {
+    if (kind === 'scout') {
+        const checked = Array.from(document.querySelectorAll('.scout-cb:checked'))
+            .map(cb => scoutItemsCache[parseInt(cb.value, 10)])
+            .filter(Boolean);
+        if (!checked.length) {
+            if (window.nrToast) window.nrToast('Select at least one headline first.', 'warning');
+            return;
+        }
+        const placement = document.getElementById('scout-placement').value || 'auto';
+        const outputLang = (document.getElementById('scout-language')?.value) || 'bilingual';
+        pendingLaunchPayload = {
+            count: checked.length,
+            region_mode: document.getElementById('scout-region').value || 'nigeria_first',
+            output_language: outputLang,
+            placement_override: placement,
+            source_id: null,
+            items: checked,
+        };
+        document.getElementById('pill-count').textContent = `${checked.length} Selected ${checked.length === 1 ? 'Story' : 'Stories'}`;
+        document.getElementById('pill-region').textContent = 'Wire Scout Pick';
+        document.getElementById('pill-language').textContent = langPillLabel(outputLang);
+    } else {
+        const count = parseInt(document.getElementById('mission-count').value || '5', 10);
+        const region = document.getElementById('mission-region').value || 'nigeria_first';
+        const outputLang = (document.getElementById('mission-language')?.value) || 'bilingual';
+        const placement = document.getElementById('mission-placement').value || 'auto';
+        const srcSel = document.getElementById('mission-source');
+        const srcId = srcSel.value || null;
+        pendingLaunchPayload = {
+            count,
+            region_mode: region,
+            output_language: outputLang,
+            placement_override: placement,
+            source_id: srcId ? parseInt(srcId, 10) : null,
+            items: null,
+        };
+        document.getElementById('pill-count').textContent = `${count} ${count === 1 ? 'Story' : 'Stories'}`;
+        document.getElementById('pill-region').textContent = srcId
+            ? srcSel.options[srcSel.selectedIndex].text.replace(/^\[.*?\]\s*/, '')
+            : regionPillLabel(region);
+        document.getElementById('pill-language').textContent = langPillLabel(outputLang);
+    }
+
+    selectPublishMode('auto');
+    const modal = document.getElementById('batch-launch-modal');
+    modal.inert = false;
+    modal.setAttribute('aria-hidden', 'false');
+    modal.classList.add('is-open');
+}
+
+function openSingleSourceModal(srcId, srcName) {
+    const outputLang = (document.getElementById('mission-language')?.value) || 'bilingual';
+    pendingLaunchPayload = {
+        count: 1,
+        region_mode: 'nigeria_first',
+        output_language: outputLang,
+        placement_override: 'auto',
+        source_id: srcId,
+        items: null,
+    };
+    document.getElementById('pill-count').textContent = '1 Deep Report';
+    document.getElementById('pill-region').textContent = srcName;
+    document.getElementById('pill-language').textContent = langPillLabel(outputLang);
+    selectPublishMode('auto');
+    const modal = document.getElementById('batch-launch-modal');
+    modal.inert = false;
+    modal.setAttribute('aria-hidden', 'false');
+    modal.classList.add('is-open');
+}
+
+function closeBatchLaunchModal() {
+    const modal = document.getElementById('batch-launch-modal');
+    modal.classList.remove('is-open');
+    modal.inert = true;
+    modal.setAttribute('aria-hidden', 'true');
+}
+
+document.getElementById('batch-launch-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'batch-launch-modal') closeBatchLaunchModal();
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeBatchLaunchModal();
+});
+
+async function confirmAndLaunchBatch() {
+    if (!pendingLaunchPayload) return;
+    const btn = document.getElementById('confirm-launch-btn');
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = 'Scanning Live Wires...';
+
+    try {
+        const res = await fetch('{{ url_for("admin.ai_newsroom_batch_start") }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+            body: JSON.stringify({
+                ...pendingLaunchPayload,
+                publish_mode: selectedPublishMode,
+            }),
+        });
+        const data = await res.json();
+        closeBatchLaunchModal();
+
+        if (!data.ok || !data.job) {
+            if (window.nrToast) window.nrToast(data.error || 'Could not start Desk AI batch.', 'error');
+            return;
+        }
+
+        activeJobId = data.job.id;
+        renderJobState(data.job);
+        document.getElementById('mission-console').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+        if (data.job.status === 'running') {
+            if (!data.cloud_worker_kicked) {
+                pumpJobStep(data.job.id);
+            }
+            startPolling(true);
+        }
+    } catch (err) {
+        if (window.nrToast) window.nrToast('Network error starting Desk AI: ' + err.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+    }
+}
+
+// =========================================================================
+// PERSISTENT CLOUD JOB LIVE RENDERER & POLLING
+// =========================================================================
+function renderJobState(job) {
+    if (!job) return;
+    const consoleEl = document.getElementById('mission-console');
+    const statusEl = document.getElementById('mission-status-text');
+    const counterEl = document.getElementById('mission-counter');
+    const barEl = document.getElementById('mission-progress-bar');
+    const modeBadge = document.getElementById('mission-mode-badge');
+    const pulse = document.getElementById('mission-live-pulse');
+    const stopBtn = document.getElementById('mission-stop-btn');
+    const launchBtn = document.getElementById('mission-launch-btn');
+    const logEl = document.getElementById('mission-telemetry-log');
+    const listEl = document.getElementById('mission-results-list');
+
+    consoleEl.style.display = 'block';
+    const isRunning = job.status === 'running';
+    const target = Math.max(1, job.target_count || 1);
+    const done = job.completed_count || 0;
+    const pct = isRunning
+        ? Math.min(96, Math.max(8, Math.round((done / target) * 100)))
+        : (job.status === 'completed' ? 100 : Math.round((done / target) * 100));
+
+    statusEl.textContent = job.current_step || (isRunning ? 'Desk AI running in cloud...' : 'Batch finished.');
+    counterEl.textContent = `${done} / ${target}`;
+    barEl.style.width = `${pct}%`;
+
+    const trigTag = job.trigger_type === 'scheduled' ? 'SCHEDULED · ' : '';
+    modeBadge.textContent = trigTag + (job.publish_mode === 'manual' ? 'MANUAL DRAFTS' : 'AUTO-PUBLISH');
+    modeBadge.className = 'nr-badge ' + (job.publish_mode === 'manual' ? 'nr-badge--warning' : 'nr-badge--published');
+
+    pulse.classList.toggle('is-active', isRunning);
+    stopBtn.style.display = isRunning ? 'inline-flex' : 'none';
+    launchBtn.disabled = isRunning;
+
+    const events = Array.isArray(job.activity_log) ? job.activity_log.slice(-8).reverse() : [];
+    logEl.innerHTML = events.map(ev => `
+        <div class="nr-tel-row nr-tel-row--${esc(ev.level || 'info')}">
+            <span class="nr-tel-ts">${esc(ev.ts || '')}</span>
+            <span class="nr-tel-msg">${esc(ev.text || '')}</span>
+        </div>
+    `).join('');
+
+    const arts = Array.isArray(job.articles) ? job.articles : [];
+    listEl.innerHTML = arts.map(art => {
+        const thumb = art.image
+            ? `<img src="${esc(art.image)}" alt="" class="nr-mission-thumb">`
+            : `<div class="nr-mission-thumb nr-mission-thumb--empty">IMOLE</div>`;
+        const statusChip = art.status === 'published'
+            ? `<span class="nr-badge nr-badge--published">Live</span>`
+            : `<span class="nr-badge nr-badge--draft">Draft</span>`;
+        const langChip = art.language === 'yo'
+            ? `<span class="nr-badge nr-badge--warning">YORÙBÁ</span>`
+            : '';
+        const wordsChip = art.word_count ? ` &middot; ${art.word_count.toLocaleString()} words` : '';
+        return `
+            <div class="nr-mission-story-card">
+                ${thumb}
+                <div class="nr-mission-story-body">
+                    <div class="nr-mission-story-meta">
+                        ${placementBadgeHtml(art.placement, art.importance_score)}
+                        ${statusChip}
+                        ${langChip}
+                        <span>${esc(art.category)} &middot; ${esc(art.source)}${wordsChip}</span>
+                    </div>
+                    <div class="nr-mission-story-title">${esc(art.title)}</div>
+                    ${art.placement_reason ? `<div class="nr-mission-story-note">${esc(art.placement_reason)}</div>` : ''}
+                </div>
+                <div class="nr-mission-story-actions">
+                    ${art.status === 'published' ? `<a href="${esc(art.url)}" target="_blank" rel="noopener" class="nr-btn nr-btn--sm nr-btn--primary">View</a>` : ''}
+                    <a href="${esc(art.edit_url)}" class="nr-btn nr-btn--sm">Edit</a>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+async function pumpJobStep(jobId) {
+    if (stepInFlight || !jobId) return;
+    stepInFlight = true;
+    try {
+        const res = await fetch(`/admin/ai-newsroom/batch/${jobId}/step`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+        });
+        const data = await res.json();
+        if (data.job) {
+            renderJobState(data.job);
+            if (data.done) {
+                activeJobId = null;
+                if (window.nrToast && data.job.completed_count > 0) {
+                    window.nrToast(`Desk AI finished ${data.job.completed_count} story(s).`, 'success');
+                }
+            }
+        }
+    } catch (e) {
+    } finally {
+        stepInFlight = false;
+    }
+}
+
+async function pollStatus() {
+    try {
+        const res = await fetch('{{ url_for("admin.ai_newsroom_status") }}');
+        const data = await res.json();
+        if (!data.ok) return;
+
+        scheduleEnabled = Boolean(data.enabled);
+        nextRunEpochMs = data.next_run_at ? Date.parse(data.next_run_at) : null;
+        tickClockUi();
+
+        const job = data.active_job || data.latest_job;
+        if (data.active_job) {
+            activeJobId = data.active_job.id;
+            renderJobState(data.active_job);
+            const updMs = data.active_job.updated_at ? Date.parse(data.active_job.updated_at) : 0;
+            if (!stepInFlight && updMs && (Date.now() - updMs) > 8000) {
+                pumpJobStep(data.active_job.id);
+            }
+        } else if (activeJobId && job && job.id === activeJobId) {
+            renderJobState(job);
+            activeJobId = null;
+            if (window.nrToast && job.completed_count > 0) {
+                window.nrToast(`Desk AI completed ${job.completed_count} story(s).`, 'success');
+            }
+            startPolling(false);
+        }
+    } catch (e) {
+    }
+}
+
+function startPolling(fast) {
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(pollStatus, fast ? 2600 : 12000);
+}
+
+async function stopActiveJob() {
+    if (!activeJobId) return;
+    try {
+        const res = await fetch(`/admin/ai-newsroom/batch/${activeJobId}/stop`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+        });
+        const data = await res.json();
+        if (data.job) renderJobState(data.job);
+        activeJobId = null;
+        startPolling(false);
+    } catch (e) {}
+}
+
+// =========================================================================
+// LIVE SCHEDULE COUNTDOWN CLOCK & AUTO-LIVE TRIGGER AT 00:00:00
+// =========================================================================
+function fmtHms(totalSec) {
+    const s = Math.max(0, Math.floor(totalSec));
+    const hh = String(Math.floor(s / 3600)).padStart(2, '0');
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `${hh}:${mm}:${ss}`;
+}
+
+async function triggerScheduledNow(isClockZero) {
+    const btn = document.getElementById('clock-run-now-btn');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetch('{{ url_for("admin.ai_newsroom_schedule_tick") }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+            body: JSON.stringify({ force: !isClockZero }),
+        });
+        const data = await res.json();
+        if (data.job) {
+            activeJobId = data.job.status === 'running' ? data.job.id : null;
+            renderJobState(data.job);
+            startPolling(Boolean(activeJobId));
+        }
+        await pollStatus();
+    } catch (e) {
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+function tickClockUi() {
+    const el = document.getElementById('schedule-countdown');
+    const sub = document.getElementById('clock-sub-note');
+    if (!el) return;
+
+    if (activeJobId) {
+        el.textContent = 'RUNNING';
+        el.classList.add('is-live');
+        if (sub) sub.textContent = 'Desk AI is actively working live — see stream below';
+        return;
+    }
+    el.classList.remove('is-live');
+
+    if (!scheduleEnabled || !nextRunEpochMs) {
+        el.textContent = 'PAUSED';
+        if (sub) sub.textContent = 'Enable schedule in Playbook & Schedule tab';
+        return;
+    }
+    const diffSec = Math.floor((nextRunEpochMs - Date.now()) / 1000);
+    if (diffSec <= 0) {
+        el.textContent = '00:00:00';
+        if (sub) sub.textContent = 'Scheduled window reached — launching Desk AI live...';
+        if (tickTriggeredForEpoch !== nextRunEpochMs) {
+            tickTriggeredForEpoch = nextRunEpochMs;
+            triggerScheduledNow(true);
+        }
+    } else {
+        el.textContent = fmtHms(diffSec);
+        if (sub) sub.textContent = 'Next cloud run · Emails all Admins automatically';
+    }
+}
+
+// =========================================================================
+// WIRE SCOUT & SOURCE FILTER
+// =========================================================================
+async function scanLiveWires() {
+    const btn = document.getElementById('scout-scan-btn');
+    const region = document.getElementById('scout-region').value;
+    const box = document.getElementById('scout-results');
+    const tb = document.getElementById('scout-toolbar');
+    btn.disabled = true;
+    btn.textContent = 'Scanning...';
+    box.innerHTML = '<div style="padding:1.5rem;text-align:center;color:var(--nr-ink-muted);font-size:0.83rem;">Scanning Yorùbá, Oyo/Osun, Nigerian &amp; International news feeds in parallel...</div>';
+
+    try {
+        const res = await fetch('{{ url_for("admin.ai_newsroom_scout") }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+            body: JSON.stringify({ region, limit: 24 }),
+        });
+        const data = await res.json();
+        scoutItemsCache = Array.isArray(data.items) ? data.items : [];
+        if (!scoutItemsCache.length) {
+            box.innerHTML = '<div style="padding:1.5rem;text-align:center;color:var(--nr-ink-muted);font-size:0.83rem;">No new uncovered headlines right now.</div>';
+            tb.style.display = 'none';
+        } else {
+            tb.style.display = 'flex';
+            box.innerHTML = scoutItemsCache.map((it, idx) => {
+                const badgeCls = it.region === 'yoruba' ? 'nr-badge--breaking' : (it.region === 'nigeria' ? 'nr-badge--published' : 'nr-badge--info');
+                const badgeLbl = it.region === 'yoruba' ? 'Yorùbá' : (it.region === 'nigeria' ? 'Nigeria' : 'Global');
+                return `
+                <label style="display:grid;grid-template-columns:18px 66px minmax(0,1fr);gap:0.7rem;align-items:center;padding:0.6rem 0.7rem;border:1px solid var(--nr-border);border-radius:7px;cursor:pointer;background:#FFFFFF;">
+                    <input type="checkbox" class="scout-cb" value="${idx}" onchange="updateScoutCount()" style="width:16px;height:16px;accent-color:#0F1115;">
+                    ${it.image ? `<img src="${esc(it.image)}" alt="" style="width:66px;height:42px;object-fit:cover;border-radius:5px;background:#14171D;">` : `<span style="width:66px;height:42px;border-radius:5px;background:#14171D;color:#9CA3AF;display:flex;align-items:center;justify-content:center;font-size:0.62rem;font-weight:700;">WIRE</span>`}
+                    <div style="min-width:0;">
+                        <div style="font-size:0.86rem;font-weight:600;line-height:1.3;color:var(--nr-ink);">${esc(it.title)}</div>
+                        <div style="font-size:0.72rem;color:var(--nr-ink-muted);margin-top:0.2rem;display:flex;align-items:center;gap:0.4rem;">
+                            <span class="nr-badge ${badgeCls}" style="padding:0.08rem 0.42rem;font-size:0.65rem;">${badgeLbl}</span>
+                            <span>${esc(it.source_name)}</span>
+                        </div>
+                    </div>
+                </label>`;
+            }).join('');
+            updateScoutCount();
+        }
+    } catch (e) {
+        box.innerHTML = `<div style="padding:1rem;color:var(--nr-crimson);font-size:0.82rem;">Wire scan failed: ${esc(e.message)}</div>`;
+    }
+    btn.disabled = false;
+    btn.textContent = 'Scan Live Wires';
+}
+
+function updateScoutCount() {
+    const n = document.querySelectorAll('.scout-cb:checked').length;
+    document.getElementById('scout-count-label').textContent = `${n} headline(s) selected`;
+}
+
+function filterSources(region, btn) {
+    activeSourceRegion = region || 'all';
+    document.querySelectorAll('[data-src-filter]').forEach(b => b.classList.remove('nr-btn--primary'));
+    const activeBtn = btn || document.querySelector(`[data-src-filter="${activeSourceRegion}"]`);
+    if (activeBtn) activeBtn.classList.add('nr-btn--primary');
+    document.querySelectorAll('#sources-table tbody tr').forEach(tr => {
+        const r = tr.getAttribute('data-region') || 'international';
+        tr.style.display = (activeSourceRegion === 'all' || r === activeSourceRegion) ? '' : 'none';
+    });
+}
+
+document.addEventListener('psg:admin-swapped', () => {
+    pollStatus();
+    if (activeSourceRegion && activeSourceRegion !== 'all') {
+        filterSources(activeSourceRegion);
+    }
+});
+
+// Auto-restore active or recent job immediately on page load!
+(function initDeskAi() {
+    if (INITIAL_TELEMETRY.active_job) {
+        renderJobState(INITIAL_TELEMETRY.active_job);
+        startPolling(true);
+    } else if (INITIAL_TELEMETRY.latest_job && (INITIAL_TELEMETRY.latest_job.articles || []).length > 0) {
+        renderJobState(INITIAL_TELEMETRY.latest_job);
+        startPolling(false);
+    } else {
+        startPolling(false);
+    }
+    tickClockUi();
+    setInterval(tickClockUi, 1000);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,79 @@
+import time
+from datetime import datetime, timezone
+from app.extensions import db
+
+_LAST_RELEASE_CHECK_MONO = 0.0
+_RELEASE_CHECK_INTERVAL_SEC = 120.0
+
+
+def _make_aware(dt):
+    """Convert naive datetime to UTC-aware datetime."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def publish_article(article, user):
+    """Publish an article — set status, timestamps."""
+    from app.utils.ttl_cache import ttl_invalidate
+    now = datetime.now(timezone.utc)
+
+    article.status = 'published'
+    article.publish_at = None
+    article.published_at = now
+
+    # Create revision
+    revision = article.create_revision(user.id, 'Published')
+    db.session.add(revision)
+    db.session.commit()
+    ttl_invalidate('breaking_strip')
+    from app.utils.seo_helper import ping_indexnow_for_article
+    ping_indexnow_for_article(article.slug)
+
+    return article
+
+
+def unpublish_article(article):
+    """Unpublish an article."""
+    from app.utils.ttl_cache import ttl_invalidate
+    article.status = 'draft'
+    article.published_at = None
+    db.session.commit()
+    ttl_invalidate('breaking_strip')
+    return article
+
+
+def schedule_article(article, publish_at):
+    """Schedule article for future publishing."""
+    from app.utils.ttl_cache import ttl_invalidate
+    # Keep old 'ready' rows on hold until the editor explicitly reschedules.
+    article.status = 'scheduled'
+    article.published_at = None
+    article.publish_at = _make_aware(publish_at)
+    db.session.commit()
+    ttl_invalidate('breaking_strip')
+    return article
+
+
+def release_due_articles(force: bool = False):
+    """Promote scheduled stories once due; throttled to once/120s on warm production workers to conserve Neon queries."""
+    global _LAST_RELEASE_CHECK_MONO
+    from flask import current_app
+    from app.models.article import Article
+    from app.utils.ttl_cache import ttl_invalidate
+
+    testing = bool(current_app.config.get('TESTING')) if current_app else False
+    now_mono = time.monotonic()
+    if not force and not testing and (now_mono - _LAST_RELEASE_CHECK_MONO) < _RELEASE_CHECK_INTERVAL_SEC:
+        return
+
+    _LAST_RELEASE_CHECK_MONO = now_mono
+    now = datetime.now(timezone.utc)
+    due = Article.query.filter(Article.status == 'scheduled', Article.publish_at <= now)
+    if due.with_entities(Article.id).first():
+        due.update({Article.status: 'published', Article.published_at: Article.publish_at,
+                    Article.publish_at: None, Article.updated_at: now}, synchronize_session=False)
+        db.session.commit()
+        ttl_invalidate('breaking_strip')

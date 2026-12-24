@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+    {% for article in articles %}
+    <url>
+        <loc>{{ site_url }}/article/{{ article.slug }}</loc>
+        <news:news>
+            <news:publication>
+                <news:name>{{ site_name }}</news:name>
+                <news:language>en</news:language>
+            </news:publication>
+            <news:publication_date>{{ article.published_at|iso_utc }}</news:publication_date>
+            <news:title>{{ article.display_title }}</news:title>
+            {% if article.public_tags %}<news:keywords>{{ article.public_tags[:6]|join(', ') }}</news:keywords>{% elif article.category %}<news:keywords>{{ article.category.name }}</news:keywords>{% endif %}
+        </news:news>
+        {% if article.featured_image %}
+        <image:image>
+            <image:loc>{{ article.featured_image }}</image:loc>
+            <image:title>{{ article.display_title }}</image:title>
+        </image:image>
+        {% endif %}
+    </url>
+    {% endfor %}
+</urlset>

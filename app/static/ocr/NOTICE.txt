@@ -1,0 +1,5 @@
+English optical character recognition for the admin flyer editor. Assets are served locally.
+Tesseract.js 6.0.1 (naptha/tesseract.js, Apache-2.0), dist/tesseract.min.js and dist/worker.min.js.
+tesseract.js-core 6.1.2 (naptha/tesseract.js-core, Apache-2.0), tesseract-core-lstm.wasm.js.
+English LSTM language data from @tesseract.js-data/eng 1.0.0, 4.0.0_best_int/eng.traineddata.gz
+(tesseract-ocr/tessdata, Apache-2.0). See LICENSE and the bundle notices.

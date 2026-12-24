@@ -1,0 +1,32 @@
+<form class="profile-form" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <h2>Your profile</h2>
+    <p>{{ current_user.email }} · {{ current_user.get_role_display() }}</p>
+    <div class="portrait-row">
+        <span class="portrait" aria-hidden="true">
+            <img id="portrait-image" {% if current_user.avatar %}src="{{ current_user.avatar }}"{% else %}hidden{% endif %} alt="">
+            {{ current_user.name[:1]|upper }}
+        </span>
+        <div>
+            <label for="portrait-file">Profile photo</label>
+            <input type="file" id="portrait-file" name="avatar" accept="image/jpeg,image/png,image/webp">
+            <small>JPG, PNG or WebP · up to 5 MB</small>
+            {% if current_user.avatar %}<label><input type="checkbox" name="remove"> Remove photo</label>{% endif %}
+        </div>
+    </div>
+    <label>Display name<input type="text" autocomplete="name" name="name" required minlength="2" maxlength="120" value="{{ current_user.name }}"></label>
+    <label>Biography<textarea name="bio" rows="4" maxlength="500">{{ current_user.bio or '' }}</textarea></label>
+    <button type="submit">Save changes</button>
+</form>
+<script>
+document.getElementById('portrait-file').onchange = function () {
+    const file = this.files[0];
+    if (!file) return;
+    this.setCustomValidity(file.size > 5242880 ? 'Choose a photo under 5 MB.' : '');
+    if (!this.reportValidity()) return;
+    const preview = document.getElementById('portrait-image');
+    preview.src = URL.createObjectURL(file);
+    preview.hidden = false;
+    if (this.form.elements.remove) this.form.elements.remove.checked = false;
+};
+</script>

@@ -1,0 +1,29 @@
+{% set _items = latest_feed if latest_feed is defined else articles %}
+{% for article in _items %}
+<article class="bbc-feed-row">
+    <div class="bbc-feed-time">
+        <time>{{ article.published_at|timeago }}</time>
+    </div>
+    <a href="{{ url_for('main.article', slug=article.slug) }}" class="bbc-feed-link">
+        <div class="bbc-feed-copy">
+            {% if article.is_active_breaking %}
+            <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+            {% endif %}
+            <h3 class="bbc-feed-headline">{{ article.title }}</h3>
+            <p class="bbc-feed-summary">{{ article.get_excerpt(145) | safe }}</p>
+            <div class="bbc-meta-line bbc-feed-mobile-meta">
+                <time>{{ article.published_at|timeago }}</time>
+                <span class="bbc-meta-pipe" aria-hidden="true">|</span>
+                <span>{{ article.category.name if article.category else (category.name if category is defined else 'News') }}</span>
+            </div>
+        </div>
+        <div class="bbc-feed-thumb">
+            {% if article.featured_image %}
+            <img src="{{ article.featured_image }}" data-psg-cover="{{ article.featured_image|cover_image_badge }}" alt="{{ article.featured_image_alt or article.title }}" loading="lazy">
+            {% else %}
+            <div class="bbc-cat-img-placeholder"><span>IMOLE</span></div>
+            {% endif %}
+        </div>
+    </a>
+</article>
+{% endfor %}

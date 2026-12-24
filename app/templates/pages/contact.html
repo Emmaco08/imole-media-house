@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% from 'partials/social_icons.html' import render_social_icon %}
+{% block title %}Contact Us{% endblock %}
+{% block seo %}
+{%- set _contact_desc = 'Contact ' ~ site_name ~ ' (The Light · Ìròyìn Akékàká) across our Ogbomoso, Ibadan, and Ejigbo bureaus for news tips, Yorùbá coverage, press releases, corrections, or advertising.' -%}
+<meta name="description" content="{{ _contact_desc }}">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta property="og:site_name" content="{{ site_name }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Contact {{ site_name }}">
+<meta property="og:description" content="{{ _contact_desc }}">
+<meta property="og:url" content="{{ canonical }}">
+<meta property="og:image" content="{{ site_url }}{{ url_for('main.og_site_jpeg', v='5') }}">
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "ContactPage",
+    "name": {{ ('Contact ' ~ site_name) | tojson }},
+    "description": {{ _contact_desc | tojson }},
+    "url": {{ canonical | tojson }},
+    "mainEntity": {"@id": {{ (site_url ~ '/#publisher') | tojson }}}
+}
+</script>
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Home", "item": {{ (site_url ~ '/') | tojson }}},
+        {"@type": "ListItem", "position": 2, "name": "Contact Us", "item": {{ canonical | tojson }}}
+    ]
+}
+</script>
+{% endblock %}
+{% block content %}
+<div class="page-prose">
+    <h1>Contact {{ site_name }} (THE LIGHT)</h1>
+    <p>We welcome news tips, community reports in English or Yorùbá, press releases, reader feedback, corrections, and commercial partnerships for <strong>{{ site_domain }}</strong>.</p>
+
+    <div class="psg-contact-cards">
+        {% for phone in site_phones %}
+        {%- set _tel = phone | replace(' ', '') | replace('-', '') -%}
+        <a href="tel:{{ _tel }}" class="psg-contact-card">
+            <span class="psg-contact-card-label">{{ 'Primary Hotline' if loop.first else ('Editorial Line' if loop.index == 2 else 'Broadcast Desk') }}</span>
+            <span class="psg-contact-card-val">{{ phone }}</span>
+        </a>
+        {% endfor %}
+        <a href="mailto:{{ site_email }}" class="psg-contact-card">
+            <span class="psg-contact-card-label">Official Email</span>
+            <span class="psg-contact-card-val">{{ site_email }}</span>
+        </a>
+    </div>
+
+    {% if site_bureaus %}
+    <h2>Our Newsroom Bureaus</h2>
+    <p>{{ site_name }} operates across Oyo and Osun States, covering Nigeria and the world via <a href="{{ site_url }}">{{ site_domain }}</a>.</p>
+    <div class="imole-bureaus-grid">
+        {% for bureau in site_bureaus %}
+        <div class="imole-bureau-card">
+            <span class="imole-bureau-label">{{ bureau.label }}</span>
+            <span class="imole-bureau-addr">{{ bureau.address }}</span>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <h2>Editorial &amp; Newsroom</h2>
+    <p>Send news tips, press releases, and enquiries to <a href="mailto:{{ site_email }}">{{ site_email }}</a> or reach our newsroom lines directly on
+        {% for phone in site_phones -%}
+        {%- set _tel = phone | replace(' ', '') | replace('-', '') -%}
+        <a href="tel:{{ _tel }}">{{ phone }}</a>{% if not loop.last %}{{ ', ' if not loop.revindex == 2 else ' or ' }}{% endif %}
+        {%- endfor %}.
+    </p>
+
+    {% if social_links %}
+    <h2>Official Broadcast Channels (IMOLE TV YORUBA)</h2>
+    <div class="bbc-footer-socials" style="margin: 1rem 0 1.5rem;">
+        {% for s in social_links %}
+        <a href="{{ s.url }}" aria-label="{{ s.label }} — IMOLE TV YORUBA" title="{{ s.label }} — IMOLE TV YORUBA" target="_blank" rel="noopener">
+            {{ render_social_icon(s.key, 18) }}
+        </a>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <h2>Corrections</h2>
+    <p>Spotted an inaccuracy in a story? Email <a href="mailto:{{ site_email }}">{{ site_email }}</a> with the article link and details. Read our <a href="{{ url_for('main.corrections') }}">Corrections Policy</a> to learn how we review and publish updates.</p>
+
+    <h2>Advertising &amp; Media Partnerships</h2>
+    <p>To promote your business, radio/TV spot, or digital campaign on {{ site_name }}, visit <a href="{{ url_for('main.advertise') }}">Advertise With Us</a> or contact our commercial desk directly.</p>
+</div>
+{% endblock %}

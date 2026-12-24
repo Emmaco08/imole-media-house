@@ -1,0 +1,685 @@
+<!-- MODAL: IMAGE LOGO REMOVER, REDACTION & COVER STUDIO -->
+<style>
+.psg-redact-modal { max-width: 980px; width: 96vw; }
+.psg-redact-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(260px, 1fr);
+    gap: 1.15rem;
+    align-items: start;
+}
+.psg-redact-stage-wrap {
+    background: #0D0E10;
+    border: 1px solid #22252A;
+    border-radius: 4px;
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 320px;
+    position: relative;
+}
+.psg-redact-stage {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    line-height: 0;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.psg-redact-stage img {
+    display: block;
+    max-width: 100%;
+    max-height: 56vh;
+    width: auto;
+    height: auto;
+    pointer-events: none;
+}
+.psg-redact-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+    touch-action: none;
+    z-index: 2;
+}
+.psg-redact-hint {
+    margin-top: 0.55rem;
+    font-size: 0.74rem;
+    color: #B4B8C2;
+    text-align: center;
+    line-height: 1.4;
+}
+.psg-redact-dock {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+.psg-redact-group-title {
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--nr-ink-muted, #5A5E66);
+    margin: 0 0 0.4rem;
+}
+.psg-mode-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.4rem;
+}
+.psg-mode-btn {
+    border: 1px solid var(--nr-border, #D8DCE3);
+    background: #FFFFFF;
+    color: #0D0E10;
+    padding: 0.52rem 0.58rem;
+    border-radius: 3px;
+    text-align: left;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+}
+.psg-mode-btn:hover { border-color: #0D0E10; }
+.psg-mode-btn.is-active {
+    background: #0D0E10;
+    border-color: #0D0E10;
+    color: #FFFFFF;
+}
+.psg-mode-btn strong { font-size: 0.78rem; font-weight: 800; line-height: 1.2; }
+.psg-mode-btn span { font-size: 0.68rem; opacity: 0.78; line-height: 1.25; }
+.psg-preset-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.35rem;
+}
+.psg-swatch-row {
+    display: flex;
+    gap: 0.35rem;
+    margin-top: 0.45rem;
+    flex-wrap: wrap;
+}
+.psg-swatch-btn {
+    border: 1px solid var(--nr-border, #D8DCE3);
+    background: #FFFFFF;
+    color: #0D0E10;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.28rem 0.55rem;
+    border-radius: 2px;
+    cursor: pointer;
+}
+.psg-swatch-btn.is-active {
+    background: #0D0E10;
+    border-color: #0D0E10;
+    color: #FFFFFF;
+}
+.psg-region-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    max-height: 170px;
+    overflow-y: auto;
+}
+.psg-region-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: #F6F6F6;
+    border: 1px solid #E2E5EB;
+    border-radius: 3px;
+    padding: 0.35rem 0.45rem;
+    font-size: 0.74rem;
+}
+.psg-region-num {
+    width: 20px;
+    height: 20px;
+    border-radius: 2px;
+    background: #0D0E10;
+    color: #FFFFFF;
+    font-size: 0.68rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.psg-region-row select {
+    flex: 1;
+    min-width: 0;
+    font-size: 0.74rem;
+    padding: 0.2rem 0.35rem;
+    border: 1px solid #CFD4DC;
+    border-radius: 2px;
+    background: #FFFFFF;
+    color: #0D0E10;
+}
+.psg-region-del {
+    background: transparent;
+    border: none;
+    color: #B80000;
+    font-size: 1rem;
+    font-weight: 800;
+    cursor: pointer;
+    padding: 0 0.25rem;
+    line-height: 1;
+}
+.psg-redact-status {
+    font-size: 0.76rem;
+    font-weight: 700;
+    min-height: 1.1em;
+    color: var(--nr-ink-muted, #5A5E66);
+}
+@media (max-width: 820px) {
+    .psg-redact-layout { grid-template-columns: 1fr; }
+    .psg-redact-stage img { max-height: 42vh; }
+}
+</style>
+
+<div class="nr-modal-backdrop" id="image-redactor-modal" aria-hidden="true">
+    <div class="nr-modal psg-redact-modal" role="dialog" aria-modal="true" aria-labelledby="psg-redactor-title">
+        <div class="nr-modal-head">
+            <div>
+                <h3 id="psg-redactor-title" style="margin:0;">Remove Logo / Redact Image</h3>
+                <div style="font-size:0.74rem;color:var(--nr-ink-muted);margin-top:0.15rem;">
+                    Drag a box over any rival news logo or watermark, or tap a corner preset, then save cleanly to Cloudflare R2.
+                </div>
+            </div>
+            <button type="button" class="nr-modal-close" onclick="closeImageRedactor()" aria-label="Close">&times;</button>
+        </div>
+
+        <div class="nr-modal-body">
+            <div class="psg-redact-layout">
+                <!-- Interactive Drawing Stage -->
+                <div class="psg-redact-stage-wrap">
+                    <div id="psg-redactor-loading" style="color:#E5E7EB;font-size:0.82rem;font-weight:700;padding:2rem 1rem;text-align:center;">
+                        Loading high-resolution photo...
+                    </div>
+                    <div class="psg-redact-stage" id="psg-redactor-stage" style="display:none;">
+                        <img id="psg-redactor-img" alt="Image to redact">
+                        <canvas id="psg-redactor-canvas" class="psg-redact-canvas"></canvas>
+                    </div>
+                    <div class="psg-redact-hint" id="psg-redactor-hint">
+                        Click &amp; drag across any corner logo or watermark to select it. Multiple boxes supported.
+                    </div>
+                </div>
+
+                <!-- Control Dock -->
+                <div class="psg-redact-dock">
+                    <div>
+                        <div class="psg-redact-group-title">1. Choose Removal / Cover Mode</div>
+                        <div class="psg-mode-grid" id="psg-mode-grid">
+                            <button type="button" class="psg-mode-btn is-active" data-mode="inpaint" onclick="psgSetRedactMode('inpaint')">
+                                <strong>Smart Remove</strong>
+                                <span>Blends background</span>
+                            </button>
+                            <button type="button" class="psg-mode-btn" data-mode="blur" onclick="psgSetRedactMode('blur')">
+                                <strong>Blur Redact</strong>
+                                <span>Broadcast soft blur</span>
+                            </button>
+                            <button type="button" class="psg-mode-btn" data-mode="cover" onclick="psgSetRedactMode('cover')">
+                                <strong>Matte Cover</strong>
+                                <span>Solid / matched box</span>
+                            </button>
+                            <button type="button" class="psg-mode-btn" data-mode="psg_badge" onclick="psgSetRedactMode('psg_badge')">
+                                <strong>IMOLE NEWS Cover</strong>
+                                <span>Monochrome plate</span>
+                            </button>
+                        </div>
+
+                        <div id="psg-cover-swatches" class="psg-swatch-row" style="display:none;">
+                            <button type="button" class="psg-swatch-btn is-active" data-color="auto" onclick="psgSetCoverColor('auto')">Auto Match</button>
+                            <button type="button" class="psg-swatch-btn" data-color="#0D0E10" onclick="psgSetCoverColor('#0D0E10')">Obsidian Black</button>
+                            <button type="button" class="psg-swatch-btn" data-color="#FFFFFF" onclick="psgSetCoverColor('#FFFFFF')">Pure White</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="psg-redact-group-title">2. Quick Corner Presets</div>
+                        <div style="margin-bottom:0.4rem;">
+                            <button type="button" class="nr-btn nr-btn--sm nr-btn--dark" id="psg-auto-detect-btn" style="width:100%;" onclick="psgAutoDetectLogos()">
+                                Auto-Detect Corner Logo
+                            </button>
+                        </div>
+                        <div class="psg-preset-grid">
+                            <button type="button" class="nr-btn nr-btn--sm" onclick="psgAddCornerPreset('top_left')">+ Top-Left</button>
+                            <button type="button" class="nr-btn nr-btn--sm" onclick="psgAddCornerPreset('top_right')">+ Top-Right</button>
+                            <button type="button" class="nr-btn nr-btn--sm" onclick="psgAddCornerPreset('bottom_left')">+ Bottom-Left</button>
+                            <button type="button" class="nr-btn nr-btn--sm" onclick="psgAddCornerPreset('bottom_right')">+ Bottom-Right</button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.35rem;">
+                            <div class="psg-redact-group-title" style="margin:0;">3. Marked Areas (<span id="psg-region-count">0</span>)</div>
+                            <div style="display:flex;gap:0.3rem;">
+                                <button type="button" class="nr-btn nr-btn--sm" onclick="psgUndoRegion()">Undo</button>
+                                <button type="button" class="nr-btn nr-btn--sm" onclick="psgClearRegions()">Clear</button>
+                            </div>
+                        </div>
+                        <div class="psg-region-list" id="psg-region-list">
+                            <div style="font-size:0.75rem;color:var(--nr-ink-muted);padding:0.4rem 0;">
+                                No areas marked yet. Drag on the image or tap a corner preset.
+                            </div>
+                        </div>
+                    </div>
+
+                    <label id="psg-replace-articles-wrap" style="display:none;align-items:flex-start;gap:0.45rem;font-size:0.76rem;color:var(--nr-ink);cursor:pointer;padding:0.5rem;background:#F6F6F6;border:1px solid #E2E5EB;border-radius:3px;">
+                        <input type="checkbox" id="psg-replace-articles-chk" checked style="margin-top:0.15rem;">
+                        <span><strong>Update live stories automatically</strong> — swap this photo across articles currently using it.</span>
+                    </label>
+
+                    <div class="psg-redact-status" id="psg-redact-status"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="nr-modal-foot">
+            <button type="button" class="nr-btn" onclick="closeImageRedactor()">Cancel</button>
+            <button type="button" class="nr-btn nr-btn--primary" id="psg-redact-apply-btn" onclick="psgApplyRedaction()" disabled>
+                Apply &amp; Save to R2
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const PROXY_ENDPOINT = {{ url_for('admin.proxy_admin_image') | tojson }};
+    const DETECT_ENDPOINT = {{ url_for('admin.detect_media_logos') | tojson }};
+    const REDACT_ENDPOINT = {{ url_for('admin.redact_media_image') | tojson }};
+
+    const MODE_META = {
+        inpaint:   { label: 'REMOVE',   stroke: '#22C55E', fill: 'rgba(34, 197, 94, 0.22)' },
+        blur:      { label: 'BLUR',     stroke: '#38BDF8', fill: 'rgba(56, 189, 248, 0.24)' },
+        cover:     { label: 'COVER',    stroke: '#F59E0B', fill: 'rgba(245, 158, 11, 0.28)' },
+        psg_badge: { label: 'IMOLE NEWS', stroke: '#FFFFFF', fill: 'rgba(0, 0, 0, 0.62)' }
+    };
+
+    const CORNER_PRESETS = {
+        top_left:     { x: 0.0,  y: 0.0,  w: 0.19, h: 0.13 },
+        top_right:    { x: 0.81, y: 0.0,  w: 0.19, h: 0.13 },
+        bottom_left:  { x: 0.0,  y: 0.87, w: 0.19, h: 0.13 },
+        bottom_right: { x: 0.81, y: 0.87, w: 0.19, h: 0.13 }
+    };
+
+    const state = {
+        imageUrl: '',
+        mediaId: null,
+        onApplied: null,
+        activeMode: 'inpaint',
+        coverColor: 'auto',
+        regions: [],
+        dragging: false,
+        dragStart: null,
+        dragCurrent: null,
+        busy: false
+    };
+
+    function getCsrf() {
+        const meta = document.querySelector('meta[name="studio-csrf"]');
+        return meta ? meta.content : '';
+    }
+
+    function setStatus(msg, isError) {
+        const el = document.getElementById('psg-redact-status');
+        if (!el) return;
+        el.textContent = msg || '';
+        el.style.color = isError ? '#B80000' : 'var(--nr-ink-muted, #5A5E66)';
+    }
+
+    function syncCanvasSize() {
+        const img = document.getElementById('psg-redactor-img');
+        const canvas = document.getElementById('psg-redactor-canvas');
+        if (!img || !canvas || !img.clientWidth || !img.clientHeight) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(img.clientWidth * dpr);
+        canvas.height = Math.round(img.clientHeight * dpr);
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawOverlay();
+    }
+
+    function drawOverlay() {
+        const img = document.getElementById('psg-redactor-img');
+        const canvas = document.getElementById('psg-redactor-canvas');
+        if (!img || !canvas) return;
+        const W = img.clientWidth;
+        const H = img.clientHeight;
+        if (!W || !H) return;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, W, H);
+
+        state.regions.forEach((r, idx) => {
+            const meta = MODE_META[r.mode] || MODE_META.inpaint;
+            const x = r.x * W;
+            const y = r.y * H;
+            const w = r.w * W;
+            const h = r.h * H;
+
+            ctx.fillStyle = meta.fill;
+            ctx.fillRect(x, y, w, h);
+
+            ctx.save();
+            ctx.strokeStyle = meta.stroke;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 4]);
+            ctx.strokeRect(x + 1, y + 1, Math.max(2, w - 2), Math.max(2, h - 2));
+            ctx.restore();
+
+            // Tag pill
+            const tag = `#${idx + 1} ${meta.label}`;
+            ctx.font = '700 11px Inter, system-ui, sans-serif';
+            const tw = ctx.measureText(tag).width + 10;
+            const th = 18;
+            const tx = Math.min(Math.max(2, x), Math.max(2, W - tw - 2));
+            const ty = y >= th + 4 ? (y - th - 2) : (y + 3);
+            ctx.fillStyle = '#0D0E10';
+            ctx.fillRect(tx, ty, tw, th);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillText(tag, tx + 5, ty + 13);
+        });
+
+        // Live drag box
+        if (state.dragging && state.dragStart && state.dragCurrent) {
+            const x0 = Math.min(state.dragStart.x, state.dragCurrent.x) * W;
+            const y0 = Math.min(state.dragStart.y, state.dragCurrent.y) * H;
+            const w = Math.abs(state.dragCurrent.x - state.dragStart.x) * W;
+            const h = Math.abs(state.dragCurrent.y - state.dragStart.y) * H;
+            const meta = MODE_META[state.activeMode] || MODE_META.inpaint;
+            ctx.fillStyle = meta.fill;
+            ctx.fillRect(x0, y0, w, h);
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x0, y0, w, h);
+        }
+    }
+
+    function renderRegionList() {
+        const listEl = document.getElementById('psg-region-list');
+        const countEl = document.getElementById('psg-region-count');
+        const applyBtn = document.getElementById('psg-redact-apply-btn');
+        if (countEl) countEl.textContent = String(state.regions.length);
+        if (applyBtn) applyBtn.disabled = state.busy || state.regions.length === 0;
+
+        if (!listEl) return;
+        if (!state.regions.length) {
+            listEl.innerHTML = '<div style="font-size:0.75rem;color:var(--nr-ink-muted);padding:0.4rem 0;">No areas marked yet. Drag on the image or tap a corner preset.</div>';
+            drawOverlay();
+            return;
+        }
+        listEl.innerHTML = state.regions.map((r, i) => `
+            <div class="psg-region-row">
+                <span class="psg-region-num">${i + 1}</span>
+                <select onchange="psgChangeRegionMode(${i}, this.value)" aria-label="Mode for region ${i + 1}">
+                    <option value="inpaint" ${r.mode === 'inpaint' ? 'selected' : ''}>Smart Remove</option>
+                    <option value="blur" ${r.mode === 'blur' ? 'selected' : ''}>Blur Redact</option>
+                    <option value="cover" ${r.mode === 'cover' ? 'selected' : ''}>Matte Cover</option>
+                    <option value="psg_badge" ${r.mode === 'psg_badge' ? 'selected' : ''}>IMOLE NEWS Cover</option>
+                </select>
+                <span style="font-size:0.68rem;color:#5A5E66;font-variant-numeric:tabular-nums;">${Math.round(r.w * 100)}&times;${Math.round(r.h * 100)}%</span>
+                <button type="button" class="psg-region-del" onclick="psgRemoveRegion(${i})" title="Remove region">&times;</button>
+            </div>
+        `).join('');
+        drawOverlay();
+    }
+
+    function pointerToNorm(evt) {
+        const canvas = document.getElementById('psg-redactor-canvas');
+        const rect = canvas.getBoundingClientRect();
+        const x = Math.max(0, Math.min(1, (evt.clientX - rect.left) / Math.max(1, rect.width)));
+        const y = Math.max(0, Math.min(1, (evt.clientY - rect.top) / Math.max(1, rect.height)));
+        return { x, y };
+    }
+
+    const canvas = document.getElementById('psg-redactor-canvas');
+    if (canvas) {
+        canvas.addEventListener('pointerdown', (e) => {
+            if (state.busy) return;
+            e.preventDefault();
+            canvas.setPointerCapture(e.pointerId);
+            const pt = pointerToNorm(e);
+            state.dragging = true;
+            state.dragStart = pt;
+            state.dragCurrent = pt;
+            drawOverlay();
+        });
+        canvas.addEventListener('pointermove', (e) => {
+            if (!state.dragging) return;
+            e.preventDefault();
+            state.dragCurrent = pointerToNorm(e);
+            drawOverlay();
+        });
+        const finishDrag = (e) => {
+            if (!state.dragging) return;
+            state.dragging = false;
+            try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+            const p0 = state.dragStart;
+            const p1 = state.dragCurrent;
+            state.dragStart = null;
+            state.dragCurrent = null;
+            if (!p0 || !p1) { drawOverlay(); return; }
+            const x = Math.min(p0.x, p1.x);
+            const y = Math.min(p0.y, p1.y);
+            const w = Math.abs(p1.x - p0.x);
+            const h = Math.abs(p1.y - p0.y);
+            if (w >= 0.015 && h >= 0.015) {
+                if (state.regions.length >= 12) {
+                    setStatus('Maximum of 12 regions reached.', true);
+                } else {
+                    state.regions.push({
+                        x: Number(x.toFixed(4)),
+                        y: Number(y.toFixed(4)),
+                        w: Number(w.toFixed(4)),
+                        h: Number(h.toFixed(4)),
+                        mode: state.activeMode,
+                        color: state.activeMode === 'cover' ? state.coverColor : undefined
+                    });
+                    setStatus('');
+                }
+            }
+            renderRegionList();
+        };
+        canvas.addEventListener('pointerup', finishDrag);
+        canvas.addEventListener('pointercancel', finishDrag);
+    }
+
+    window.addEventListener('resize', () => {
+        const modal = document.getElementById('image-redactor-modal');
+        if (modal && modal.classList.contains('is-open')) syncCanvasSize();
+    });
+
+    window.psgSetRedactMode = function (mode) {
+        state.activeMode = mode;
+        document.querySelectorAll('#psg-mode-grid .psg-mode-btn').forEach(btn => {
+            btn.classList.toggle('is-active', btn.dataset.mode === mode);
+        });
+        const sw = document.getElementById('psg-cover-swatches');
+        if (sw) sw.style.display = mode === 'cover' ? 'flex' : 'none';
+    };
+
+    window.psgSetCoverColor = function (color) {
+        state.coverColor = color;
+        document.querySelectorAll('#psg-cover-swatches .psg-swatch-btn').forEach(btn => {
+            btn.classList.toggle('is-active', btn.dataset.color === color);
+        });
+    };
+
+    window.psgAddCornerPreset = function (corner) {
+        const box = CORNER_PRESETS[corner];
+        if (!box) return;
+        if (state.regions.length >= 12) {
+            setStatus('Maximum of 12 regions reached.', true);
+            return;
+        }
+        state.regions.push({
+            x: box.x,
+            y: box.y,
+            w: box.w,
+            h: box.h,
+            mode: state.activeMode,
+            color: state.activeMode === 'cover' ? state.coverColor : undefined
+        });
+        setStatus('');
+        renderRegionList();
+    };
+
+    window.psgChangeRegionMode = function (idx, mode) {
+        if (!state.regions[idx]) return;
+        state.regions[idx].mode = mode;
+        if (mode === 'cover' && !state.regions[idx].color) {
+            state.regions[idx].color = state.coverColor;
+        }
+        drawOverlay();
+    };
+
+    window.psgRemoveRegion = function (idx) {
+        state.regions.splice(idx, 1);
+        renderRegionList();
+    };
+
+    window.psgUndoRegion = function () {
+        state.regions.pop();
+        renderRegionList();
+    };
+
+    window.psgClearRegions = function () {
+        state.regions = [];
+        setStatus('');
+        renderRegionList();
+    };
+
+    window.psgAutoDetectLogos = async function () {
+        if (!state.imageUrl || state.busy) return;
+        const btn = document.getElementById('psg-auto-detect-btn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Scanning corners...'; }
+        setStatus('Scanning photo corners for rival outlet logos...');
+        try {
+            const res = await fetch(DETECT_ENDPOINT, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
+                body: JSON.stringify({ image_url: state.imageUrl })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'Detection failed');
+            if (Array.isArray(data.regions) && data.regions.length > 0) {
+                data.regions.forEach(r => {
+                    if (state.regions.length < 12) {
+                        state.regions.push({
+                            x: r.x, y: r.y, w: r.w, h: r.h,
+                            mode: state.activeMode,
+                            color: state.activeMode === 'cover' ? state.coverColor : undefined
+                        });
+                    }
+                });
+                renderRegionList();
+                setStatus(`Detected ${data.regions.length} corner logo area(s). Review or click Apply & Save.`);
+            } else {
+                setStatus('No obvious corner logo auto-detected — drag a box directly over the logo to remove it.');
+            }
+        } catch (err) {
+            setStatus(err.message || 'Could not auto-detect logos.', true);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Auto-Detect Corner Logo'; }
+        }
+    };
+
+    window.openImageRedactor = function (opts) {
+        const cfg = opts || {};
+        const url = (cfg.url || '').trim();
+        if (!url) {
+            if (window.nrToast) window.nrToast('Upload or paste an image URL first.', 'error');
+            return;
+        }
+        state.imageUrl = url;
+        state.mediaId = cfg.mediaId || null;
+        state.onApplied = typeof cfg.onApplied === 'function' ? cfg.onApplied : null;
+        state.regions = [];
+        state.busy = false;
+        setStatus('');
+
+        const repWrap = document.getElementById('psg-replace-articles-wrap');
+        if (repWrap) repWrap.style.display = cfg.showReplaceArticles ? 'flex' : 'none';
+        const repChk = document.getElementById('psg-replace-articles-chk');
+        if (repChk) repChk.checked = Boolean(cfg.showReplaceArticles);
+
+        const loadingEl = document.getElementById('psg-redactor-loading');
+        const stageEl = document.getElementById('psg-redactor-stage');
+        const imgEl = document.getElementById('psg-redactor-img');
+        if (loadingEl) { loadingEl.style.display = 'block'; loadingEl.textContent = 'Loading high-resolution photo...'; }
+        if (stageEl) stageEl.style.display = 'none';
+
+        const modal = document.getElementById('image-redactor-modal');
+        if (modal) {
+            modal.classList.add('is-open');
+            modal.setAttribute('aria-hidden', 'false');
+        }
+        renderRegionList();
+
+        imgEl.onload = function () {
+            if (loadingEl) loadingEl.style.display = 'none';
+            if (stageEl) stageEl.style.display = 'inline-block';
+            requestAnimationFrame(syncCanvasSize);
+        };
+        imgEl.onerror = function () {
+            if (loadingEl) {
+                loadingEl.style.display = 'block';
+                loadingEl.textContent = 'Could not load image preview. Check that the image URL is reachable.';
+            }
+        };
+        // Route external URLs through our SSRF-safe authenticated proxy so preview never breaks or taints canvas
+        const sameOriginLocal = url.startsWith('/uploads/') || url.startsWith('/static/');
+        imgEl.src = sameOriginLocal ? url : `${PROXY_ENDPOINT}?url=${encodeURIComponent(url)}`;
+    };
+
+    window.closeImageRedactor = function () {
+        const modal = document.getElementById('image-redactor-modal');
+        if (modal) {
+            modal.classList.remove('is-open');
+            modal.setAttribute('aria-hidden', 'true');
+        }
+    };
+
+    window.psgApplyRedaction = async function () {
+        if (state.busy || !state.imageUrl || !state.regions.length) return;
+        state.busy = true;
+        const btn = document.getElementById('psg-redact-apply-btn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Cleaning & uploading to R2...'; }
+        setStatus('Applying clean redaction and saving WebP to Cloudflare R2...');
+
+        try {
+            const repChk = document.getElementById('psg-replace-articles-chk');
+            const repWrap = document.getElementById('psg-replace-articles-wrap');
+            const replaceAcross = Boolean(repWrap && repWrap.style.display !== 'none' && repChk && repChk.checked);
+
+            const res = await fetch(REDACT_ENDPOINT, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCsrf() },
+                body: JSON.stringify({
+                    image_url: state.imageUrl,
+                    regions: state.regions,
+                    replace_media_id: state.mediaId,
+                    replace_across_articles: replaceAcross
+                })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'Could not clean image.');
+
+            closeImageRedactor();
+            const extra = data.articles_updated ? ` Updated ${data.articles_updated} live story reference(s).` : '';
+            if (window.nrToast) window.nrToast(`Logo removed & clean photo saved to R2!${extra}`, 'success');
+            if (state.onApplied) state.onApplied(data.url, data);
+        } catch (err) {
+            setStatus(err.message || 'Redaction failed.', true);
+        } finally {
+            state.busy = false;
+            if (btn) {
+                btn.disabled = state.regions.length === 0;
+                btn.textContent = 'Apply & Save to R2';
+            }
+        }
+    };
+})();
+</script>

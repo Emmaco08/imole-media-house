@@ -1,0 +1,8 @@
+{% if enable_audio_briefing and audio_briefing %}
+<section class="bbc-briefing-bar" aria-label="Imole Daily Newsroom Podcast">
+    <div class="psg-container">
+        {% set is_roundup = true %}
+        {% include 'partials/player.html' %}
+    </div>
+</section>
+{% endif %}

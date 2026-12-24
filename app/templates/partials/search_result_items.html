@@ -1,0 +1,36 @@
+{% for article in articles %}
+<article class="bbc-sr-item">
+    <a href="{{ url_for('main.article', slug=article.slug) }}" class="bbc-sr-link">
+        <div class="bbc-sr-thumb">
+            {% if article.featured_image %}
+            <img src="{{ article.featured_image }}"
+                 data-psg-cover="{{ article.featured_image|cover_image_badge }}"
+                 alt="{{ article.featured_image_alt or article.title }}"
+                 loading="{% if is_initial is defined and is_initial and loop.index <= 3 %}eager{% else %}lazy{% endif %}">
+            {% else %}
+            <div class="bbc-cat-img-placeholder"><span>IMOLE</span></div>
+            {% endif %}
+            {% if article.has_video %}
+            <span class="bbc-sr-play-badge" aria-label="Contains video">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+            </span>
+            {% endif %}
+        </div>
+        <div class="bbc-sr-copy">
+            {% if article.is_active_breaking %}
+            <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+            {% endif %}
+            <h2 class="bbc-sr-headline">{{ article.title }}</h2>
+            {% set _excerpt = article.get_excerpt(165) %}
+            {% if _excerpt %}
+            <p class="bbc-sr-summary">{{ _excerpt | safe }}</p>
+            {% endif %}
+            <div class="bbc-sr-meta">
+                {% if article.published_at %}
+                <time datetime="{{ article.published_at.isoformat() }}">{{ bbc_search_date(article.published_at) }}</time>
+                {% endif %}
+            </div>
+        </div>
+    </a>
+</article>
+{% endfor %}

@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+{% block title %}Terms of Service{% endblock %}
+{% block content %}
+<div class="page-prose" data-reveal>
+    <h1>Terms of Service</h1>
+    <p class="page-updated">Last updated: {{ current_year }}</p>
+    <p>These Terms govern your use of {{ site_url }} (the "Site"), operated by {{ site_name }}. By accessing or using the Site, you agree to these Terms.</p>
+
+    <h2>Intellectual Property</h2>
+    <p>Stories, photographs, graphics, and multimedia published on the Site are protected by copyright and remain the property of {{ site_name }} or the credited rights holder. Short excerpts may be quoted with attribution and a direct link back to the original article.</p>
+
+    <h2>Accounts &amp; Community Conduct</h2>
+    <p>You are responsible for activity under your account. Reader comments must be lawful and respectful; we reserve the right to moderate or remove abusive comments and suspend accounts that violate our standards. Comments express the views of their authors, not of {{ site_name }}.</p>
+
+    <h2>Advertising</h2>
+    <p>Sponsored placements and advertisements are clearly distinguished from editorial reporting and do not constitute an endorsement by {{ site_name }}.</p>
+
+    <h2>Contact</h2>
+    <p><a href="mailto:{{ site_email }}">{{ site_email }}</a> &middot; <a href="{{ url_for('main.contact') }}">Contact page</a></p>
+</div>
+{% endblock %}

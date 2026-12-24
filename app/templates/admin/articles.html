@@ -1,0 +1,309 @@
+{% extends 'admin/base_admin.html' %}
+
+{% block title %}All Stories{% endblock %}
+{% block page_title %}Stories Desk{% endblock %}
+
+{% block topbar_actions %}
+{% if current_user.role in ('superadmin', 'admin', 'editor') %}
+<button type="button" class="nr-btn nr-btn--dark nr-btn--sm" id="sanitize-stories-btn" onclick="sanitizeExistingStories(this)">Clean Boilerplate</button>
+<a href="{{ url_for('admin.export_articles_csv') }}" class="nr-btn nr-btn--sm">Export CSV ↓</a>
+{% endif %}
+<a href="{{ url_for('admin.new_article') }}" class="nr-btn nr-btn--primary">+ Write New Story</a>
+{% endblock %}
+
+{% block content %}
+
+<!-- Status Filter Tabs -->
+<div class="nr-tabs">
+    <a href="{{ url_for('admin.articles') }}" class="nr-tab {% if not current_status %}is-active{% endif %}">
+        All <span class="nr-tab-count">{{ status_counts.all }}</span>
+    </a>
+    <a href="{{ url_for('admin.articles', status='published') }}" class="nr-tab {% if current_status == 'published' %}is-active{% endif %}">
+        Published <span class="nr-tab-count">{{ status_counts.published }}</span>
+    </a>
+    <a href="{{ url_for('admin.articles', status='draft') }}" class="nr-tab {% if current_status == 'draft' %}is-active{% endif %}">
+        Drafts <span class="nr-tab-count">{{ status_counts.draft }}</span>
+    </a>
+    <a href="{{ url_for('admin.articles', status='review') }}" class="nr-tab {% if current_status == 'review' %}is-active{% endif %}">
+        In Review <span class="nr-tab-count">{{ status_counts.review }}</span>
+    </a>
+    <a href="{{ url_for('admin.articles', status='ready') }}" class="nr-tab {% if current_status == 'ready' %}is-active{% endif %}">
+        Scheduled <span class="nr-tab-count">{{ status_counts.ready }}</span>
+    </a>
+</div>
+
+<!-- Filter & Search Form -->
+<form method="GET" action="{{ url_for('admin.articles') }}" class="nr-filter-bar">
+    {% if current_status %}<input type="hidden" name="status" value="{{ current_status }}">{% endif %}
+    <input type="search" name="search" class="nr-input" style="min-width:240px;flex:1;max-width:360px;"
+           placeholder="Search story headline..." value="{{ current_search }}">
+    <select aria-label="Filter by desk" name="category" class="nr-select" data-auto-submit>
+        <option value="">All News Desks</option>
+        {% for cat in categories %}
+        <option value="{{ cat.id }}" {% if current_category == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+        {% endfor %}
+    </select>
+    {% if authors %}
+    <select aria-label="Filter by author" name="author" class="nr-select" data-auto-submit>
+        <option value="">All Journalists</option>
+        {% for auth in authors %}
+        <option value="{{ auth.id }}" {% if current_author == auth.id %}selected{% endif %}>{{ auth.name }}</option>
+        {% endfor %}
+    </select>
+    {% endif %}
+    <button type="submit" class="nr-btn nr-btn--dark">Filter</button>
+    {% if current_search or current_category or current_author or current_status %}
+    <a href="{{ url_for('admin.articles') }}" class="nr-btn">Reset</a>
+    {% endif %}
+</form>
+
+<!-- Bulk Form (NO nested forms inside!) -->
+<form method="POST" action="{{ url_for('admin.bulk_action') }}" id="bulk-form" data-async-manual="1">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="nr-card">
+        <!-- Bulk Action Toolbar -->
+        <div class="nr-card-head" style="background:var(--nr-surface-alt);flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+                <select aria-label="Bulk action" name="action" id="bulk-action-select" class="nr-select">
+                    <option value="">Bulk Action...</option>
+                    <option value="publish">Publish Selected</option>
+                    <option value="unpublish">Unpublish (Move to Draft)</option>
+                    <option value="category">Move to Desk</option>
+                    <option value="delete">Delete Permanently</option>
+                </select>
+                <select aria-label="New desk" name="new_category" id="bulk-cat-select" class="nr-select" style="display:none;">
+                    {% for cat in categories %}
+                    <option value="{{ cat.id }}">{{ cat.name }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="nr-btn nr-btn--sm nr-btn--dark">Apply</button>
+            </div>
+            <span style="font-size:0.78rem;font-weight:700;color:var(--nr-ink-muted);font-variant-numeric:tabular-nums;">
+                Showing {{ articles.items|length }} of {{ "{:,}".format(articles.total) }} stories
+            </span>
+        </div>
+
+        <div class="nr-table-wrap">
+            <table class="nr-table nr-table--responsive">
+                <thead>
+                    <tr>
+                        <th style="width:36px;"><input type="checkbox" id="select-all-cb" aria-label="Select all stories"></th>
+                        <th>Story</th>
+                        <th>Desk</th>
+                        <th>Status</th>
+                        <th>Engagement</th>
+                        <th>Published</th>
+                        <th style="text-align:right;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for art in articles.items %}
+                    {% set st = article_stats.get(art.id, {}) %}
+                    <tr>
+                        <td data-label="Select"><input type="checkbox" name="article_ids" value="{{ art.id }}" class="row-cb" aria-label="Select story"></td>
+                        <td data-label="Story" style="max-width:440px;">
+                            <div style="display:flex;align-items:center;gap:0.75rem;">
+                                {% if art.featured_image %}
+                                <img src="{{ art.featured_image }}" alt="" class="nr-table-thumb" loading="lazy">
+                                {% endif %}
+                                <div style="min-width:0;">
+                                    <a href="{{ url_for('admin.edit_article', article_id=art.id) }}" style="font-weight:600;color:var(--nr-ink);text-decoration:none;display:block;line-height:1.35;">
+                                        {% if art.is_breaking %}<span class="nr-badge nr-badge--breaking" style="margin-right:0.35rem;">Breaking</span>{% endif %}
+                                        {{ art.title }}
+                                    </a>
+                                    <div style="font-size:0.74rem;color:var(--nr-ink-muted);margin-top:0.2rem;display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                                        <span>By {{ art.author.name if art.author else 'Staff' }}</span>
+                                        {% if art.is_featured %}<span class="nr-badge nr-badge--hero" style="padding:0.06rem 0.42rem;font-size:0.66rem;">Hero</span>{% endif %}
+                                        {% if art.is_editors_pick %}<span class="nr-badge nr-badge--spotlight" style="padding:0.06rem 0.42rem;font-size:0.66rem;">Spotlight</span>{% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                        <td data-label="Desk"><span class="nr-badge nr-badge--draft">{{ art.category.name if art.category else 'General' }}</span></td>
+                        <td data-label="Status"><span class="nr-badge nr-badge--{{ art.status }}">{{ art.status }}</span>
+                            {% if art.status == 'scheduled' and art.publish_at %}<small>{{ art.publish_at.strftime('%d %b %H:%M UTC') }}</small>{% endif %}
+                            {% if art.status == 'ready' %}<small>On hold · reschedule in editor</small>{% endif %}
+                        </td>
+                        <td data-label="Engagement" style="white-space:nowrap;font-size:0.78rem;color:var(--nr-ink-muted);font-variant-numeric:tabular-nums;">
+                            {{ st.get('views', 0) }} views &middot; {{ st.get('likes', 0) }} likes &middot; {{ st.get('comments', 0) }} cmts
+                        </td>
+                        <td data-label="Published" style="white-space:nowrap;font-size:0.78rem;color:var(--nr-ink-muted);font-variant-numeric:tabular-nums;">
+                            {{ (art.published_at or art.created_at)|timeago }}
+                        </td>
+                        <td data-label="Actions" style="text-align:right;white-space:nowrap;">
+                            <a href="{{ url_for('admin.edit_article', article_id=art.id) }}" class="nr-btn nr-btn--sm">Edit</a>
+                            {% if art.status == 'published' %}
+                                <a href="{{ url_for('main.article', slug=art.slug) }}" target="_blank" rel="noopener" class="nr-btn nr-btn--sm">View ↗</a>
+                                {% if current_user.can_publish(art) %}
+                                <button type="button" class="nr-btn nr-btn--sm"
+                                        data-action-url="{{ url_for('admin.unpublish', article_id=art.id) }}"
+                                        data-confirm="Move this story back to draft?"
+                                        onclick="runRowAction(this)">Unpublish</button>
+                                {% endif %}
+                            {% elif current_user.can_publish(art) %}
+                                <button type="button" class="nr-btn nr-btn--sm nr-btn--success"
+                                        data-action-url="{{ url_for('admin.publish', article_id=art.id) }}"
+                                        data-confirm="Publish this story live immediately?"
+                                        onclick="runRowAction(this)">Publish</button>
+                            {% endif %}
+                            {% if current_user.can_delete(art) %}
+                            <button type="button" class="nr-btn nr-btn--sm nr-btn--danger"
+                                    data-action-url="{{ url_for('admin.delete_article', article_id=art.id) }}"
+                                    data-title="{{ art.title }}"
+                                    onclick="deleteStoryRow(this)">Delete</button>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" style="text-align:center;padding:2.5rem;color:var(--nr-ink-muted);">
+                            No stories match your current filters.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        {% if articles.pages > 1 %}
+        <div class="nr-pagination">
+            <span>Page {{ articles.page }} of {{ articles.pages }}</span>
+            <div class="nr-page-btns">
+                {% if articles.has_prev %}
+                <a href="{{ url_for('admin.articles', page=articles.prev_num, status=current_status, category=current_category, author=current_author, search=current_search) }}" class="nr-btn nr-btn--sm">&larr; Previous</a>
+                {% endif %}
+                {% if articles.has_next %}
+                <a href="{{ url_for('admin.articles', page=articles.next_num, status=current_status, category=current_category, author=current_author, search=current_search) }}" class="nr-btn nr-btn--sm">Next &rarr;</a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</form>
+
+<!-- Standalone Row Action Form (Prevents Nested Form HTML Bug!) -->
+<form method="POST" id="row-action-form" style="display:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+</form>
+
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'select-all-cb') {
+        const checked = e.target.checked;
+        document.querySelectorAll('.row-cb').forEach(cb => { cb.checked = checked; });
+    } else if (e.target && e.target.id === 'bulk-action-select') {
+        const bulkCat = document.getElementById('bulk-cat-select');
+        if (bulkCat) bulkCat.style.display = e.target.value === 'category' ? 'inline-block' : 'none';
+    }
+});
+
+document.addEventListener('submit', async (e) => {
+    const form = e.target;
+    if (!form || form.id !== 'bulk-form') return;
+    e.preventDefault();
+    const bulkSel = document.getElementById('bulk-action-select');
+    const act = bulkSel ? bulkSel.value : '';
+    if (!act) {
+        if (window.nrToast) window.nrToast('Choose a bulk action first.', 'warning');
+        return;
+    }
+    const checkedBoxes = Array.from(form.querySelectorAll('.row-cb:checked'));
+    if (!checkedBoxes.length) {
+        if (window.nrToast) window.nrToast('Select at least one story.', 'warning');
+        return;
+    }
+    if (act === 'delete') {
+        const ok = await window.psgAdminConfirm(
+            `Permanently delete ${checkedBoxes.length} selected ${checkedBoxes.length === 1 ? 'story' : 'stories'}? This cannot be undone.`,
+            { danger: true, title: 'Delete selected stories?', confirmLabel: 'Delete' }
+        );
+        if (!ok) return;
+    }
+    const rows = checkedBoxes.map(cb => cb.closest('tr')).filter(Boolean);
+    await window.psgAdminSubmit(form, {
+        submitter: e.submitter || form.querySelector('button[type="submit"]'),
+        targetRows: rows,
+        isDelete: act === 'delete',
+    });
+});
+
+async function runRowAction(btn) {
+    if (btn.dataset.confirm) {
+        const ok = await window.psgAdminConfirm(btn.dataset.confirm, { url: btn.dataset.actionUrl });
+        if (!ok) return;
+    }
+    const f = document.getElementById('row-action-form');
+    f.action = btn.dataset.actionUrl;
+    await window.psgAdminSubmit(f, {
+        submitter: btn,
+        targetRow: btn.closest('tr'),
+        isDelete: false,
+    });
+}
+
+async function deleteStoryRow(btn) {
+    const ok = await window.psgAdminConfirm(
+        `Permanently delete "${btn.dataset.title}"? This cannot be undone.`,
+        { danger: true, title: 'Delete story?', confirmLabel: 'Delete' }
+    );
+    if (!ok) return;
+    const f = document.getElementById('row-action-form');
+    f.action = btn.dataset.actionUrl;
+    await window.psgAdminSubmit(f, {
+        submitter: btn,
+        targetRow: btn.closest('tr'),
+        isDelete: true,
+    });
+}
+
+async function sanitizeExistingStories(btn) {
+    const ok = await window.psgAdminConfirm(
+        'Scrub rival publisher WhatsApp promos, copyright/casino footers, broken JS video notes, raw JUST IN:/BREAKING: headline prefixes, and noisy topic tags across stored stories?',
+        { title: 'Clean story boilerplate & tags?', confirmLabel: 'Clean Now' }
+    );
+    if (!ok) return;
+
+    const endpoint = {{ url_for('admin.sanitize_existing_articles') | tojson }};
+    const csrf = document.querySelector('meta[name="studio-csrf"]')?.content || {{ csrf_token() | tojson }};
+    const origText = btn ? btn.textContent : 'Clean Boilerplate';
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Cleaning...';
+    }
+    try {
+        const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+            body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) throw new Error(data.error || 'Cleanup failed.');
+        if (window.nrToast) {
+            if (data.cleaned_articles > 0) {
+                window.nrToast(
+                    `Cleaned ${data.cleaned_articles} story(ies) — ${data.blocks_removed} footer/promo block(s), ${data.titles_cleaned} prefix(es), ${data.tags_cleaned} tag set(s).`,
+                    'success'
+                );
+            } else {
+                window.nrToast(`Checked ${data.scanned} stories — everything is already clean!`, 'success');
+            }
+        }
+        if (data.cleaned_articles > 0 && typeof window.psgAdminRefresh === 'function') {
+            await window.psgAdminRefresh(window.location.href, { preserveScroll: true });
+        }
+    } catch (err) {
+        if (window.nrToast) window.nrToast(err.message || 'Story cleanup failed.', 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = origText;
+        }
+    }
+}
+</script>
+{% endblock %}

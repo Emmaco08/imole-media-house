@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+{% block title %}My account{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static',filename='css/library.css',v=1) }}">{% endblock %}
+{% macro icon(key) %}
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<path d="{{ {
+'saved':'M5 3h14v18l-7-5-7 5Z',
+'liked':'M12 21 3 12C-3 4 7 0 12 6C17 0 27 4 21 12Z',
+'comments':'M3 4h18v13H9l-6 4ZM8 9h8m-8 4h4',
+'edit':'m4 16 12-12 4 4-12 12-5 1z M14 6l4 4',
+'search':'M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0M15 15l6 6',
+'arrow':'M4 12h16m-6-6 6 6-6 6',
+'out':'M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5'}[key] }}"/></svg>
+{% endmacro %}
+{% block content %}
+{% set view = request.args.view if request.args.view in ("liked","comments") else "saved" %}
+{% set sections = [('saved','Saved','Saved Stories',saved_articles,'Save a story using the bookmark icon to read it here later.'),
+ ('liked','Liked','Liked',liked_articles,'Tap the heart on a story to keep it in this collection.'),
+ ('comments','Comments','My Comments',comments,'Join the conversation on a story to see your comments here.')] %}
+<div class="my-library">
+    <header class="lib-heading"><h1>My account</h1><a href="{{ url_for('auth.logout') }}">{{ icon('out') }}Sign out</a></header>
+    <div class="lib-layout">
+        <aside class="lib-identity" aria-label="Your profile">
+            <div class="lib-person">
+                <div class="lib-avatar" aria-hidden="true">{% if current_user.avatar %}<img src="{{ current_user.avatar }}" alt="">{% else %}{{ current_user.name[:1]|upper }}{% endif %}</div>
+                <div><span>{{ current_user.get_role_display() }}</span><h2>{{ current_user.name }}</h2><p>{{ current_user.email }}</p></div>
+            </div>
+            {% if current_user.bio %}<p class="lib-bio">{{ current_user.bio }}</p>{% endif %}
+            <div class="lib-actions">
+                <a href="{{ url_for('account.profile') }}">{{ icon('edit') }}Edit profile</a>
+                {% if current_user.is_staff %}<a href="{{ url_for('admin.dashboard') }}">Newsroom Studio {{ icon('arrow') }}</a>{% endif %}
+            </div>
+        </aside>
+        <section class="lib-main" aria-label="Your reading activity">
+            <nav aria-label="My collections">
+                {% for key, label, name, items, hint in sections %}
+                <a href="?view={{ key }}" data-view="{{ key }}" aria-label="{{ name }} ({{ items|length }})" {% if key==view %}aria-current="page"{% endif %}>{{ icon(key) }}{{ label }} <span>{{ items|length }}</span></a>
+                {% endfor %}
+            </nav>
+            {% for key, label, name, items, hint in sections %}
+            <div class="lib-panel" id="lib-{{ key }}" {% if key!=view %}hidden{% endif %}>
+                {% if items %}
+                <div class="lib-tools" hidden>
+                    <label>{{ icon('search') }}<input type="search" aria-label="Search {{ name|lower }}" placeholder="Search {{ name|lower }}"></label>
+                    <select aria-label="Order {{ name|lower }}"><option>Newest first</option><option>Oldest first</option></select>
+                </div>
+                {% if key=='comments' and items|length == 20 %}<p>Showing your 20 latest comments.</p>{% endif %}
+                <div class="lib-list">
+                {% for item in items %}
+                    {% set story = item.article if key=='comments' else item %}
+                    <a class="lib-story" href="{{ url_for('main.article',slug=story.slug) }}{% if key=='comments' %}#comments-section{% endif %}">
+                        <div>
+                            <small><b>{{ story.category.name if story.category else 'News' }}</b> · {{ (item.created_at if key=='comments' else story.published_at)|timeago }}</small>
+                            <h2>{{ story.title }}</h2>
+                            {% if key=='comments' %}<p>{{ item.body }}</p>{% endif %}
+                        </div>
+                        {% if story.featured_image %}<img loading="lazy" alt="" src="{{ story.featured_image }}">{% else %}{{ icon('arrow') }}{% endif %}
+                    </a>
+                {% endfor %}
+                </div>
+                <p role="status" hidden>No matches. Try another word.</p>
+                {% else %}
+                <div class="lib-empty">
+                    {{ icon(key) }}
+                    <h2>No {{ 'saved stories' if key=='saved' else 'liked stories' if key=='liked' else 'comments' }} yet</h2>
+                    <p>{{ hint }}</p>
+                    <a href="{{ url_for('main.index') }}">Explore the latest news {{ icon('arrow') }}</a>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </section>
+    </div>
+</div>
+<script>
+for (const panel of document.querySelectorAll('.lib-panel')) {
+    const tools = panel.querySelector('.lib-tools');
+    if (!tools) continue;
+    tools.hidden = false;
+    const list = panel.querySelector('.lib-list');
+    const rows = [...list.children];
+    tools.querySelector('input').oninput = e => {
+        const term = e.target.value.toLowerCase().trim();
+        rows.forEach(row => row.hidden = !row.textContent.toLowerCase().includes(term));
+        panel.querySelector('[role=status]').hidden = rows.some(row => !row.hidden);
+    };
+    tools.querySelector('select').onchange = e => list.replaceChildren(...(e.target.selectedIndex ? [...rows].reverse() : rows));
+}
+const views = document.querySelectorAll('.lib-main nav a');
+function switchCollection() {
+    const key = new URLSearchParams(location.search).get('view');
+    const current = [...views].find(a => a.dataset.view === key) || views[0];
+    for (const link of views) {
+        if (current === link) link.setAttribute('aria-current','page');
+        else link.removeAttribute('aria-current');
+        document.getElementById('lib-'+link.dataset.view).hidden = current !== link;
+    }
+}
+views.forEach(link => link.onclick = event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    history.pushState(null,'',link.href);
+    switchCollection();
+});
+window.addEventListener('popstate',switchCollection);
+</script>
+{% endblock %}

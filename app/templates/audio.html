@@ -1,0 +1,251 @@
+{% extends 'base.html' %}
+{% from 'partials/ad_slot.html' import bbc_ad_slot with context %}
+{% block title %}Audio &amp; Daily News Podcasts{% endblock %}
+{% block seo %}
+{%- set _audio_desc = 'Listen to ' ~ site_name ~ ' Audio — daily news roundups and studio podcast conversations covering Nigeria, Africa, and global affairs.' -%}
+<meta name="description" content="{{ _audio_desc }}">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta property="og:site_name" content="{{ site_name }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Audio &amp; Daily News Podcasts | {{ site_name }}">
+<meta property="og:description" content="{{ _audio_desc }}">
+<meta property="og:url" content="{{ canonical }}">
+<meta property="og:image" content="{{ site_url }}{{ url_for('main.og_site_jpeg', v='5') }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="en_GB">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Audio &amp; Daily News Podcasts | {{ site_name }}">
+<meta name="twitter:description" content="{{ _audio_desc }}">
+<meta name="twitter:image" content="{{ site_url }}{{ url_for('main.og_site_jpeg', v='5') }}">
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "PodcastSeries",
+    "name": {{ (site_name ~ ' Audio') | tojson }},
+    "description": {{ _audio_desc | tojson }},
+    "url": {{ canonical | tojson }},
+    "inLanguage": "en",
+    "publisher": {"@id": {{ (site_url ~ '/#publisher') | tojson }}}
+}
+</script>
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Home", "item": {{ (site_url ~ '/') | tojson }}},
+        {"@type": "ListItem", "position": 2, "name": "Audio", "item": {{ canonical | tojson }}}
+    ]
+}
+</script>
+{% endblock %}
+{% block content %}
+<div class="bbc-audio-page">
+    <!-- Minimal BBC Sounds Monochrome Studio Hero -->
+    <section class="bbc-audio-hero" aria-label="Imole Media House Audio & Broadcast Podcasts">
+        <div class="psg-container">
+            <div class="bbc-audio-hero-head">
+                <div class="bbc-audio-hero-copy">
+                    <div class="bbc-audio-kicker">
+                        <span class="bbc-audio-brand-tiles" aria-hidden="true"><span>P</span><span>S</span><span>G</span></span>
+                        <span class="bbc-audio-brand-tag">AUDIO</span>
+                    </div>
+                    <h1>The listening room</h1>
+                    <p>Listen to the daily roundup or choose a story below.</p>
+                </div>
+                {% if audio_briefing %}
+                <button type="button" class="bbc-audio-playall" id="audio-play-all-btn" hidden>
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
+                    <span>Play Daily Show</span>
+                </button>
+                {% endif %}
+            </div>
+
+            {% if audio_briefing %}
+            <div class="bbc-audio-deck-wrap">
+                {% set audio_hub = true %}
+                {% set is_roundup = true %}
+                {% include 'partials/player.html' %}
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- BBC Desk Filter Strip -->
+    <nav class="bbc-audio-desks" aria-label="Filter audio by news desk">
+        <div class="psg-container bbc-audio-desks-inner">
+            <a href="{{ url_for('main.audio') }}" class="bbc-audio-desk-link{% if not active_desk %} is-active{% endif %}">All</a>
+            {% for desk in audio_desks %}
+            <a href="{{ url_for('main.audio', desk=desk.slug) }}" class="bbc-audio-desk-link{% if active_desk == desk.slug %} is-active{% endif %}">{{ desk.name }}</a>
+            {% endfor %}
+        </div>
+    </nav>
+
+    {{ bbc_ad_slot('audio', 'ad-audio') }}
+
+    {% if original_podcasts %}
+    <section class="psg-container orig-pods-section" aria-label="Original Newsroom Podcasts">
+        <div class="orig-pods-head">
+            <div>
+                <span class="orig-pods-eyebrow">Studio Originals</span>
+                <h2>Original Audio &amp; Video Podcasts</h2>
+            </div>
+            <div class="orig-pods-filters" role="group" aria-label="Filter original podcasts">
+                <button type="button" class="orig-pod-filter is-active" onclick="filterOrigPods('all', this)">All</button>
+                <button type="button" class="orig-pod-filter" onclick="filterOrigPods('audio', this)">Audio</button>
+                <button type="button" class="orig-pod-filter" onclick="filterOrigPods('video', this)">Video</button>
+            </div>
+        </div>
+
+        <div class="orig-pods-grid" id="orig-pods-grid">
+            {% for ep in original_podcasts %}
+            <article class="orig-pod-card" data-orig-type="{{ ep.media_type }}">
+                <a href="{{ url_for('main.podcast_detail', slug=ep.slug) }}" class="orig-pod-thumb">
+                    {% if ep.cover_image %}
+                    <img src="{{ ep.cover_image }}" alt="{{ ep.title }}" loading="lazy">
+                    {% else %}
+                    <div class="orig-pod-thumb-fallback" aria-hidden="true"><span>P</span><span>S</span><span>G</span></div>
+                    {% endif %}
+                    <span class="orig-pod-badge{{ ' orig-pod-badge--vid' if ep.media_type == 'video' else '' }}">
+                        {{ 'Video Podcast' if ep.media_type == 'video' else 'Studio Audio' }}
+                    </span>
+                    {% if ep.media_type == 'video' %}
+                    <span class="orig-pod-vid-medallion" aria-hidden="true">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
+                    </span>
+                    {% else %}
+                    <span class="orig-pod-eq-overlay" aria-hidden="true">
+                        <span class="voice-eq"><i></i><i></i><i></i></span>
+                        <span>Playing</span>
+                    </span>
+                    {% endif %}
+                    <span class="orig-pod-dur"{% if not ep.duration_label %} hidden{% endif %}>{{ ep.duration_label or '' }}</span>
+                </a>
+
+                <div class="orig-pod-body">
+                    <div class="orig-pod-meta">
+                        <span class="orig-pod-show">{{ ep.show_name or 'Imole Originals' }}</span>
+                        {% if ep.category %}
+                        <span aria-hidden="true">&middot;</span>
+                        <span>{{ ep.category.name }}</span>
+                        {% endif %}
+                    </div>
+                    <h3>
+                        <a href="{{ url_for('main.podcast_detail', slug=ep.slug) }}">{{ ep.title }}</a>
+                    </h3>
+                    {% if ep.host_names %}
+                    <div class="orig-pod-hosts">With {{ ep.host_names }}</div>
+                    {% endif %}
+
+                    <div class="orig-pod-actions">
+                        {% if ep.media_type == 'audio' %}
+                        <button type="button"
+                                class="orig-pod-playbtn"
+                                data-orig-audio-btn="1"
+                                data-orig-id="{{ ep.id }}"
+                                data-orig-url="{{ ep.media_url }}"
+                                data-orig-title="{{ ep.title }}"
+                                data-orig-show="{{ ep.show_name or 'Imole Originals' }}"
+                                data-orig-hosts="{{ ep.host_names or '' }}"
+                                data-orig-duration="{{ ep.duration_seconds or 0 }}"
+                                data-orig-cover="{{ ep.cover_image or '' }}"
+                                data-orig-detail-url="{{ url_for('main.podcast_detail', slug=ep.slug) }}"
+                                aria-pressed="false">
+                            <svg class="ep-ico-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
+                            <svg class="ep-ico-pause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4.5" height="16" rx="1"/><rect x="13.5" y="4" width="4.5" height="16" rx="1"/></svg>
+                            <span class="orig-btn-label">Listen</span>
+                        </button>
+                        <a href="{{ url_for('main.podcast_detail', slug=ep.slug) }}" class="orig-pod-detail-link">Episode &rarr;</a>
+                        {% else %}
+                        <a href="{{ url_for('main.podcast_detail', slug=ep.slug) }}" class="orig-pod-watchbtn orig-pod-watchbtn--vid">
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
+                            <span>Watch</span>
+                        </a>
+                        <a href="{{ url_for('main.podcast_detail', slug=ep.slug) }}" class="orig-pod-detail-link">Show notes &rarr;</a>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if ep.media_type == 'audio' %}
+                <div class="orig-pod-progress" aria-hidden="true">
+                    <span class="orig-pod-progress-fill"></span>
+                </div>
+                {% endif %}
+            </article>
+            {% endfor %}
+        </div>
+    </section>
+    <script>
+    function filterOrigPods(type, btn) {
+        document.querySelectorAll('.orig-pod-filter').forEach(b => b.classList.toggle('is-active', b === btn));
+        document.querySelectorAll('#orig-pods-grid .orig-pod-card').forEach(c => {
+            c.style.display = (type === 'all' || c.dataset.origType === type) ? 'flex' : 'none';
+        });
+    }
+    </script>
+    {% endif %}
+
+    <section class="psg-container bbc-audio-queue" aria-label="Story deep-dive podcasts">
+        <div class="bbc-audio-queue-head">
+            <label class="queue-option"><input type="checkbox" id="auto-next" checked> Continuous play</label>
+            <h2>{% if active_desk %}{{ active_desk|title }} Episodes{% else %}Latest AI Newsroom Episodes{% endif %}</h2>
+        </div>
+
+        <ol class="audio-ep-list">
+            {% for item in audio_briefing %}
+            <li class="audio-ep-card" data-ep-index="{{ loop.index0 }}">
+                <div class="audio-ep-thumb">
+                    {% if item.image %}
+                    <img src="{{ item.image }}" alt="{{ item.title }}" loading="lazy">
+                    {% else %}
+                    <div class="audio-ep-thumb-fallback" aria-hidden="true"><span>P</span><span>S</span><span>G</span></div>
+                    {% endif %}
+                    <span class="audio-ep-eq-overlay" aria-hidden="true">
+                        <span class="voice-eq"><i></i><i></i><i></i></span>
+                    </span>
+                    <span class="audio-ep-dur-pill" hidden></span>
+                </div>
+
+                <div class="audio-ep-body">
+                    <div class="audio-ep-meta">
+                        <span class="audio-ep-cat">{{ item.category }}</span>
+                        {% if item.published_ago %}
+                        <span class="audio-ep-sep" aria-hidden="true">&middot;</span>
+                        <span class="audio-ep-time">{{ item.published_ago }}</span>
+                        {% endif %}
+                    </div>
+                    <h3 id="headline-{{ loop.index }}">
+                        <a href="{{ url_for('main.article', slug=item.slug) }}">{{ item.title }}</a>
+                    </h3>
+                    <p>{{ item.summary }}</p>
+                    <div class="audio-ep-actions">
+                        <button type="button"
+                                class="audio-ep-playbtn"
+                                data-track="{{ loop.index0 }}"
+                                aria-pressed="false"
+                                aria-describedby="headline-{{ loop.index }}">
+                            <svg class="ep-ico-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
+                            <svg class="ep-ico-pause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4.5" height="16" rx="1"/><rect x="13.5" y="4" width="4.5" height="16" rx="1"/></svg>
+                            <span class="ep-btn-label">Listen</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="audio-ep-progress" aria-hidden="true">
+                    <span class="audio-ep-progress-fill"></span>
+                </div>
+            </li>
+            {% else %}
+            <li class="audio-ep-empty">
+                <p>No episodes available in this section yet.</p>
+            </li>
+            {% endfor %}
+        </ol>
+        {% if audio_briefing %}
+        <button type="button" id="more-episodes" class="queue-more">More episodes</button>
+        <p id="queue-state" role="status"></p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

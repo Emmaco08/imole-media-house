@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+{% from 'partials/brand_logo.html' import psg_logo %}
+{% block title %}Newsroom Access Invitation{% endblock %}
+
+{% block content %}
+<div class="bbc-auth-screen invitation">
+    <div class="bbc-auth-container"><div class="bbc-auth-panel">
+        <a class="account-mark" href="{{ url_for('main.index') }}" aria-label="{{ site_name }}" style="display:inline-flex;align-items:center;gap:0.5rem;text-decoration:none;">
+            {{ psg_logo(variant='dark', size='md', show_motto=false, show_wordmark=true) }}
+        </a>
+            {% if state == 'valid' and invite %}
+                {% if invite.is_bootstrap %}
+                <span class="bbc-invite-state-tag" style="background:rgba(200,16,46,0.12);color:#c8102e;">One-Time Founder Setup</span>
+                <h1 class="bbc-auth-title">Claim Super Administrator Access</h1>
+                <p>Enter your name and email address below to activate your {{ site_name }} Super Administrator account and open the Newsroom Studio. This cryptographic link works strictly once.</p>
+                <form method="post" style="display:flex;flex-direction:column;gap:0.85rem;margin-top:0.75rem;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div style="text-align:left;">
+                        <label for="boot-name" style="display:block;font-size:0.78rem;font-weight:700;margin-bottom:0.25rem;">Full Name</label>
+                        <input id="boot-name" type="text" name="name" value="Imole Chief Editor" required style="width:100%;padding:0.7rem 0.85rem;border:1.5px solid var(--border-color,#d4d4d4);border-radius:4px;font-size:0.95rem;background:var(--bg-primary,#fff);color:var(--text-primary,#0d0d0d);">
+                    </div>
+                    <div style="text-align:left;">
+                        <label for="boot-email" style="display:block;font-size:0.78rem;font-weight:700;margin-bottom:0.25rem;">Super Administrator Email</label>
+                        <input id="boot-email" type="email" name="email" value="{{ invite.bootstrap_default_email }}" placeholder="ojasopeproduction@gmail.com" required style="width:100%;padding:0.7rem 0.85rem;border:1.5px solid var(--border-color,#d4d4d4);border-radius:4px;font-size:0.95rem;background:var(--bg-primary,#fff);color:var(--text-primary,#0d0d0d);">
+                    </div>
+                    <button class="bbc-auth-primary-btn" type="submit">Activate Superadmin &amp; Open Studio</button>
+                </form>
+                {% else %}
+                <h1 class="bbc-auth-title">Join the newsroom as {{ invite.role_display }}</h1>
+                <p>Verify the email address that received this invitation. Access starts when you accept.</p>
+                {% if not current_user.is_authenticated %}
+                <a class="bbc-auth-primary-btn" href="{{ url_for('auth.login', next=invite_path) }}">Sign in to continue</a>
+                {% elif not current_user.email_verified or current_user.email|lower != invite.recipient or current_user.is_staff %}
+                <p>Signed in as {{ current_user.email }}. Switch to the invited reader account using an email code.</p>
+                <a class="bbc-auth-primary-btn" href="{{ url_for('auth.logout', next=url_for('auth.login', next=invite_path)) }}">Switch account</a>
+                {% else %}
+                <p>{{ current_user.email }}</p>
+                <form method="post">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="bbc-auth-primary-btn" type="submit">Accept invitation</button>
+                </form>
+                {% endif %}
+                {% endif %}
+            {% elif state == 'used' %}
+                <div class="bbc-invite-state-box">
+                    <span class="bbc-invite-state-tag">Already Redeemed</span>
+                    <h1 class="bbc-auth-title">This one-time link has already been used</h1>
+                    <p class="bbc-auth-lead">
+                        For newsroom security, every invitation link works strictly once. Ask a Super Administrator or Administrator to generate a new invite link from Team &amp; Users.
+                    </p>
+                    <a href="{{ url_for('main.index') }}" class="bbc-auth-primary-btn" style="text-decoration:none;">
+                        <span class="bbc-btn-text-label">Return to {{ site_name }}</span>
+                    </a>
+                </div>
+
+            {% elif state == 'expired' %}
+                <div class="bbc-invite-state-box">
+                    <span class="bbc-invite-state-tag">Expired</span>
+                    <h1 class="bbc-auth-title">This invitation link has expired</h1>
+                    <p class="bbc-auth-lead">
+                        The time window on this link has closed. Please request a fresh invitation link from an administrator.
+                    </p>
+                    <a href="{{ url_for('main.index') }}" class="bbc-auth-primary-btn" style="text-decoration:none;">
+                        <span class="bbc-btn-text-label">Return to {{ site_name }}</span>
+                    </a>
+                </div>
+
+            {% else %}
+                <div class="bbc-invite-state-box">
+                    <span class="bbc-invite-state-tag">Invalid Link</span>
+                    <h1 class="bbc-auth-title">Invitation not found</h1>
+                    <p class="bbc-auth-lead">
+                        This invitation link is invalid or has been revoked by a newsroom administrator.
+                    </p>
+                    <a href="{{ url_for('main.index') }}" class="bbc-auth-primary-btn" style="text-decoration:none;">
+                        <span class="bbc-btn-text-label">Return to {{ site_name }}</span>
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+
+    </div>
+</div>
+{% endblock %}

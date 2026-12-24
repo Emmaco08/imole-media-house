@@ -1,0 +1,8 @@
+{% extends 'base.html' %}
+{% block title %}Edit profile{% endblock %}
+{% block content %}
+<div class="psg-container profile-page">
+<a href="{{ url_for('account.dashboard') }}">← My account</a>
+{% include 'partials/profile_form.html' %}
+</div>
+{% endblock %}

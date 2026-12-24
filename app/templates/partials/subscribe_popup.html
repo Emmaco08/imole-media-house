@@ -1,0 +1,252 @@
+{% from 'partials/brand_logo.html' import psg_logo %}
+{%- set _pop_headline = site_settings.get('subscribe_popup_headline') or 'Get the day’s biggest stories first' -%}
+{%- set _pop_subtext = site_settings.get('subscribe_popup_subtext') or 'Choose the topics you follow and get free updates from our newsroom.' -%}
+{%- set _pop_delay = (site_settings.get('subscribe_popup_delay_sec') or '18') | int -%}
+
+<!-- Newsletter invitation -->
+<div class="bbc-sub-modal" id="psg-sub-popup" inert aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="psg-sub-popup-title">
+    <div class="bbc-sub-backdrop" data-sub-close></div>
+    <div class="bbc-sub-dialog" tabindex="-1">
+        <div class="bbc-sub-topbar">
+            <svg class="brief-orbit" aria-hidden="true" width="234" height="234" viewBox="-110 -110 220 220" fill="none">
+                <g stroke="currentColor" stroke-width="0.8">
+                    <circle r="91"/>
+                    {% for radius in [18,36,54,70,82,89] %}
+                    <ellipse rx="{{ radius }}" ry="91"/>
+                    {% endfor %}
+                    {% for y in [-80,-60,-40,-20,0,20,40,60,80] %}
+                    <path d="M-{{ (8281-y*y)**0.5 }} {{ y }}H{{ (8281-y*y)**0.5 }}"/>
+                    {% endfor %}
+                </g>
+                <g class="brief-route" transform="rotate(-24)" stroke="#ff5a64" stroke-width="1.6">
+                    <ellipse rx="109" ry="39"/>
+                    <circle cx="77" cy="-27.6" r="3" fill="#ff5a64"/>
+                </g>
+            </svg>
+            <span class="bbc-sub-brand-mini">
+                <span class="bbc-sub-tile">P</span><span class="bbc-sub-tile">S</span><span class="bbc-sub-tile">G</span>
+                <span class="bbc-sub-kicker">Newsletters</span>
+            </span>
+            <button type="button" class="bbc-sub-close" data-sub-close aria-label="Close subscribe popup"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+        </div>
+
+        <!-- Form State -->
+        <div class="bbc-sub-body" id="psg-sub-form-view">
+            <h2 class="bbc-sub-heading" id="psg-sub-popup-title">{{ _pop_headline }}</h2>
+            <p class="bbc-sub-copy">{{ _pop_subtext }}</p>
+
+            <div id="psg-sub-error" class="bbc-auth-alert bbc-auth-alert--error" hidden role="alert"></div>
+
+            <form id="psg-sub-popup-form" class="bbc-sub-form" novalidate>
+                <label for="psg-pop-email">Email address</label>
+                <div class="bbc-sub-inputs">
+                    <input type="email" id="psg-pop-email" name="email" required autocomplete="email" placeholder="you@example.com" maxlength="254" aria-label="Email address">
+                </div>
+
+                <details><summary>Choose your topics <span class="brief-count"></span><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m4 7 6 6 6-6"/></svg></summary>
+                <div class="bbc-sub-topics" aria-label="Select topics">
+                    <label class="bbc-topic-pill bbc-topic-pill--sm">
+                        <input type="checkbox" name="topics" value="breaking" checked><span>Breaking</span>
+                    </label>
+                    <label class="bbc-topic-pill bbc-topic-pill--sm">
+                        <input type="checkbox" name="topics" value="nigeria" checked><span>Nigeria</span>
+                    </label>
+                    <label class="bbc-topic-pill bbc-topic-pill--sm">
+                        <input type="checkbox" name="topics" value="business" checked><span>Business</span>
+                    </label>
+                    <label class="bbc-topic-pill bbc-topic-pill--sm">
+                        <input type="checkbox" name="topics" value="world"><span>World</span>
+                    </label>
+                    <label class="bbc-topic-pill bbc-topic-pill--sm">
+                        <input type="checkbox" name="topics" value="sports"><span>Sports</span>
+                    </label>
+                    <label class="bbc-topic-pill bbc-topic-pill--sm">
+                        <input type="checkbox" name="topics" value="technology"><span>Tech</span>
+                    </label>
+                </div>
+
+                </details>
+                <button type="submit" class="bbc-auth-primary-btn" id="psg-pop-submit">
+                    <span>Subscribe for free</span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+                </button>
+            </form>
+
+            <div class="bbc-sub-foot">
+                <span class="bbc-sub-legal">Unsubscribe anytime &middot; <a href="{{ url_for('main.privacy_policy') }}">Privacy</a></span>
+                <button type="button" class="bbc-sub-dismiss-link" data-sub-close>No thanks</button>
+            </div>
+        </div>
+
+        <!-- Verified Confirmation State -->
+        <div class="bbc-sub-body" id="psg-sub-done-view" hidden>
+            <div class="bbc-sub-eyebrow bbc-sub-eyebrow--ok">Subscription confirmed</div>
+            <h2 class="bbc-sub-heading" id="brief-confirm-title">Welcome to the briefing</h2>
+            <p class="bbc-sub-copy" id="psg-sub-done-msg">Thank you for subscribing to {{ site_name }} briefings.</p>
+            <div class="bbc-sub-confirm-actions">
+                <button type="button" class="bbc-auth-primary-btn" data-sub-close>Continue Reading</button>
+                {% if not current_user.is_authenticated %}
+                <a href="{{ url_for('auth.register') }}" class="bbc-auth-secondary-btn">Create a free account</a>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    const MODAL = document.getElementById('psg-sub-popup');
+    if (!MODAL) return;
+
+    const STORAGE_KEY = 'psg_sub_popup_v1';
+    const CSRF_TOKEN = {{ (csrf_token() if (current_user.is_authenticated or config.get('WTF_CSRF_ENABLED')) else '') | tojson }};
+    const SUB_URL = {{ url_for('api.subscribe_newsletter') | tojson }};
+    const AUTO_ENABLED = {{ (subscribe_popup_enabled and newsletter_prompt_allowed()) | tojson }};
+    const BASE_DELAY_SEC = Math.max(8, Number({{ _pop_delay | tojson }}) || 18);
+
+    const form = document.getElementById('psg-sub-popup-form');
+    let previousFocus, previousOverflow;
+    const sheet = MODAL.querySelector('.bbc-sub-dialog');
+    function countTopics() {
+        MODAL.querySelector('.brief-count').textContent = form.querySelectorAll('[name=topics]:checked').length + ' selected';
+    }
+    form.addEventListener('change', countTopics);
+    countTopics();
+    const emailEl = document.getElementById('psg-pop-email');
+    const submitBtn = document.getElementById('psg-pop-submit');
+    const errEl = document.getElementById('psg-sub-error');
+    const formView = document.getElementById('psg-sub-form-view');
+    const doneView = document.getElementById('psg-sub-done-view');
+    const doneMsg = document.getElementById('psg-sub-done-msg');
+
+    let openedOnce = false;
+
+    function getState() {
+        try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch (e) { return {}; }
+    }
+    function setState(patch) {
+        try {
+            const cur = getState();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.assign({}, cur, patch)));
+        } catch (e) {}
+    }
+
+    function openPopup(force) {
+        if (document.querySelector('dialog[open]') || (!force && (Date.now() < window.newsletterResumeAt || document.body.classList.contains('reading') || document.activeElement.matches('input, textarea')))) return;
+        if (!force && (openedOnce || document.hidden)) return;
+        // Do not collide with open command search or mobile drawer
+        if (!force && document.querySelector('.bbc-cmd-overlay.is-open, .bbc-drawer.is-open')) return;
+        previousFocus = document.activeElement;
+        openedOnce = true;
+        window.newsletterShown = true;
+        MODAL.inert = false;
+        MODAL.classList.add('is-open');
+        MODAL.setAttribute('aria-hidden', 'false');
+        previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        sheet.scrollTop = 0;
+        sheet.focus({preventScroll:true});
+        return true;
+    }
+
+    function closePopup(markDismissed) {
+        MODAL.inert = true;
+        MODAL.classList.remove('is-open');
+        MODAL.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = previousOverflow;
+        previousFocus?.focus();
+        if (markDismissed) {
+            setState({ dismissedAt: Date.now() });
+        }
+    }
+
+    // Expose manual opener for header/footer/drawer CTA buttons
+    window.openPsgSubscribePopup = function () {
+        MODAL.setAttribute('aria-labelledby', 'psg-sub-popup-title');
+        formView.hidden = false;
+        doneView.hidden = true;
+        errEl.hidden = true;
+        return openPopup(true);
+    };
+
+    MODAL.querySelectorAll('[data-sub-close]').forEach(btn => {
+        btn.addEventListener('click', () => closePopup(doneView.hidden));
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && MODAL.classList.contains('is-open')) {
+            closePopup(doneView.hidden);
+        }
+    });
+
+    if (form) {
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = (emailEl.value || '').trim().toLowerCase();
+            if (!emailEl.validity.valid || !email) {
+                errEl.textContent = 'Please enter a valid email address.';
+                errEl.hidden = false;
+                emailEl.focus();
+                return;
+            }
+            if (!form.querySelector('[name=topics]:checked')) {
+                form.querySelector('details').open = true;
+                errEl.textContent = 'Choose at least one topic.';
+                errEl.hidden = false;
+                form.querySelector('[name=topics]').focus();
+                return;
+            }
+            errEl.hidden = true;
+            submitBtn.disabled = true;
+            submitBtn.querySelector('span').textContent = 'Subscribing...';
+
+            const topics = Array.from(form.querySelectorAll('input[name="topics"]:checked')).map(c => c.value);
+            try {
+                const res = await fetch(SUB_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+                    body: JSON.stringify({
+                        email: email,
+                        first_name: '',
+                        topics: topics,
+                        source: 'popup',
+                    }),
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) {
+                    errEl.textContent = data.error || 'Could not complete subscription. Please try again.';
+                    errEl.hidden = false;
+                } else {
+                    setState({ subscribed: true, subscribedAt: Date.now() });
+                    doneMsg.textContent = data.message || 'You are now subscribed to our news briefings.';
+                    formView.hidden = true;
+                    doneView.hidden = false;
+                    MODAL.setAttribute('aria-labelledby', 'brief-confirm-title');
+                    sheet.scrollTop = 0;
+                    doneView.querySelector('button').focus({preventScroll:true});
+                }
+            } catch (err) {
+                errEl.textContent = 'Connection issue. Please try again.';
+                errEl.hidden = false;
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.querySelector('span').textContent = 'Subscribe for free';
+            }
+        });
+    }
+
+    document.querySelectorAll('[data-open-newsletter]').forEach(link => {
+        link.addEventListener('click', event => {
+            if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey &&
+                window.openPsgSubscribePopup()) event.preventDefault();
+        });
+    });
+
+    function invite() {
+        const state = getState() || {};
+        if (openedOnce || state.subscribed || Date.now() - state.dismissedAt < 7 * 86400000) return;
+        // A sponsor, keyboard or open drawer can temporarily occupy the screen.
+        if (!openPopup(false)) setTimeout(invite, 2500);
+    }
+    if (AUTO_ENABLED) setTimeout(invite, BASE_DELAY_SEC * 1000);
+})();
+</script>

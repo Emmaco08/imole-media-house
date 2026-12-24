@@ -1,0 +1,163 @@
+<link rel="stylesheet" href="{{ url_for('static',filename='css/flyers.css',v=9) }}">
+<section class="flyer-studio" id="flyer-studio" data-render="{{ url_for('admin.ad_artwork') }}" data-upload="{{ url_for('admin.upload_media') }}">
+    <header>
+        <div class="flyer-identity"><span aria-hidden="true"><svg viewBox="0 0 32 32" width="27" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 6h18v6M5 6v20h18v-6M2 16h12m-4-4 4 4-4 4"/><rect x="18" y="12" width="12" height="8"/></svg></span>
+        <div><h2>Smart Ads</h2><p>Turn a flyer into a campaign. Check the copy and crop before publishing.</p></div></div>
+    </header>
+    <div class="flyer-work">
+        <div class="flyer-settings">
+            <label>Original flyer<input id="flyer-source" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+            <small>JPG, PNG, WebP or GIF · up to 4 MB. Resizing a GIF uses its first frame.</small>
+            <label>Ad size<select id="flyer-size" class="nr-select">
+                {% for size, (w,h) in sizes.items() %}
+                    <option value="{{ size }}" {% if size=="1080x360" %}selected{% endif %}>{{ w }} × {{ h }} · {{ {'1080x360':'Wide animated banner','970x250':'Billboard','728x90':'Leaderboard','300x600':'Half page','600x338':'In story','300x250':'Rectangle','320x100':'Mobile banner','600x600':'Square','540x960':'Portrait'}[size] }}</option>
+                {% endfor %}
+            </select></label>
+            <div class="flyer-pair">
+                <label>Design<select id="flyer-layout" class="nr-select"><option value="story">Smart banner</option><option value="layers">Layered remix</option><option value="fit">Full artwork</option><option value="poster">Add headline</option></select></label>
+                <label>Output<select id="flyer-output" class="nr-select"><option value="webp">Still · WebP</option><option value="gif" selected>Animated GIF</option></select></label>
+            </div>
+            <div id="story-tools">
+                <div class="story-head">
+                    <strong>Automatic banner</strong>
+                    <span id="story-mode-badge" class="story-badge" hidden>Smart AI</span>
+                </div>
+                <p id="story-progress" role="status">Choose a flyer to detect the artwork, text and brand colours.</p>
+                <div class="story-controls">
+                    <label class="story-ai-opt"><input type="checkbox" id="story-ai-toggle" checked><span>Use AI to organise scenes</span></label>
+                    <button type="button" id="story-rescan" class="nr-btn nr-btn--sm" hidden>Re-scan flyer</button>
+                </div>
+                <div id="story-editor" hidden>
+                    <p>Check the original for names, prices and phone numbers.</p>
+                    <div class="story-style-bar">
+                        <label>Banner style<select id="story-design" class="nr-select">
+                            <option value="auto">Auto</option>
+                            <option value="editorial_split">Editorial</option>
+                            <option value="mirror_stage">Mirror</option>
+                            <option value="cinematic_spotlight">Spotlight</option>
+                            <option value="swiss_magazine">Swiss grid</option>
+                            <option value="angled_editorial">Diagonal</option>
+                            <option value="bento_cards">Bento</option>
+                        </select></label>
+                        <label>Visual focus<select id="story-focus" class="nr-select">
+                            <option value="subject">Key visual</option>
+                            <option value="logo">Brand logo</option>
+                            <option value="full">Full artwork</option>
+                            <option value="alternate" disabled>Alternative</option><option value="photo" disabled>My photo</option><option value="custom" disabled>Custom crop</option>
+                        </select></label>
+                        <label>Transition<select id="story-motion" class="nr-select">
+                            <option value="auto">Match layout</option><option value="cascade">Ripple glide</option><option value="curtain">Angled reveal</option>
+                            <option value="slide_x">Glide</option><option value="dissolve">Dissolve</option>
+                        </select></label>
+                        <label>Scene duration<select id="story-timing" class="nr-select">
+                            <option value="auto">Fit the text</option>
+                            {% for seconds in [5,7,9] %}<option value="{{ seconds }}">{{ seconds }} seconds</option>{% endfor %}
+                        </select></label>
+                        <button type="button" id="story-shuffle" class="nr-btn nr-btn--sm">Try another layout</button>
+                    </div>
+                    <details id="story-contacts">
+                        <summary>Brand and contacts</summary>
+                        <label>Brand<input class="nr-input" id="story-brand" placeholder="Use original logo if detected" maxlength="80"></label>
+                        <label>Call to action<input class="nr-input" id="story-action" maxlength="24"></label>
+                        <label>Website or email<input class="nr-input" id="story-site" maxlength="100"></label>
+                        <label>Phone numbers · one per line<textarea class="nr-input" rows="3" id="story-phones"></textarea></label>
+                    </details>
+                    <details><summary>Animated scenes</summary>
+                        <p>Each scene has a heading and one point per line. Long lists continue on a new scene.</p>
+                        <div id="story-scenes"></div>
+                        <button type="button" id="story-add" class="nr-btn">+ Add scene</button>
+                    </details>
+                    <details><summary>Artwork and colours</summary>
+                        <p>Choose a palette from the flyer or adjust each colour.</p>
+                        <div id="story-swatches" class="story-swatches" role="group" aria-label="Flyer-matched multi-colour palettes"></div>
+                        <div id="story-palette">
+                        {% for key in ['Panel','Accent','Detail'] %}<label>{{ key }}<input type="color"></label>{% endfor %}
+                        </div>
+                        <p>Drag across the original to select artwork. Use the fields below for fine adjustments.</p>
+                        <div id="story-original"><img draggable="false" alt="Original flyer"><span></span></div>
+                        <button type="button" class="nr-btn" id="story-reset-crop">Restore detected crop</button>
+                        <div id="story-crop">
+                        {% for edge in ['Left','Top','Right','Bottom'] %}<label>{{ edge }} %<input type="number" min="0" max="100" step=".1" class="nr-input"></label>{% endfor %}
+                        </div>
+                    </details>
+                    <details><summary>All recognised text</summary><p id="story-uncertain"></p><p id="story-raw"></p></details>
+                </div>
+            </div>
+            <div id="remix-tools" hidden>
+                <strong>Motion layers</strong>
+                <p id="layer-note" role="status">Choose a flyer to detect groups of text, artwork and branding.</p>
+                <div id="layer-controls" hidden>
+                    <div id="layer-map"><img alt="Original flyer with numbered regions"></div>
+                    <div id="layer-list"></div>
+                    <details>
+                        <summary>Adjust selected region</summary>
+                        <p>Tap a region to select it. Drag its corners or set its edges as percentages.</p>
+                        <div id="layer-edges">
+                            {% for edge in ['Left','Top','Right','Bottom'] %}
+                            <label>{{ edge }}<input type="number" min="0" max="100" step="0.1" class="nr-input"></label>
+                            {% endfor %}
+                        </div>
+                        <div id="layer-buttons">
+                            <button type="button" data-cut="1">Split top / bottom</button>
+                            <button type="button" data-cut="0">Split left / right</button>
+                            <button type="button" id="layer-up">Move earlier</button>
+                            <button type="button" id="layer-down">Move later</button>
+                            <button type="button" id="layer-remove">Remove</button>
+                            <button type="button" id="layer-reset">Reset all</button>
+                        </div>
+                    </details>
+                </div>
+            </div>
+            <div id="flyer-copy" hidden>
+                <label>Public headline<input class="nr-input" id="flyer-headline" maxlength="80" placeholder="Write a short offer"></label>
+                <label>Button text<input class="nr-input" id="flyer-cta" maxlength="22" value="Learn more"></label>
+            </div>
+            <button id="flyer-build" type="button" class="nr-btn nr-btn--primary">Generate preview</button>
+        </div>
+        <div class="flyer-proof">
+            <div class="flyer-topline"><strong>Preview</strong>
+                <button type="button" class="nr-btn" id="flyer-compare" hidden>View original</button>
+            </div>
+            <div class="flyer-stage">
+                <div id="flyer-empty"><svg viewBox="0 0 64 50" width="60" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="46" height="32" rx="3"/><path d="m4 31 13-13 10 10 6-6 8 8"/><circle cx="32" cy="14" r="3"/><rect x="41" y="16" width="19" height="31" rx="3" fill="#eee"/><path d="M48 43h5"/></svg><p>Your ad will appear here</p></div>
+                <img id="flyer-result" hidden alt="Campaign artwork preview">
+            </div>
+            <p id="flyer-status" role="status">The original flyer stays intact.</p>
+            <div id="story-quick" hidden>
+                <div class="art-title"><strong>Choose artwork</strong>
+                    <button class="art-link" type="button" id="story-edit-crop">Adjust crop</button>
+                </div>
+                <div id="story-options"></div>
+                <input id="story-photo" hidden type="file" accept="image/jpeg,image/webp,image/png">
+                <div class="art-title"><strong>Brand colours</strong>
+                    <button class="art-link" type="button" id="story-edit-inks">Customise</button>
+                </div>
+                <div id="story-inks"></div>
+            </div>
+            <div id="story-check" hidden><strong>Check against the original</strong><p></p>
+                <button type="button" id="story-review">Review copy</button></div>
+            <dialog id="story-full" aria-label="Full size campaign preview">
+                <button type="button" class="nr-btn">Close ×</button><img alt="Animated campaign preview" />
+            </dialog>
+            <div id="flyer-actions" hidden>
+                <button class="nr-btn" type="button" id="flyer-enlarge">Expand</button>
+                <button class="nr-btn" type="button" id="flyer-shuffle" hidden>New design</button>
+                <button class="nr-btn nr-btn--primary" type="button" data-apply="main">Use banner</button>
+                <button class="nr-btn" type="button" data-apply="mobile">Use on mobile</button>
+                <a class="nr-btn" id="flyer-save" download>Download</a>
+                <button class="nr-btn" id="flyer-replay" type="button" hidden>Replay</button>
+            </div>
+            <div id="flyer-matches" hidden><strong>Recommended placements</strong><p></p><div></div></div>
+            <a href="#campaign-create" class="flyer-continue">Continue to campaign ↓</a>
+        </div>
+    </div>
+    <details><summary>All {{ slots|length }} placements</summary><div id="flyer-slots" data-async-zone="ads-slots">
+        {% for key, (label,w,h) in slots.items() %}
+        {% set count = live_ads | selectattr('position','equalto',key)|list|length %}
+        <button type="button" data-slot="{{key}}" data-count="{{count}}" data-size="{{w}}x{{h}}"><b>{{label}}</b><span>{{w}} × {{h}} · {{count}} live</span></button>
+        {% endfor %}
+    </div></details>
+</section>
+<script defer src="{{ url_for('static',filename='js/flyer-layers.js',v=1) }}"></script>
+<script defer src="{{ url_for('static',filename='js/automatic-banner.js',v=9) }}"></script>
+<script defer src="{{ url_for('static',filename='js/flyers.js',v=9) }}"></script>

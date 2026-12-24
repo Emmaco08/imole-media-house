@@ -1,0 +1,1248 @@
+{% extends 'admin/base_admin.html' %}
+
+{% block title %}{% if article %}Edit Story{% else %}Write New Story{% endif %}{% endblock %}
+{% block page_title %}{% if article %}Editing Story{% else %}New story{% endif %}{% endblock %}
+{% block content_class %}nr-content--flush{% endblock %}
+
+{% block topbar_actions %}
+{% if article and article.status == 'published' %}
+<a href="{{ url_for('main.article', slug=article.slug) }}" target="_blank" rel="noopener" class="nr-btn nr-btn--sm">View Live ↗</a>
+{% endif %}
+<button type="button" class="nr-btn nr-btn--sm" onclick="openWirePasteModal()">Smart Paste</button>
+<button type="button" class="nr-btn nr-btn--sm nr-btn--dark" onclick="openPreviewModal()">Live Preview</button>
+{% endblock %}
+
+{% block content %}
+<form method="POST" id="story-editor-form" data-async-manual="1"
+      action="{% if article %}{{ url_for('admin.edit_article', article_id=article.id) }}{% else %}{{ url_for('admin.new_article') }}{% endif %}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="content_json" id="content-json-input" value="">
+    <input type="hidden" name="action" id="editor-action-input" value="save">
+
+    <!-- Sticky Newsroom Command Bar -->
+    <div class="ed-studio-bar" data-async-zone="editor-bar">
+        <div class="ed-studio-metrics">
+            <a href="{{ url_for('admin.articles') }}" class="nr-btn nr-btn--sm">&larr; Stories</a>
+            {% if article %}
+            <span class="nr-badge nr-badge--{{ article.status }}">{{ article.status }}</span>
+            {% else %}
+            <span class="nr-badge nr-badge--draft">New Draft</span>
+            {% endif %}
+            <span id="metric-words">0 words</span>
+            <span>&middot;</span>
+            <span id="metric-read">1 min read</span>
+            <span>&middot;</span>
+            <span id="metric-headline">Headline: 0 chars</span>
+        </div>
+
+        <div class="ed-studio-actions">
+            <button type="button" class="nr-btn nr-btn--sm ed-mobile-insp-btn" onclick="toggleMobileInspector(true)">Inspector</button>
+            <button type="button" class="nr-btn nr-btn--sm" onclick="submitEditor('save', this)">{{ 'Cancel schedule and save draft' if article and article.status == 'scheduled' else 'Save changes' if article and article.status == 'published' else 'Save draft' }}</button>
+            <button type="button" class="nr-btn nr-btn--sm" onclick="submitEditor('review', this)">Submit Review</button>
+            {% if current_user.role != 'reporter' and (not article or current_user.can_publish(article)) %}
+                {% if article and article.status == 'published' %}
+                <button type="button" class="nr-btn nr-btn--sm nr-btn--danger" onclick="submitEditor('unpublish', this)">Unpublish</button>
+                <button type="button" class="nr-btn nr-btn--sm nr-btn--primary" onclick="submitEditor('publish', this)">Update Live</button>
+                {% else %}
+                <button type="button" class="nr-btn nr-btn--sm nr-btn--primary" onclick="submitEditor('publish', this)">Publish Live</button>
+                {% endif %}
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- 3-Zone Editor Workspace -->
+    <div class="ed-workspace">
+
+        <!-- CENTER: Distraction-Free Writing Canvas -->
+        <div class="ed-canvas-col">
+            <div class="ed-canvas-inner">
+
+                <!-- LocalStorage Auto-Save Recovery Banner -->
+                <div class="ed-autosave-bar" id="ed-autosave-banner" role="status">
+                    <span id="ed-autosave-msg">Unsaved local draft detected from your last session.</span>
+                    <div style="display:flex;gap:0.4rem;">
+                        <button type="button" class="nr-btn nr-btn--sm nr-btn--primary" onclick="restoreLocalAutosave()">Restore Draft</button>
+                        <button type="button" class="nr-btn nr-btn--sm" onclick="dismissLocalAutosave()">Discard</button>
+                    </div>
+                </div>
+
+                <!-- Story Format & Language Selector -->
+                {% set cur_type = article.content_type if article else 'news' %}
+                {% set cur_lang = (article.language if article and article.language else 'en') %}
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0.65rem;margin-bottom:0.75rem;">
+                    <div class="ed-type-switch" role="radiogroup" aria-label="Story format" style="margin-bottom:0;">
+                        {% for val, lbl in [('news', 'News'), ('feature', 'Feature'), ('article', 'Analysis'), ('opinion', 'Opinion')] %}
+                        <label class="ed-type-opt">
+                            <input type="radio" name="content_type" value="{{ val }}" {% if cur_type == val %}checked{% endif %}>
+                            <span>{{ lbl }}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    <div class="ed-type-switch" role="radiogroup" aria-label="Story language" style="margin-bottom:0;">
+                        <label class="ed-type-opt">
+                            <input type="radio" name="language" value="en" {% if cur_lang != 'yo' %}checked{% endif %} onchange="toggleYorubaToolbar(this.value)">
+                            <span>English</span>
+                        </label>
+                        <label class="ed-type-opt">
+                            <input type="radio" name="language" value="yo" {% if cur_lang == 'yo' %}checked{% endif %} onchange="toggleYorubaToolbar(this.value)">
+                            <span>Yorùbá (Èdè Yorùbá)</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Tactile Yorùbá Diacritics / Tone-Marks Quick-Insert Toolbar -->
+                <div id="yoruba-diacritics-bar" style="display:{{ 'flex' if cur_lang == 'yo' else 'none' }};flex-wrap:wrap;align-items:center;gap:0.32rem;padding:0.55rem 0.7rem;margin-bottom:0.9rem;background:#faf6ee;border:1px solid #e2d5b8;border-left:3px solid #c8102e;border-radius:4px;" aria-label="Yorùbá tone marks toolbar">
+                    <span style="font-size:0.72rem;font-weight:800;color:#c8102e;letter-spacing:0.06em;text-transform:uppercase;margin-right:0.35rem;">Àmì Ohùn Yorùbá:</span>
+                    {% for ch in ['ẹ','ọ','ṣ','Ẹ','Ọ','Ṣ','á','à','é','è','í','ì','ó','ò','ú','ù','ẹ́','ẹ̀','ọ́','ọ̀','ń','ǹ'] %}
+                    <button type="button" class="nr-btn nr-btn--sm" style="min-width:30px;padding:0.2rem 0.45rem;font-weight:700;font-size:0.92rem;" onmousedown="event.preventDefault()" onclick="insertYorubaChar('{{ ch }}')">{{ ch }}</button>
+                    {% endfor %}
+                </div>
+
+                <!-- Headline & Standfirst -->
+                <input type="text"
+                       name="title"
+                       id="story-title"
+                       class="ed-headline-input"
+                       value="{{ article.title if article else '' }}"
+                       placeholder="Story headline (or Àkọlé Ìròyìn ní Yorùbá)"
+                       required
+                       autocomplete="off">
+
+                <textarea name="subtitle"
+                          id="story-subtitle"
+                          class="ed-subtitle-input"
+                          rows="2"
+                          placeholder="Summarize the story in one or two sentences.">{{ article.subtitle if article and article.subtitle else '' }}</textarea>
+
+                <!-- Structured Content Blocks -->
+                <div class="ed-blocks-list" id="blocks-container"></div>
+
+                <!-- Add Block Dock -->
+                <div class="ed-add-dock">
+                    <span class="ed-add-label">+ Add Block</span>
+                    <button type="button" class="nr-btn nr-btn--sm" onclick="addBlock('paragraph')">Paragraph</button>
+                    <button type="button" class="nr-btn nr-btn--sm" onclick="addBlock('heading')">Subheading</button>
+                    <button type="button" class="nr-btn nr-btn--sm" onclick="addBlock('image')">Image</button>
+                    <button type="button" class="nr-btn nr-btn--sm" onclick="addBlock('video')">YouTube Video</button>
+                    <button type="button" class="nr-btn nr-btn--sm" onclick="addBlock('quote')">Quote</button>
+                    <button type="button" class="nr-btn nr-btn--sm" onclick="addBlock('pullquote')">Pullquote</button>
+                    <button type="button" class="nr-btn nr-btn--sm" onclick="addBlock('list')">Bullet List</button>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- RIGHT: Tabbed Newsroom Inspector (Publish | SEO & Brief | Revisions) -->
+        <aside class="ed-inspector" id="ed-inspector" aria-label="Story inspector">
+            <div class="ed-insp-mobile-bar">
+                <span>Story Inspector</span>
+                <button type="button" class="ed-insp-mobile-close" onclick="toggleMobileInspector(false)">Done &times;</button>
+            </div>
+            <div class="assistant-box">
+                <button type="button" class="nr-btn nr-btn--primary" id="suggest-fields">AI assistant · Fill empty fields</button>
+                <button type="button" class="nr-btn nr-btn--sm" id="translate-yoruba-btn" onclick="translateDraftToYoruba(this)" style="margin-top:0.45rem;width:100%;border-color:#c8102e;color:#c8102e;font-weight:700;">Translate Draft to Yorùbá (AI)</button>
+                <p id="assistant-response" role="status">Suggest a headline, subtitle, desk, summary, highlights and topics — or translate into authentic tone-marked Yorùbá.</p>
+                <button type="button" class="nr-btn nr-btn--sm" id="undo-fields" hidden>Undo suggestions</button>
+            </div>
+            <div class="ed-insp-tabs" role="group" aria-label="Story settings">
+                <button type="button" class="ed-insp-tab is-active" aria-pressed="true" data-insp="insp-publish">Publish</button>
+                <button type="button" class="ed-insp-tab" aria-pressed="false" data-insp="insp-seo">SEO &amp; Brief</button>
+                <button type="button" class="ed-insp-tab" aria-pressed="false" data-insp="insp-revisions">Revisions ({{ revisions|length }})</button>
+            </div>
+
+            <!-- TAB 1: PUBLISH & PLACEMENT -->
+            <div class="ed-insp-pane" id="insp-publish">
+
+                <!-- Editorial Readiness Checklist -->
+                <div class="ed-insp-box">
+                    <div style="display:flex;align-items:center;justify-content:space-between;">
+                        <h3 class="ed-insp-title">Editorial Readiness</h3>
+                        <span id="readiness-score" style="font-size:0.74rem;font-weight:800;color:var(--nr-crimson);">0/5</span>
+                    </div>
+                    <div style="height:5px;background:var(--nr-border);border-radius:99px;overflow:hidden;">
+                        <div id="readiness-bar" style="height:100%;width:0%;background:var(--nr-green);transition:width 180ms ease;"></div>
+                    </div>
+                    <ul class="ed-checklist" id="readiness-list">
+                        <li class="ed-check-item" data-chk="headline"><span>○</span> Clear headline (20+ chars)</li>
+                        <li class="ed-check-item" data-chk="category"><span>○</span> News desk assigned</li>
+                        <li class="ed-check-item" data-chk="image"><span>○</span> Featured image attached</li>
+                        <li class="ed-check-item" data-chk="alt"><span>○</span> Image alt text for accessibility</li>
+                        <li class="ed-check-item" data-chk="words"><span>○</span> Story body (100+ words)</li>
+                    </ul>
+                </div>
+
+                <!-- Desk / Category -->
+                <div class="ed-insp-box">
+                    <label class="nr-label" for="category_id">News Desk (Category)</label>
+                    <select name="category_id" id="category_id" class="nr-select" style="width:100%;">
+                        <option value="">— Select News Desk —</option>
+                        {% for cat in categories %}
+                        <option value="{{ cat.id }}" data-slug="{{ cat.slug }}" {% if article and article.category_id == cat.id %}selected{% endif %}>{{ cat.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <!-- Front-Page & Breaking Placement -->
+                <div class="ed-insp-box">
+                    <h3 class="ed-insp-title">Front-Page Placement</h3>
+                    <p style="font-size:0.72rem;color:var(--nr-ink-muted);margin:0 0 0.5rem;line-height:1.45;">
+                        <strong>Standard News</strong> auto-appears in the right-rail <em>Latest</em> tab &amp; its desk. Choose <strong>Feature / Analysis / Opinion</strong> above to showcase in <em>Only from Imole Media House</em>.
+                    </p>
+                    <label class="ed-toggle-row" title="Places story into the Top 3 Hero slots at the top of the homepage">
+                        <span>Hero Lead (Top 3 Front Page)</span>
+                        <input type="checkbox" name="is_featured" {% if article and article.is_featured %}checked{% endif %}>
+                    </label>
+                    <label class="ed-toggle-row" title="Places story in the dark #141414 Must Read & Spotlight band">
+                        <span>Spotlight / Must Read (Dark Band)</span>
+                        <input type="checkbox" name="is_editors_pick" {% if article and article.is_editors_pick %}checked{% endif %}>
+                    </label>
+                    <label class="ed-toggle-row" style="color:var(--nr-crimson);" title="Shows urgent crimson Breaking Banner across the entire site">
+                        <span>Breaking News Ticker Banner</span>
+                        <input type="checkbox" name="is_breaking" id="is-breaking-toggle" {% if article and article.is_breaking %}checked{% endif %}>
+                    </label>
+                    <div id="breaking-duration-wrap" style="{% if not (article and article.is_breaking) %}display:none;{% endif %}padding-top:0.25rem;">
+                        <label class="nr-label" for="breaking_duration">Breaking Alert Duration</label>
+                        <select name="breaking_duration" id="breaking_duration" class="nr-select" style="width:100%;">
+                            <option value="60">1 Hour</option>
+                            <option value="180" selected>3 Hours</option>
+                            <option value="360">6 Hours</option>
+                            <option value="720">12 Hours</option>
+                            <option value="1440">24 Hours</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Featured Image (Cloudflare R2 Upload + Picker) -->
+                <div class="ed-insp-box">
+                    <div style="display:flex;align-items:center;justify-content:space-between;">
+                        <h3 class="ed-insp-title">Featured Image</h3>
+                        <button type="button" class="nr-btn nr-btn--sm" onclick="openMediaPicker('featured')">Media Library</button>
+                    </div>
+
+                    <div id="featured-preview-wrap" style="{% if not (article and article.featured_image) %}display:none;{% endif %}position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:3px;background:#0D0E10;">
+                        <div id="featured-preview-blur" aria-hidden="true" style="display:none;position:absolute;inset:-18px;background-size:cover;background-position:center;filter:blur(18px) brightness(0.46) saturate(1.2);transform:scale(1.12);z-index:0;pointer-events:none;"></div>
+                        <img id="featured-preview-img"
+                             src="{{ article.featured_image if article and article.featured_image else '' }}"
+                             alt=""
+                             onload="syncFeaturedPreviewFrame(this)"
+                             style="position:relative;z-index:1;width:100%;height:100%;object-fit:cover;object-position:center 22%;display:block;">
+                        <button type="button" onclick="openFeaturedRedactor()"
+                                style="position:absolute;top:6px;left:6px;z-index:3;background:#0D0E10;color:#fff;border:1px solid rgba(255,255,255,0.28);border-radius:2px;padding:0.24rem 0.55rem;font-size:0.72rem;font-weight:700;cursor:pointer;">
+                            Remove Logo / Redact
+                        </button>
+                        <button type="button" onclick="clearFeaturedImage()"
+                                style="position:absolute;top:6px;right:6px;z-index:3;background:rgba(13,14,18,0.82);color:#fff;border:none;border-radius:2px;padding:0.2rem 0.5rem;font-size:0.72rem;font-weight:700;cursor:pointer;">
+                            Remove
+                        </button>
+                    </div>
+
+                    <div class="ed-dropzone" id="featured-dropzone" onclick="document.getElementById('featured-file-input').click()">
+                        <input type="file" id="featured-file-input" accept="image/*" style="display:none;">
+                        <div style="font-size:0.8rem;font-weight:700;color:var(--nr-ink);">Drop image or click to upload to R2</div>
+                        <div style="font-size:0.72rem;color:var(--nr-ink-muted);margin-top:0.2rem;">Auto-optimized to WebP on Cloudflare R2</div>
+                    </div>
+
+                    <input type="url" name="featured_image" id="featured-image-url" class="nr-input"
+                           placeholder="Or paste image URL (https://...)"
+                           value="{{ article.featured_image if article and article.featured_image else '' }}">
+                    <input type="text" name="featured_image_alt" id="featured-image-alt" class="nr-input"
+                           placeholder="Alt text (describes photo for accessibility & SEO)"
+                           value="{{ article.featured_image_alt if article and article.featured_image_alt else '' }}">
+                    <input type="text" name="featured_image_caption" id="featured-image-caption" class="nr-input"
+                           placeholder="Photo caption"
+                           value="{{ article.featured_image_caption if article and article.featured_image_caption else '' }}">
+                    <input type="text" name="featured_image_credit" id="featured-image-credit" class="nr-input"
+                           placeholder="Photo credit (e.g. Imole Media House / Ogbomoso Desk)"
+                           value="{{ article.featured_image_credit if article and article.featured_image_credit else '' }}">
+                </div>
+
+                <!-- Scheduling & Change Note -->
+                <div class="ed-insp-box">
+                    {% if current_user.role != 'reporter' %}
+                    <label class="nr-label" for="publish_at">Schedule Publish (UTC)</label>
+                    <input type="datetime-local" name="publish_at" id="publish_at" class="nr-input" style="width:100%;"
+                           value="{{ article.publish_at.strftime('%Y-%m-%dT%H:%M') if article and article.publish_at else '' }}">
+                    <button type="button" class="nr-btn nr-btn--sm" onclick="submitEditor('schedule', this)">Schedule Story</button>
+                    {% endif %}
+
+                    {% if article %}
+                    <div style="margin-top:0.5rem;">
+                        <label class="nr-label" for="change_summary">Revision Note</label>
+                        <input type="text" name="change_summary" id="change_summary" class="nr-input" style="width:100%;" placeholder="What changed in this edit?">
+                    </div>
+                    {% endif %}
+                </div>
+
+            </div>
+
+            <!-- TAB 2: SEO, STORY HIGHLIGHTS & LIVE SOCIAL PREVIEW -->
+            <div class="ed-insp-pane" id="insp-seo" hidden>
+                <div class="ed-insp-box">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+                        <h3 class="ed-insp-title">Editorial Brief Assistant</h3>
+                        <button type="button" class="nr-btn nr-btn--sm nr-btn--primary" onclick="autoExtractSummaryAndBullets()">Auto-Extract</button>
+                    </div>
+                    <span style="font-size:0.72rem;color:var(--nr-ink-muted);">Instantly extracts a clean At-a-Glance summary &amp; 3 key takeaways from your draft paragraphs.</span>
+                </div>
+
+                <div class="ed-insp-box">
+                    <label class="nr-label" for="ai_summary">At-a-Glance Summary (Meta &amp; Lead Box)</label>
+                    <textarea name="ai_summary" id="ai_summary" class="nr-textarea" rows="3" style="width:100%;"
+                              placeholder="1–2 crisp sentences summarizing why this story matters...">{{ article.ai_summary if article and article.ai_summary else '' }}</textarea>
+                </div>
+
+                <div class="ed-insp-box">
+                    <label class="nr-label" for="ai_bullets">Story Highlights / Key Takeaways (1 per line)</label>
+                    <textarea name="ai_bullets" id="ai_bullets" class="nr-textarea" rows="4" style="width:100%;"
+                              placeholder="Key takeaway 1&#10;Key takeaway 2&#10;Key takeaway 3">{% if article and article.ai_bullets and article.ai_bullets is iterable and article.ai_bullets is not string %}{{ article.ai_bullets | join('\n') }}{% endif %}</textarea>
+                    <span style="font-size:0.72rem;color:var(--nr-ink-muted);">Appears in the At a glance section.</span>
+                </div>
+
+                <div class="ed-insp-box">
+                    <label class="nr-label" for="ai_tags">Topics / Tags (comma-separated)</label>
+                    <input type="text" name="ai_tags" id="ai_tags" class="nr-input" style="width:100%;"
+                           placeholder="Nigeria, Economy, Lagos, Policy"
+                           value="{% if article and article.ai_tags and article.ai_tags is iterable and article.ai_tags is not string %}{{ article.ai_tags | join(', ') }}{% endif %}">
+                </div>
+
+                <!-- Live Google Search Preview -->
+                <div class="ed-insp-box">
+                    <h3 class="ed-insp-title">Google Search Preview</h3>
+                    <div class="ed-serp-card">
+                        <div class="ed-serp-url">{{ site_url }}/article/<span id="serp-slug">{{ article.slug if article else 'your-story-headline' }}</span></div>
+                        <div class="ed-serp-title" id="serp-title">{{ article.title if article else 'Your Headline Appears Here' }} | {{ site_name }}</div>
+                        <div class="ed-serp-desc" id="serp-desc">{{ article.subtitle if article and article.subtitle else 'Write a standfirst or At-a-Glance summary to control how Google displays this story.' }}</div>
+                    </div>
+                </div>
+
+                <!-- Live WhatsApp / X Social Card Preview -->
+                <div class="ed-insp-box">
+                    <h3 class="ed-insp-title">WhatsApp &amp; X Share Card</h3>
+                    <div class="ed-social-card">
+                        <img id="social-preview-img" class="ed-social-img"
+                             src="{{ article.featured_image if article and article.featured_image else url_for('static', filename='images/logo.jpg') }}"
+                             alt="">
+                        <div class="ed-social-body">
+                            <div class="ed-social-domain">IMOLE MEDIA HOUSE · THE LIGHT</div>
+                            <div class="ed-social-title" id="social-title">{{ article.title if article else 'Your Headline Appears Here' }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: REVISION HISTORY -->
+            <div class="ed-insp-pane" id="insp-revisions" hidden>
+                <div class="ed-insp-box" data-async-zone="editor-revisions">
+                    <h3 class="ed-insp-title">Saved Revisions</h3>
+                    {% if revisions %}
+                    <ul class="nr-list-clean">
+                        {% for rev in revisions %}
+                        <li style="flex-direction:column;align-items:stretch;gap:0.35rem;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;">
+                                <strong>Rev #{{ rev.revision_number }}</strong>
+                                <span style="font-size:0.72rem;color:var(--nr-ink-muted);">{{ rev.created_at|timeago }}</span>
+                            </div>
+                            <div style="font-size:0.78rem;color:var(--nr-ink-secondary);">{{ rev.change_summary or 'Editorial save' }}</div>
+                            <div style="display:flex;justify-content:space-between;align-items:center;">
+                                <span style="font-size:0.72rem;color:var(--nr-ink-muted);">By {{ rev.created_by.name if rev.created_by else 'Editor' }}</span>
+                                <button type="button" class="nr-btn nr-btn--sm"
+                                        data-rev-url="{{ url_for('admin.restore_revision', article_id=article.id, rev_id=rev.id) }}"
+                                        data-rev-num="{{ rev.revision_number }}"
+                                        onclick="restoreRevision(this)">
+                                    Restore
+                                </button>
+                            </div>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% else %}
+                    <p style="font-size:0.8rem;color:var(--nr-ink-muted);margin:0;">Every time you save changes to a story, a restore point is recorded automatically here.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </aside>
+    </div>
+</form>
+
+<div data-async-zone="editor-state" hidden>
+    <script type="application/json" id="editor-state-json">{{ {
+        'id': article.id if article else None,
+        'status': article.status if article else 'draft',
+        'slug': article.slug if article else '',
+        'title': article.title if article else '',
+        'subtitle': (article.subtitle or '') if article else '',
+        'blocks': (article.content_blocks or []) if article else [],
+        'edit_url': url_for('admin.edit_article', article_id=article.id) if article else url_for('admin.new_article'),
+    } | tojson }}</script>
+</div>
+
+<!-- Standalone Non-Nested Form for Revision Restore -->
+<form id="revision-restore-form" method="POST" style="display:none;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+</form>
+
+<!-- MODAL 1: SMART WIRE PASTE -->
+<div class="nr-modal-backdrop" id="wire-paste-modal">
+    <div class="nr-modal">
+        <div class="nr-modal-head">
+            <h3>Smart Wire Paste</h3>
+            <button type="button" class="nr-modal-close" onclick="closeModal('wire-paste-modal')">&times;</button>
+        </div>
+        <div class="nr-modal-body">
+            <p style="font-size:0.84rem;color:var(--nr-ink-muted);margin-top:0;">Paste a full press release or wire report below. Blank lines automatically split into clean, reorderable paragraph blocks.</p>
+            <textarea id="wire-paste-input" class="nr-textarea" rows="10" style="width:100%;" placeholder="Paste your story text here..."></textarea>
+        </div>
+        <div class="nr-modal-foot">
+            <button type="button" class="nr-btn" onclick="closeModal('wire-paste-modal')">Cancel</button>
+            <button type="button" class="nr-btn nr-btn--primary" onclick="applyWirePaste()">Insert Paragraph Blocks</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 2: LIVE BROADCAST ARTICLE PREVIEW -->
+<div class="nr-modal-backdrop" id="preview-modal">
+    <div class="nr-modal nr-modal--wide">
+        <div class="nr-modal-head">
+            <h3>Live Broadcast Story Preview</h3>
+            <button type="button" class="nr-modal-close" onclick="closeModal('preview-modal')">&times;</button>
+        </div>
+        <div class="nr-modal-body" id="preview-modal-body" style="padding:2rem clamp(1.25rem,4vw,3.5rem);background:#FFFFFF;"></div>
+        <div class="nr-modal-foot">
+            <button type="button" class="nr-btn nr-btn--dark" onclick="closeModal('preview-modal')">Close Preview</button>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL 3: CLOUDFLARE R2 MEDIA PICKER -->
+<div class="nr-modal-backdrop" id="media-picker-modal">
+    <div class="nr-modal nr-modal--wide">
+        <div class="nr-modal-head">
+            <h3>Cloudflare R2 Media Library</h3>
+            <button type="button" class="nr-modal-close" onclick="closeModal('media-picker-modal')">&times;</button>
+        </div>
+        <div class="nr-modal-body">
+            <div style="display:flex;gap:0.6rem;margin-bottom:1rem;">
+                <input type="search" id="media-picker-search" class="nr-input" style="flex:1;" placeholder="Search media filename...">
+                <button type="button" class="nr-btn nr-btn--dark" onclick="loadMediaPicker(1)">Search</button>
+            </div>
+            <div class="nr-media-grid" id="media-picker-grid"></div>
+        </div>
+    </div>
+</div>
+
+{% include 'admin/_image_redactor_modal.html' %}
+
+{% endblock %}
+
+{% block extra_scripts %}
+<dialog id="link-editor" aria-labelledby="link-caption">
+    <form method="dialog">
+        <h2 id="link-caption">Insert link</h2>
+        <label>Link text<input class="nr-input" name="label" required></label>
+        <label>Web address<input class="nr-input" name="address" placeholder="https://…" required></label>
+        <div><button type="button" class="nr-btn" id="cancel-link">Cancel</button>
+        <button type="button" class="nr-btn" id="remove-link">Remove link</button>
+        <button class="nr-btn nr-btn--primary">Apply</button></div>
+    </form>
+</dialog>
+<script defer src="{{ url_for('static',filename='js/inspector.js',v='1') }}"></script>
+<script>
+// Initial blocks from server (or one empty paragraph)
+let blocks = {{ (article.editor_blocks if article and article.content_blocks else [{'type': 'paragraph', 'content': ''}]) | tojson }};
+if (!Array.isArray(blocks) || blocks.length === 0) {
+    blocks = [{ type: 'paragraph', content: '' }];
+}
+
+let mediaPickerTarget = 'featured'; // 'featured' or block index
+
+function escapeAttr(val) {
+    return String(val || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function escapeHtml(val) {
+    const d = document.createElement('div');
+    d.textContent = String(val || '');
+    return d.innerHTML;
+}
+
+function renderBlocks() {
+    const container = document.getElementById('blocks-container');
+    container.innerHTML = '';
+
+    blocks.forEach((blk, idx) => {
+        const el = document.createElement('div');
+        el.className = 'ed-block';
+        el.dataset.index = idx;
+
+        let extraTools = '';
+        if (blk.type === 'paragraph') {
+            extraTools = `
+                <button type="button" class="ed-tool-btn" onmousedown="event.preventDefault(); fmtText('bold')" title="Bold"><strong>B</strong></button>
+                <button type="button" class="ed-tool-btn" onmousedown="event.preventDefault(); fmtText('italic')" title="Italic"><em>I</em></button>
+                <button type="button" class="ed-tool-btn" onmousedown="event.preventDefault(); fmtText('underline')" title="Underline"><u>U</u></button>
+                <button type="button" class="ed-tool-btn" onmousedown="event.preventDefault()" onclick="openLinkEditor(this)" title="Insert Link">Link</button>
+            `;
+        }
+
+        const headerHtml = `
+            <div class="ed-block-bar">
+                <span class="ed-block-type">${idx + 1}. ${escapeHtml(blk.type)}</span>
+                <div class="ed-block-tools">
+                    ${extraTools}
+                    <button type="button" class="ed-tool-btn" onclick="moveBlock(${idx}, -1)" title="Move up" ${idx === 0 ? 'disabled' : ''}>↑</button>
+                    <button type="button" class="ed-tool-btn" onclick="moveBlock(${idx}, 1)" title="Move down" ${idx === blocks.length - 1 ? 'disabled' : ''}>↓</button>
+                    <button type="button" class="ed-tool-btn" onclick="duplicateBlock(${idx})" title="Duplicate">Copy</button>
+                    <button type="button" class="ed-tool-btn ed-tool-btn--del" onclick="removeBlock(${idx})" title="Delete">&times;</button>
+                </div>
+            </div>
+        `;
+
+        let bodyHtml = '';
+        if (blk.type === 'paragraph') {
+            bodyHtml = `<div class="ed-block-body">
+                <div class="ed-rich-text" contenteditable="true" data-placeholder="Write paragraph text here..." oninput="updateParagraph(${idx}, this)">${blk.content || ''}</div>
+            </div>`;
+        } else if (blk.type === 'heading') {
+            bodyHtml = `<div class="ed-block-body">
+                <input type="text" class="nr-input" style="width:100%;font-family:var(--font-serif);font-size:1.25rem;font-weight:800;border:none;padding:0.2rem 0;"
+                       placeholder="Section subheading..." value="${escapeAttr(blk.content)}" oninput="blocks[${idx}].content = this.value; updateMetrics();">
+            </div>`;
+        } else if (blk.type === 'image') {
+            const preview = blk.url ? `<img src="${escapeAttr(blk.url)}" style="width:100%;max-height:280px;object-fit:cover;border-radius:3px;margin-bottom:0.6rem;background:#141414;">` : '';
+            const redactBtn = blk.url ? `<button type="button" class="nr-btn nr-btn--sm" onclick="openBlockRedactor(${idx})">Remove Logo / Redact</button>` : '';
+            bodyHtml = `<div class="ed-block-body" style="display:flex;flex-direction:column;gap:0.5rem;">
+                ${preview}
+                <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                    <label class="nr-btn nr-btn--sm nr-btn--dark" style="cursor:pointer;">
+                        Upload to R2
+                        <input type="file" accept="image/*" style="display:none;" onchange="uploadBlockImage(${idx}, this)">
+                    </label>
+                    <button type="button" class="nr-btn nr-btn--sm" onclick="openMediaPicker(${idx})">Pick from Library</button>
+                    ${redactBtn}
+                    <input type="url" class="nr-input" style="flex:1;min-width:180px;" placeholder="Image URL (https://...)" value="${escapeAttr(blk.url)}" onchange="blocks[${idx}].url = this.value; renderBlocks();">
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.45rem;">
+                    <input type="text" class="nr-input" placeholder="Caption" value="${escapeAttr(blk.caption)}" oninput="blocks[${idx}].caption = this.value;">
+                    <input type="text" class="nr-input" placeholder="Credit / Source" value="${escapeAttr(blk.credit)}" oninput="blocks[${idx}].credit = this.value;">
+                </div>
+                <input type="text" class="nr-input" placeholder="Alt text (accessibility)" value="${escapeAttr(blk.alt)}" oninput="blocks[${idx}].alt = this.value;">
+            </div>`;
+        } else if (blk.type === 'video') {
+            const embedUrl = toYoutubeEmbed(blk.url || '');
+            bodyHtml = `<div class="ed-block-body" style="display:flex;flex-direction:column;gap:0.5rem;">
+                ${embedUrl ? `<div style="aspect-ratio:16/9;background:#000;"><iframe src="${escapeAttr(embedUrl)}" style="width:100%;height:100%;border:0;" allowfullscreen></iframe></div>` : ''}
+                <input type="url" class="nr-input" placeholder="YouTube URL (https://www.youtube.com/watch?v=... or youtu.be/...)" value="${escapeAttr(blk.url)}" onchange="blocks[${idx}].url = this.value; renderBlocks();">
+                <input type="text" class="nr-input" placeholder="Video caption" value="${escapeAttr(blk.caption)}" oninput="blocks[${idx}].caption = this.value;">
+            </div>`;
+        } else if (blk.type === 'quote') {
+            bodyHtml = `<div class="ed-block-body" style="display:flex;flex-direction:column;gap:0.5rem;border-left:3px solid #0D0E12;padding-left:0.9rem;">
+                <textarea class="nr-textarea" rows="3" style="font-family:var(--font-serif);font-style:italic;" placeholder="Quoted statement..." oninput="blocks[${idx}].text = this.value; updateMetrics();">${escapeHtml(blk.text)}</textarea>
+                <input type="text" class="nr-input" placeholder="— Attribution (Name, Title)" value="${escapeAttr(blk.attribution)}" oninput="blocks[${idx}].attribution = this.value;">
+            </div>`;
+        } else if (blk.type === 'pullquote') {
+            bodyHtml = `<div class="ed-block-body">
+                <textarea class="nr-textarea" rows="2" style="width:100%;font-family:var(--font-serif);font-size:1.15rem;font-weight:700;color:var(--nr-crimson);" placeholder="High-impact pullquote highlight..." oninput="blocks[${idx}].content = this.value; updateMetrics();">${escapeHtml(blk.content)}</textarea>
+            </div>`;
+        } else if (blk.type === 'list') {
+            const items = Array.isArray(blk.items) ? blk.items : [''];
+            const rows = items.map((it, li) => `
+                <div style="display:flex;gap:0.4rem;margin-bottom:0.4rem;">
+                    <input type="text" class="nr-input" style="flex:1;" placeholder="Bullet point..." value="${escapeAttr(it)}" oninput="blocks[${idx}].items[${li}] = this.value; updateMetrics();">
+                    <button type="button" class="ed-tool-btn ed-tool-btn--del" onclick="removeListItem(${idx}, ${li})">&times;</button>
+                </div>
+            `).join('');
+            bodyHtml = `<div class="ed-block-body">
+                ${rows}
+                <button type="button" class="nr-btn nr-btn--sm" onclick="addListItem(${idx})">+ Add Bullet</button>
+            </div>`;
+        }
+
+        el.innerHTML = headerHtml + bodyHtml;
+        container.appendChild(el);
+    });
+
+    updateMetrics();
+}
+
+function toYoutubeEmbed(url) {
+    if (!url) return '';
+    if (url.includes('watch?v=')) return 'https://www.youtube.com/embed/' + url.split('watch?v=')[1].split('&')[0];
+    if (url.includes('youtu.be/')) return 'https://www.youtube.com/embed/' + url.split('youtu.be/')[1].split('?')[0];
+    if (url.includes('youtube.com/embed/')) return url;
+    return '';
+}
+
+function fmtText(cmd) { document.execCommand(cmd, false, null); }
+function updateParagraph(idx, el) {
+    blocks[idx].content = el.innerHTML;
+    updateMetrics();
+}
+
+function addBlock(type) {
+    if (type === 'paragraph') blocks.push({ type: 'paragraph', content: '' });
+    else if (type === 'heading') blocks.push({ type: 'heading', content: '' });
+    else if (type === 'image') blocks.push({ type: 'image', url: '', alt: '', caption: '', credit: '' });
+    else if (type === 'video') blocks.push({ type: 'video', url: '', caption: '' });
+    else if (type === 'quote') blocks.push({ type: 'quote', text: '', attribution: '' });
+    else if (type === 'pullquote') blocks.push({ type: 'pullquote', content: '' });
+    else if (type === 'list') blocks.push({ type: 'list', items: [''] });
+    renderBlocks();
+}
+
+function moveBlock(idx, dir) {
+    const target = idx + dir;
+    if (target < 0 || target >= blocks.length) return;
+    const tmp = blocks[idx];
+    blocks[idx] = blocks[target];
+    blocks[target] = tmp;
+    renderBlocks();
+}
+
+function duplicateBlock(idx) {
+    blocks.splice(idx + 1, 0, JSON.parse(JSON.stringify(blocks[idx])));
+    renderBlocks();
+}
+
+function removeBlock(idx) {
+    if (blocks.length === 1) {
+        blocks[0] = { type: 'paragraph', content: '' };
+    } else {
+        blocks.splice(idx, 1);
+    }
+    renderBlocks();
+}
+
+function addListItem(idx) {
+    if (!Array.isArray(blocks[idx].items)) blocks[idx].items = [];
+    blocks[idx].items.push('');
+    renderBlocks();
+}
+
+function removeListItem(idx, li) {
+    blocks[idx].items.splice(li, 1);
+    if (blocks[idx].items.length === 0) blocks[idx].items.push('');
+    renderBlocks();
+}
+
+// ============ LIVE METRICS, READINESS & SERP/SOCIAL PREVIEW ============
+function getTotalWords() {
+    let text = '';
+    blocks.forEach(b => {
+        if (b.type === 'paragraph' || b.type === 'heading' || b.type === 'pullquote') {
+            const d = document.createElement('div');
+            d.innerHTML = b.content || '';
+            text += ' ' + (d.textContent || '');
+        } else if (b.type === 'quote') {
+            text += ' ' + (b.text || '');
+        } else if (b.type === 'list' && Array.isArray(b.items)) {
+            text += ' ' + b.items.join(' ');
+        }
+    });
+    const clean = text.trim();
+    return clean ? clean.split(/\s+/).length : 0;
+}
+
+function updateMetrics() {
+    const titleEl = document.getElementById('story-title');
+    const subEl = document.getElementById('story-subtitle');
+    const sumEl = document.getElementById('ai_summary');
+    const catEl = document.getElementById('category_id');
+    const imgEl = document.getElementById('featured-image-url');
+    const altEl = document.getElementById('featured-image-alt');
+
+    const title = (titleEl.value || '').trim();
+    const words = getTotalWords();
+    const mins = Math.max(1, Math.round(words / 200));
+
+    document.getElementById('metric-words').textContent = `${words} words`;
+    document.getElementById('metric-read').textContent = `${mins} min read`;
+    const hEl = document.getElementById('metric-headline');
+    hEl.textContent = `Headline: ${title.length} chars`;
+    hEl.style.color = (title.length >= 40 && title.length <= 80) ? 'var(--nr-green)' : (title.length > 100 ? 'var(--nr-crimson)' : 'var(--nr-ink-muted)');
+
+    // Readiness Checklist
+    const checks = {
+        headline: title.length >= 20,
+        category: Boolean(catEl.value),
+        image: Boolean((imgEl.value || '').trim()),
+        alt: Boolean((altEl.value || '').trim()),
+        words: words >= 100,
+    };
+    let passed = 0;
+    Object.keys(checks).forEach(k => {
+        const li = document.querySelector(`[data-chk="${k}"]`);
+        if (!li) return;
+        const ok = checks[k];
+        if (ok) passed++;
+        li.classList.toggle('is-ok', ok);
+        li.querySelector('span').textContent = ok ? '✓' : '○';
+    });
+    document.getElementById('readiness-score').textContent = `${passed}/5`;
+    document.getElementById('readiness-bar').style.width = `${(passed / 5) * 100}%`;
+
+    // Live SERP & Social Card
+    const desc = (sumEl.value || subEl.value || 'Write a standfirst or At-a-Glance summary to control how search engines preview this story.').trim();
+    document.getElementById('serp-title').textContent = `${title || 'Your Headline Appears Here'} | {{ site_name }}`;
+    document.getElementById('serp-desc').textContent = desc.slice(0, 160);
+    document.getElementById('social-title').textContent = title || 'Your Headline Appears Here';
+    if (imgEl.value && imgEl.value.trim()) {
+        document.getElementById('social-preview-img').src = imgEl.value.trim();
+    }
+}
+
+['story-title', 'story-subtitle', 'ai_summary', 'category_id', 'featured-image-url', 'featured-image-alt'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('input', updateMetrics);
+    if (el) el.addEventListener('change', updateMetrics);
+});
+
+// Inspector Tabs
+document.querySelectorAll('.ed-insp-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        const target = tab.dataset.insp;
+        document.querySelectorAll('.ed-insp-tab').forEach(t => {
+            t.classList.toggle('is-active', t === tab);
+            t.setAttribute('aria-pressed', String(t === tab));
+        });
+        document.querySelectorAll('.ed-insp-pane').forEach(p => { p.hidden = p.id !== target; });
+    });
+});
+
+// Breaking toggle
+const brkToggle = document.getElementById('is-breaking-toggle');
+if (brkToggle) {
+    brkToggle.addEventListener('change', () => {
+        document.getElementById('breaking-duration-wrap').style.display = brkToggle.checked ? 'block' : 'none';
+    });
+}
+
+// ============ R2 FEATURED IMAGE UPLOAD ============
+async function uploadFileToR2(file) {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch('{{ url_for("admin.upload_media") }}', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok || !data.success) throw new Error(data.error || 'Upload failed');
+    return data.media.url;
+}
+
+function syncFeaturedPreviewFrame(imgEl) {
+    const blurEl = document.getElementById('featured-preview-blur');
+    if (!imgEl || !blurEl) return;
+    const w = imgEl.naturalWidth || 0;
+    const h = imgEl.naturalHeight || 0;
+    if (w && h && (w / h) < 1.15) {
+        const src = imgEl.currentSrc || imgEl.src || '';
+        blurEl.style.backgroundImage = src ? `url(${JSON.stringify(src)})` : 'none';
+        blurEl.style.display = 'block';
+        imgEl.style.position = 'absolute';
+        imgEl.style.inset = '0';
+        imgEl.style.margin = 'auto';
+        imgEl.style.width = 'auto';
+        imgEl.style.height = '100%';
+        imgEl.style.maxWidth = '100%';
+        imgEl.style.objectFit = 'contain';
+        imgEl.style.boxShadow = '0 8px 24px rgba(0,0,0,0.58), 0 0 0 1px rgba(255,255,255,0.12)';
+    } else {
+        blurEl.style.display = 'none';
+        blurEl.style.backgroundImage = 'none';
+        imgEl.style.position = 'relative';
+        imgEl.style.inset = '';
+        imgEl.style.margin = '';
+        imgEl.style.width = '100%';
+        imgEl.style.height = '100%';
+        imgEl.style.maxWidth = '';
+        imgEl.style.objectFit = 'cover';
+        imgEl.style.objectPosition = 'center 22%';
+        imgEl.style.boxShadow = 'none';
+    }
+}
+
+function setFeaturedImage(url) {
+    document.getElementById('featured-image-url').value = url;
+    const imgEl = document.getElementById('featured-preview-img');
+    imgEl.src = url;
+    document.getElementById('featured-preview-wrap').style.display = url ? 'block' : 'none';
+    if (!url) {
+        const blurEl = document.getElementById('featured-preview-blur');
+        if (blurEl) blurEl.style.display = 'none';
+    } else if (imgEl.complete && imgEl.naturalWidth > 0) {
+        syncFeaturedPreviewFrame(imgEl);
+    }
+    updateMetrics();
+}
+
+const _existingFeaturedImg = document.getElementById('featured-preview-img');
+if (_existingFeaturedImg && _existingFeaturedImg.complete && _existingFeaturedImg.naturalWidth > 0) {
+    syncFeaturedPreviewFrame(_existingFeaturedImg);
+}
+
+function clearFeaturedImage() {
+    setFeaturedImage('');
+}
+
+function openFeaturedRedactor() {
+    const url = (document.getElementById('featured-image-url')?.value || '').trim();
+    if (!url || typeof window.openImageRedactor !== 'function') return;
+    window.openImageRedactor({
+        url: url,
+        showReplaceArticles: false,
+        onApplied: function (newUrl) {
+            setFeaturedImage(newUrl);
+        }
+    });
+}
+
+function openBlockRedactor(idx) {
+    const blk = blocks[idx];
+    if (!blk || !blk.url || typeof window.openImageRedactor !== 'function') return;
+    window.openImageRedactor({
+        url: blk.url,
+        showReplaceArticles: false,
+        onApplied: function (newUrl) {
+            blocks[idx].url = newUrl;
+            renderBlocks();
+        }
+    });
+}
+
+const fInput = document.getElementById('featured-file-input');
+const fZone = document.getElementById('featured-dropzone');
+async function handleFeaturedUpload(file) {
+    if (!file) return;
+    if (window.nrToast) window.nrToast('Uploading to Cloudflare R2...');
+    try {
+        const url = await uploadFileToR2(file);
+        setFeaturedImage(url);
+        if (window.nrToast) window.nrToast('Uploaded to Cloudflare R2!', 'success');
+    } catch (e) {
+        if (window.nrToast) window.nrToast(e.message || 'Upload failed', 'error');
+    }
+}
+fInput.addEventListener('change', () => { if (fInput.files[0]) handleFeaturedUpload(fInput.files[0]); });
+fZone.addEventListener('dragover', e => { e.preventDefault(); fZone.classList.add('is-drag'); });
+fZone.addEventListener('dragleave', () => fZone.classList.remove('is-drag'));
+fZone.addEventListener('drop', e => {
+    e.preventDefault();
+    fZone.classList.remove('is-drag');
+    if (e.dataTransfer.files[0]) handleFeaturedUpload(e.dataTransfer.files[0]);
+});
+document.getElementById('featured-image-url').addEventListener('change', e => setFeaturedImage(e.target.value.trim()));
+
+async function uploadBlockImage(idx, input) {
+    if (!input.files[0]) return;
+    if (window.nrToast) window.nrToast('Uploading block image to R2...');
+    try {
+        const url = await uploadFileToR2(input.files[0]);
+        blocks[idx].url = url;
+        renderBlocks();
+        if (window.nrToast) window.nrToast('Image added to story!', 'success');
+    } catch (e) {
+        if (window.nrToast) window.nrToast(e.message || 'Upload failed', 'error');
+    }
+}
+
+// ============ MEDIA PICKER MODAL ============
+function openMediaPicker(target) {
+    mediaPickerTarget = target;
+    document.getElementById('media-picker-modal').classList.add('is-open');
+    loadMediaPicker(1);
+}
+
+async function loadMediaPicker(page) {
+    const q = (document.getElementById('media-picker-search').value || '').trim();
+    const grid = document.getElementById('media-picker-grid');
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:2rem;color:var(--nr-ink-muted);">Loading Cloudflare R2 media...</div>';
+    try {
+        const res = await fetch(`{{ url_for("admin.search_media") }}?search=${encodeURIComponent(q)}&page=${page}`);
+        const data = await res.json();
+        if (!data.media || !data.media.length) {
+            grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:2rem;color:var(--nr-ink-muted);">No matching images found.</div>';
+            return;
+        }
+        grid.innerHTML = data.media.map(m => `
+            <div class="nr-media-card" style="cursor:pointer;" onclick="selectPickedMedia('${escapeAttr(m.url)}')">
+                <div class="nr-media-thumb"><img src="${escapeAttr(m.url)}" alt="" loading="lazy"></div>
+                <div class="nr-media-info"><div class="nr-media-name">${escapeHtml(m.original_filename || 'Image')}</div></div>
+            </div>
+        `).join('');
+    } catch (e) {
+        grid.innerHTML = '<div style="grid-column:1/-1;color:var(--nr-crimson);">Failed to load media library.</div>';
+    }
+}
+
+function selectPickedMedia(url) {
+    if (mediaPickerTarget === 'featured') {
+        setFeaturedImage(url);
+    } else if (typeof mediaPickerTarget === 'number' && blocks[mediaPickerTarget]) {
+        blocks[mediaPickerTarget].url = url;
+        renderBlocks();
+    }
+    closeModal('media-picker-modal');
+}
+
+// ============ SMART WIRE PASTE ============
+function openWirePasteModal() {
+    document.getElementById('wire-paste-input').value = '';
+    document.getElementById('wire-paste-modal').classList.add('is-open');
+    document.getElementById('wire-paste-input').focus();
+}
+
+function applyWirePaste() {
+    const raw = (document.getElementById('wire-paste-input').value || '').trim();
+    if (!raw) { closeModal('wire-paste-modal'); return; }
+    const paras = raw.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+    if (blocks.length === 1 && blocks[0].type === 'paragraph' && !(blocks[0].content || '').trim()) {
+        blocks = [];
+    }
+    paras.forEach(p => blocks.push({ type: 'paragraph', content: escapeHtml(p).replace(/\n/g, '<br>') }));
+    renderBlocks();
+    closeModal('wire-paste-modal');
+    if (window.nrToast) window.nrToast(`Inserted ${paras.length} paragraph block(s).`, 'success');
+}
+
+// ============ LIVE BROADCAST PREVIEW MODAL ============
+function openPreviewModal() {
+    const title = (document.getElementById('story-title').value || 'Untitled Story').trim();
+    const sub = (document.getElementById('story-subtitle').value || '').trim();
+    const img = (document.getElementById('featured-image-url').value || '').trim();
+    const cap = (document.getElementById('featured-image-caption').value || '').trim();
+    const sum = (document.getElementById('ai_summary').value || '').trim();
+    const bulletsRaw = (document.getElementById('ai_bullets').value || '').trim();
+    const bullets = bulletsRaw ? bulletsRaw.split('\n').map(s => s.trim()).filter(Boolean) : [];
+
+    let html = `<div style="max-width:700px;margin:0 auto;">`;
+    html += `<h1 style="font-family:var(--font-serif);font-size:2.1rem;font-weight:800;line-height:1.15;margin:0 0 0.75rem;">${escapeHtml(title)}</h1>`;
+    if (sub) html += `<p style="font-size:1.1rem;color:#374151;line-height:1.55;margin:0 0 1.25rem;">${escapeHtml(sub)}</p>`;
+    if (img) {
+        html += `<figure style="margin:0 0 1.5rem;"><img src="${escapeAttr(img)}" style="width:100%;max-height:420px;object-fit:cover;display:block;">`;
+        if (cap) html += `<figcaption style="padding:0.5rem 0.75rem;background:#F4F5F7;font-size:0.8rem;color:#6B7280;">${escapeHtml(cap)}</figcaption>`;
+        html += `</figure>`;
+    }
+    if (sum || bullets.length) {
+        html += `<div style="background:#F6F6F6;border-left:4px solid #000000;padding:1rem 1.2rem;margin-bottom:1.5rem;">
+            <div style="font-size:0.72rem;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;color:#000000;margin-bottom:0.4rem;">At a glance</div>`;
+        if (sum) html += `<p style="margin:0 0 0.45rem;font-weight:700;font-size:0.95rem;color:#000000;">${escapeHtml(sum)}</p>`;
+        if (bullets.length) html += `<ul style="margin:0.25rem 0 0 1.1rem;padding:0;font-size:0.92rem;color:#202224;">${bullets.map(b => `<li>${escapeHtml(b)}</li>`).join('')}</ul>`;
+        html += `</div>`;
+    }
+    blocks.forEach(b => {
+        if (b.type === 'paragraph' && b.content) html += `<p style="font-size:1.05rem;line-height:1.8;margin:0 0 1.2rem;">${b.content}</p>`;
+        else if (b.type === 'heading' && b.content) html += `<h2 style="font-family:var(--font-serif);font-size:1.45rem;font-weight:800;margin:1.8rem 0 0.65rem;">${escapeHtml(b.content)}</h2>`;
+        else if (b.type === 'image' && b.url) html += `<figure style="margin:1.5rem 0;"><img src="${escapeAttr(b.url)}" style="width:100%;display:block;">${b.caption ? `<figcaption style="font-size:0.8rem;color:#545658;margin-top:0.35rem;">${escapeHtml(b.caption)}</figcaption>` : ''}</figure>`;
+        else if (b.type === 'quote' && b.text) html += `<blockquote style="border-left:4px solid #000000;background:#F8F8F8;padding:1rem 1.25rem;margin:1.4rem 0;font-family:var(--font-serif);font-style:italic;"><p style="margin:0;">${escapeHtml(b.text)}</p>${b.attribution ? `<cite style="display:block;margin-top:0.4rem;font-style:normal;font-size:0.85rem;font-weight:700;">— ${escapeHtml(b.attribution)}</cite>` : ''}</blockquote>`;
+        else if (b.type === 'pullquote' && b.content) html += `<div style="font-family:var(--font-serif);font-size:1.35rem;font-weight:800;color:#000000;border-top:2px solid #000000;border-bottom:1px solid #E6E8EA;padding:1rem 0;margin:1.5rem 0;">${escapeHtml(b.content)}</div>`;
+        else if (b.type === 'list' && Array.isArray(b.items)) html += `<ul style="margin:1rem 0 1.35rem 1.25rem;line-height:1.75;">${b.items.filter(Boolean).map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>`;
+    });
+    html += `</div>`;
+    document.getElementById('preview-modal-body').innerHTML = html;
+    document.getElementById('preview-modal').classList.add('is-open');
+}
+
+function closeModal(id) { document.getElementById(id).classList.remove('is-open'); }
+
+function readEditorState() {
+    const el = document.getElementById('editor-state-json');
+    if (!el) return null;
+    try { return JSON.parse(el.textContent || '{}'); } catch (e) { return null; }
+}
+
+function syncEditorAfterSave(applyRestoredContent) {
+    const st = readEditorState();
+    if (!st) return;
+    const form = document.getElementById('story-editor-form');
+    if (form && st.edit_url) {
+        form.action = st.edit_url;
+    }
+    if (st.id) {
+        AUTOSAVE_KEY = 'psg_draft_{{ current_user.id }}_' + st.id;
+    }
+    const slugEl = document.getElementById('serp-slug');
+    if (slugEl && st.slug) slugEl.textContent = st.slug;
+    if (applyRestoredContent) {
+        const titleEl = document.getElementById('story-title');
+        const subEl = document.getElementById('story-subtitle');
+        if (titleEl && typeof st.title === 'string') titleEl.value = st.title;
+        if (subEl && typeof st.subtitle === 'string') subEl.value = st.subtitle;
+        if (Array.isArray(st.blocks)) {
+            blocks = st.blocks.length ? st.blocks : [{ type: 'paragraph', content: '' }];
+            renderBlocks();
+        }
+    } else if (typeof updateMetrics === 'function') {
+        updateMetrics();
+    }
+}
+
+async function restoreRevision(btn) {
+    const revNum = btn.dataset.revNum;
+    const ok = await window.psgAdminConfirm(
+        `Restore Revision #${revNum}? Your current text will be saved as a backup revision first.`,
+        { danger: false, title: `Restore Revision #${revNum}?`, confirmLabel: 'Restore' }
+    );
+    if (!ok) return;
+    const f = document.getElementById('revision-restore-form');
+    f.action = btn.dataset.revUrl;
+    await window.psgAdminSubmit(f, {
+        submitter: btn,
+        swapZones: ['editor-bar', 'editor-revisions', 'editor-state', 'topbar-actions'],
+        onSuccess: ({ hasError }) => {
+            if (!hasError) syncEditorAfterSave(true);
+        },
+    });
+}
+
+// ============ MOBILE INSPECTOR DRAWER ============
+function toggleMobileInspector(open) {
+    const insp = document.getElementById('ed-inspector');
+    if (!insp || (open && !document.querySelector('.ed-mobile-insp-btn')?.offsetWidth)) return;
+    insp.classList.toggle('is-mobile-open', !!open);
+    document.querySelector(open ? '.ed-insp-mobile-close' : '.ed-mobile-insp-btn')?.focus();
+    document.body.style.overflow = open ? 'hidden' : '';
+}
+
+// ============ 1-CLICK AUTO-EXTRACT SUMMARY & KEY TAKEAWAYS ============
+function autoExtractSummaryAndBullets() {
+    const plainParas = blocks
+        .filter(b => b.type === 'paragraph' && b.content)
+        .map(b => {
+            const tmp = document.createElement('div');
+            tmp.innerHTML = b.content;
+            return (tmp.textContent || '').replace(/\s+/g, ' ').trim();
+        })
+        .filter(t => t.length > 25);
+
+    if (!plainParas.length) {
+        if (window.nrToast) window.nrToast('Write at least one paragraph first to extract highlights.', 'warning');
+        return;
+    }
+
+    const sentences = [];
+    plainParas.forEach(p => {
+        p.split(/(?<=[.!?])\s+/).forEach(s => {
+            const clean = s.trim();
+            if (clean.length >= 35 && clean.length <= 240) sentences.push(clean);
+        });
+    });
+
+    const summaryEl = document.getElementById('ai_summary');
+    const bulletsEl = document.getElementById('ai_bullets');
+    const summaryText = (sentences[0] || plainParas[0].slice(0, 200)).trim();
+    const picks = sentences.slice(1, 4);
+    if (!picks.length && plainParas.length > 1) {
+        plainParas.slice(1, 4).forEach(p => picks.push(p.slice(0, 155).trim()));
+    }
+
+    if (summaryEl) summaryEl.value = summaryText;
+    if (bulletsEl && picks.length) bulletsEl.value = picks.join('\n');
+    if (typeof updateMetrics === 'function') updateMetrics();
+    if (window.nrToast) window.nrToast('Extracted summary & key takeaways from your draft!', 'success');
+}
+
+// ============ LOCALSTORAGE AUTO-SAVE & RECOVERY ============
+let AUTOSAVE_KEY = 'psg_draft_{{ current_user.id }}_{{ article.id if article else "new" }}';
+let pendingAutosave = null;
+
+function checkLocalAutosave() {
+    try {
+        const raw = localStorage.getItem(AUTOSAVE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (!saved || (!saved.title && (!saved.blocks || !saved.blocks.length))) return;
+        const currentTitle = (document.getElementById('story-title').value || '').trim();
+        if (saved.title === currentTitle && JSON.stringify(saved.blocks) === JSON.stringify(blocks)) return;
+        pendingAutosave = saved;
+        const banner = document.getElementById('ed-autosave-banner');
+        const msg = document.getElementById('ed-autosave-msg');
+        if (msg && saved.savedAt) {
+            const dt = new Date(saved.savedAt);
+            msg.textContent = `Unsaved local draft saved at ${dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
+        }
+        if (banner) banner.classList.add('is-visible');
+    } catch (e) {}
+}
+
+function restoreLocalAutosave() {
+    if (!pendingAutosave) return;
+    if (pendingAutosave.title !== undefined) document.getElementById('story-title').value = pendingAutosave.title;
+    if (pendingAutosave.subtitle !== undefined) document.getElementById('story-subtitle').value = pendingAutosave.subtitle;
+    if (Array.isArray(pendingAutosave.blocks) && pendingAutosave.blocks.length) {
+        blocks = pendingAutosave.blocks;
+        renderBlocks();
+    }
+    dismissLocalAutosave();
+    if (window.nrToast) window.nrToast('Local draft restored.', 'success');
+}
+
+function dismissLocalAutosave() {
+    pendingAutosave = null;
+    try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) {}
+    const banner = document.getElementById('ed-autosave-banner');
+    if (banner) banner.classList.remove('is-visible');
+}
+
+setInterval(() => {
+    try {
+        const title = (document.getElementById('story-title').value || '').trim();
+        const subtitle = (document.getElementById('story-subtitle').value || '').trim();
+        if (!title && blocks.length <= 1 && !(blocks[0] && blocks[0].content)) return;
+        localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({
+            title,
+            subtitle,
+            blocks,
+            savedAt: Date.now()
+        }));
+    } catch (e) {}
+}, 6000);
+
+// ============ SUBMIT & KEYBOARD SHORTCUT ============
+document.getElementById('story-editor-form').addEventListener('submit', event => {
+    event.preventDefault();
+    submitEditor('save', event.submitter || null);
+});
+
+async function submitEditor(action, triggerBtn) {
+    const title = (document.getElementById('story-title').value || '').trim();
+    if (!title) {
+        if (window.nrToast) window.nrToast('Please enter a story headline first.', 'error');
+        document.getElementById('story-title').focus();
+        return;
+    }
+    if (action === 'schedule' && !(Date.parse(document.getElementById('publish_at').value + 'Z') > Date.now())) {
+        if (window.nrToast) window.nrToast('Select a Schedule Publish date & time first.', 'warning');
+        toggleMobileInspector(true);
+        document.getElementById('publish_at').focus();
+        return;
+    }
+    try { localStorage.removeItem(AUTOSAVE_KEY); } catch (e) {}
+    document.getElementById('content-json-input').value = JSON.stringify(blocks);
+    document.getElementById('editor-action-input').value = action;
+    const form = document.getElementById('story-editor-form');
+    await window.psgAdminSubmit(form, {
+        submitter: triggerBtn || null,
+        swapZones: ['editor-bar', 'editor-revisions', 'editor-state', 'topbar-actions'],
+        onSuccess: ({ hasError }) => {
+            if (!hasError) {
+                syncEditorAfterSave(false);
+                const note = document.getElementById('change_summary');
+                if (note) note.value = '';
+            }
+        },
+    });
+}
+
+document.addEventListener('keydown', e => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        submitEditor('save');
+    }
+    if (e.key === 'Escape') {
+        toggleMobileInspector(false);
+    }
+});
+
+// ============ YORÙBÁ DIACRITICS & 1-CLICK AI TRANSLATOR ============
+let _lastEditableEl = null;
+document.addEventListener('focusin', (e) => {
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) {
+        _lastEditableEl = t;
+    }
+});
+
+function toggleYorubaToolbar(langVal) {
+    const bar = document.getElementById('yoruba-diacritics-bar');
+    if (bar) bar.style.display = (langVal === 'yo') ? 'flex' : 'none';
+    if (langVal === 'yo') {
+        const sel = document.getElementById('category_id');
+        if (sel && !sel.value) {
+            const yoOpt = Array.from(sel.options).find(o => (o.dataset.slug || '').toLowerCase() === 'yoruba');
+            if (yoOpt) sel.value = yoOpt.value;
+        }
+    }
+}
+
+document.getElementById('category_id')?.addEventListener('change', function () {
+    const opt = this.options[this.selectedIndex];
+    if (opt && (opt.dataset.slug || '').toLowerCase() === 'yoruba') {
+        const yoRadio = document.querySelector('input[name="language"][value="yo"]');
+        if (yoRadio && !yoRadio.checked) {
+            yoRadio.checked = true;
+            toggleYorubaToolbar('yo');
+        }
+    }
+});
+
+function insertYorubaChar(ch) {
+    const el = _lastEditableEl || document.getElementById('story-title');
+    if (!el) return;
+    el.focus();
+    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+        const start = el.selectionStart ?? el.value.length;
+        const end = el.selectionEnd ?? el.value.length;
+        el.value = el.value.slice(0, start) + ch + el.value.slice(end);
+        el.selectionStart = el.selectionEnd = start + ch.length;
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+    } else if (el.isContentEditable) {
+        document.execCommand('insertText', false, ch);
+    }
+}
+
+async function translateDraftToYoruba(btn) {
+    const titleEl = document.getElementById('story-title');
+    const subEl = document.getElementById('story-subtitle');
+    const statusEl = document.getElementById('assistant-response');
+    const title = (titleEl?.value || '').trim();
+    const subtitle = (subEl?.value || '').trim();
+    if (!title && (!blocks || !blocks.length)) {
+        if (window.nrToast) window.nrToast('Write or paste a headline and story first before translating to Yorùbá.', 'warning');
+        return;
+    }
+    const origText = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = 'Translating to Yorùbá...'; }
+    if (statusEl) statusEl.textContent = 'Translating headline, summary, and story blocks into authentic tone-marked Yorùbá...';
+    try {
+        const csrf = document.querySelector('meta[name="studio-csrf"]')?.content || '';
+        const resp = await fetch('/admin/api/translate-yoruba', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+            body: JSON.stringify({ title, subtitle, blocks })
+        });
+        const data = await resp.json();
+        if (!resp.ok || !data.ok) {
+            throw new Error(data.error || 'Yorùbá translation failed.');
+        }
+        if (data.title && titleEl) titleEl.value = data.title;
+        if (data.subtitle && subEl) subEl.value = data.subtitle;
+        if (Array.isArray(data.blocks) && data.blocks.length) {
+            blocks = data.blocks;
+            renderBlocks();
+        }
+        if (data.summary) {
+            const sumEl = document.getElementById('ai_summary');
+            if (sumEl) sumEl.value = data.summary;
+        }
+        if (Array.isArray(data.bullets) && data.bullets.length) {
+            const bulEl = document.getElementById('ai_bullets');
+            if (bulEl) bulEl.value = data.bullets.join('\n');
+        }
+        const yoRadio = document.querySelector('input[name="language"][value="yo"]');
+        if (yoRadio) { yoRadio.checked = true; toggleYorubaToolbar('yo'); }
+        const sel = document.getElementById('category_id');
+        if (sel) {
+            const yoOpt = Array.from(sel.options).find(o => (o.dataset.slug || '').toLowerCase() === 'yoruba');
+            if (yoOpt) sel.value = yoOpt.value;
+        }
+        if (statusEl) statusEl.textContent = 'Draft translated into tone-marked broadcast Yorùbá and assigned to the Yorùbá Desk!';
+        if (window.nrToast) window.nrToast('Translated to authentic Yorùbá!', 'success');
+    } catch (err) {
+        if (statusEl) statusEl.textContent = err.message || 'Could not translate draft right now.';
+        if (window.nrToast) window.nrToast(err.message || 'Yorùbá translation failed.', 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = origText; }
+    }
+}
+
+renderBlocks();
+checkLocalAutosave();
+</script>
+{% endblock %}
