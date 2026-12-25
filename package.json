@@ -1,0 +1,7 @@
+{
+  "name": "imole-media-house",
+  "private": true,
+  "dependencies": {
+    "@vercel/functions": "^4.0.8"
+  }
+}

@@ -70,12 +70,33 @@ def _is_testing_mode() -> bool:
         return False
 
 
-def purge_edge_tags(tags: Iterable[str], *, timeout: float = 2.5) -> bool:
+def _resolve_purge_endpoint_url() -> str:
+    """Resolve the live Vercel deployment origin for the internal native /api/_edge_purge function."""
+    try:
+        from flask import request as _req
+        host = (_req.headers.get('X-Forwarded-Host') or _req.host or '').split(',')[0].strip()
+        if host and not host.startswith(('127.0.0.1', 'localhost')):
+            return f'https://{host}/api/_edge_purge'
+    except RuntimeError:
+        pass
+    site_url = (os.getenv('SITE_URL') or '').strip().rstrip('/')
+    if site_url.startswith(('http://', 'https://')):
+        return f'{site_url}/api/_edge_purge'
+    vercel_url = (os.getenv('VERCEL_URL') or '').strip()
+    if vercel_url:
+        prefix = '' if vercel_url.startswith('http') else 'https://'
+        return f'{prefix}{vercel_url}/api/_edge_purge'
+    return ''
+
+
+def purge_edge_tags(tags: Iterable[str], *, timeout: float = 4.0) -> bool:
     """Hard-purge specific Vercel Edge Cache tags so updates appear live globally in ~300 ms.
 
-    Uses `dangerously-delete-by-tags` so the very next visitor triggers foreground revalidation
-    (`REVALIDATED`) instead of seeing a stale SWR copy. Safe no-op in TESTING mode or when
-    credentials are absent; strictly bounded timeout so admin actions never stall.
+    Primary path invokes our zero-token native Vercel Node.js function (`/api/_edge_purge`),
+    which calls `@vercel/functions`'s `dangerouslyDeleteByTag(tags, { revalidationDeadlineSeconds: 0 })`
+    directly via Vercel's internal runtime IPC (no external Vercel API token required).
+    Falls back to Vercel REST API only when `VERCEL_PURGE_TOKEN` is configured.
+    Safe no-op in TESTING mode; strictly bounded timeout so admin actions never stall.
     """
     if _is_testing_mode():
         return False
@@ -90,30 +111,56 @@ def purge_edge_tags(tags: Iterable[str], *, timeout: float = 2.5) -> bool:
 
     purged_any = False
 
-    v_token = (os.getenv('VERCEL_PURGE_TOKEN') or os.getenv('VERCEL_API_TOKEN') or '').strip()
-    v_project = (os.getenv('VERCEL_PROJECT_ID') or '').strip()
-    if v_token and v_project:
-        qs = urllib.parse.urlencode({'projectIdOrName': v_project})
-        url = f'https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags?{qs}'
-        payload = json.dumps({'tags': clean_tags[:16], 'target': 'production'}).encode('utf-8')
+    # 1. Primary: Native zero-token Vercel runtime purge via same-project /api/_edge_purge
+    cron_secret = (os.getenv('CRON_SECRET') or '').strip()
+    purge_url = _resolve_purge_endpoint_url()
+    if cron_secret and purge_url:
+        payload = json.dumps({'tags': clean_tags[:16]}).encode('utf-8')
         req = urllib.request.Request(
-            url,
+            purge_url,
             data=payload,
             method='POST',
             headers={
-                'Authorization': f'Bearer {v_token}',
+                'X-Imole-Purge-Secret': cron_secret,
                 'Content-Type': 'application/json',
-                'User-Agent': 'ImoleMediaHouse-CachePurge/1.0',
+                'User-Agent': 'ImoleMediaHouse-CachePurge/2.0',
             },
         )
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 if 200 <= getattr(resp, 'status', 200) < 300:
-                    purged_any = True
+                    body = json.loads(resp.read().decode('utf-8', 'ignore') or '{}')
+                    if body.get('ok') and body.get('native'):
+                        purged_any = True
         except Exception:
             pass
 
-    # Optional Cloudflare zone purge if proxying is enabled in the future
+    # 2. Fallback: Vercel REST API if native runtime helper was unavailable (e.g. local CLI script)
+    if not purged_any:
+        v_token = (os.getenv('VERCEL_PURGE_TOKEN') or os.getenv('VERCEL_API_TOKEN') or '').strip()
+        v_project = (os.getenv('VERCEL_PROJECT_ID') or '').strip()
+        if v_token and v_project:
+            qs = urllib.parse.urlencode({'projectIdOrName': v_project})
+            url = f'https://api.vercel.com/v1/edge-cache/dangerously-delete-by-tags?{qs}'
+            payload = json.dumps({'tags': clean_tags[:16], 'target': 'production'}).encode('utf-8')
+            req = urllib.request.Request(
+                url,
+                data=payload,
+                method='POST',
+                headers={
+                    'Authorization': f'Bearer {v_token}',
+                    'Content-Type': 'application/json',
+                    'User-Agent': 'ImoleMediaHouse-CachePurge/2.0',
+                },
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    if 200 <= getattr(resp, 'status', 200) < 300:
+                        purged_any = True
+            except Exception:
+                pass
+
+    # 3. Optional Cloudflare zone purge if proxying is enabled in the future
     cf_token = (os.getenv('CLOUDFLARE_API_TOKEN') or '').strip()
     cf_zone = (os.getenv('CLOUDFLARE_ZONE_ID') or '').strip()
     if cf_token and cf_zone and 'site' in clean_tags:

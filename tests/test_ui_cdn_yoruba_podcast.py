@@ -482,5 +482,76 @@ def test_vercel_cache_tags_and_instant_purge_hooks(app, client, monkeypatch):
         assert {'home', 'listings', 'feeds', 'audio', 'cat-yoruba', 'art-edge-cache-purge-story'}.issubset(pub_tags)
 
 
+def test_admin_language_change_overrides_stale_browser_cookie_and_native_purge(app, client, monkeypatch):
+    """Admin changing site_language_mode bumps site_language_version so stale imole_lang cookies yield immediately."""
+    import html as _html
+    import json
+    import re
+    import urllib.request
+    import app.utils.edge_cache as ec
+    from app.models.setting import SiteSetting
+
+    with app.app_context():
+        SiteSetting.set_many({
+            'site_language_mode': 'english',
+            'enable_language_switcher': '1',
+            'site_tagline': 'Nigeria, Oyo, Osun & World Breaking News',
+        })
+        ver1 = SiteSetting.get_all()['site_language_version']
+
+    # Browser saves reader preference cookie matching ver1
+    client.set_cookie('imole_lang', 'english')
+    client.set_cookie('imole_lang_v', ver1)
+    r1 = client.get('/')
+    assert r1.status_code == 200
+    assert f'data-lang-ver="{ver1}"' in r1.get_data(as_text=True)
+
+    # Admin switches site-wide language to normal (bilingual) -> epoch bumps -> stale cookie ignored!
+    with app.app_context():
+        SiteSetting.set_many({'site_language_mode': 'normal'})
+        ver2 = SiteSetting.get_all()['site_language_version']
+    assert ver2 != ver1
+
+    r2 = client.get('/')
+    assert r2.status_code == 200
+    html2 = r2.get_data(as_text=True)
+    m2 = re.search(r'<title>(.*?)</title>', html2, re.S)
+    assert m2 is not None
+    assert 'Ìròyìn Akékàká' in _html.unescape(m2.group(1))
+    assert f'data-lang-ver="{ver2}"' in html2
+
+    # If reader picks Yorùbá AFTER the admin switch (cookie stamped with ver2), it IS honored again
+    client.set_cookie('imole_lang', 'yoruba')
+    client.set_cookie('imole_lang_v', ver2)
+    r3 = client.get('/')
+    assert r3.status_code == 200
+    assert '<html lang="yo"' in r3.get_data(as_text=True)
+
+    # Verify purge_edge_tags sends X-Imole-Purge-Secret to /api/_edge_purge when not in TESTING mode
+    called_reqs = []
+
+    class _FakeResp:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return json.dumps({'ok': True, 'purged': ['site'], 'native': True}).encode()
+
+    def _fake_urlopen(req, timeout=4.0):
+        called_reqs.append((req.full_url, req.get_header('X-imole-purge-secret'), json.loads(req.data.decode())))
+        return _FakeResp()
+
+    monkeypatch.setattr(ec, '_is_testing_mode', lambda: False)
+    monkeypatch.setenv('CRON_SECRET', 'unit-test-purge-secret')
+    monkeypatch.setenv('SITE_URL', 'https://www.imolemediahouse.com.ng')
+    monkeypatch.setattr(urllib.request, 'urlopen', _fake_urlopen)
+
+    assert ec.purge_edge_tags(['site']) is True
+    assert len(called_reqs) == 1
+    assert called_reqs[0][0] == 'https://www.imolemediahouse.com.ng/api/_edge_purge'
+    assert called_reqs[0][1] == 'unit-test-purge-secret'
+    assert called_reqs[0][2] == {'tags': ['site']}
+
+
+
 
 

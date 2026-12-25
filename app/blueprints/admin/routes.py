@@ -1941,7 +1941,11 @@ def site_settings():
                 pass
         log_activity(current_user.id, 'updated_settings', 'settings', 0, 'Updated site settings, language mode, SEO & auth channels')
         flash('Site settings updated live across the entire website!', 'success')
-        return redirect(url_for('admin.site_settings'))
+        resp = redirect(url_for('admin.site_settings'))
+        if 'site_language_mode' in updates:
+            resp.delete_cookie('imole_lang', path='/')
+            resp.delete_cookie('imole_lang_v', path='/')
+        return resp
 
     settings = SiteSetting.get_all()
     brevo_env_set = bool((os.getenv('BREVO_API_KEY') or '').strip())
@@ -1988,16 +1992,23 @@ def set_site_language_mode():
         try:
             from app.utils.translator import ensure_yoruba_translations_for_recent
             translated_now = ensure_yoruba_translations_for_recent(limit=4)
+            if translated_now > 0:
+                from app.utils.edge_cache import purge_site_settings_caches
+                purge_site_settings_caches()
         except Exception:
             translated_now = 0
     log_activity(current_user.id, 'updated_language_mode', 'settings', 0, f"Language mode updated: {updates}")
     st = SiteSetting.get_all()
-    return jsonify({
+    resp = jsonify({
         'ok': True,
         'site_language_mode': st.get('site_language_mode', 'normal'),
         'enable_language_switcher': st.get('enable_language_switcher', '0') == '1',
         'translated_now': translated_now,
     })
+    if 'site_language_mode' in updates:
+        resp.delete_cookie('imole_lang', path='/')
+        resp.delete_cookie('imole_lang_v', path='/')
+    return resp
 
 
 @admin_bp.route('/settings/ping-indexnow', methods=['POST'])

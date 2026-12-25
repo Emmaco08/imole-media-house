@@ -495,7 +495,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function setLangCookie(mode) {
         const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+        const ver = (document.documentElement.dataset.langVer || '1').trim();
         document.cookie = `imole_lang=${encodeURIComponent(mode)}; path=/; max-age=2592000; SameSite=Lax${secure}`;
+        document.cookie = `imole_lang_v=${encodeURIComponent(ver)}; path=/; max-age=2592000; SameSite=Lax${secure}`;
     }
 
     function replaceNodeBySelector(targetRoot, nextDoc, selector) {

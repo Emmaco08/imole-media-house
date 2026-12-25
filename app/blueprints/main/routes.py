@@ -65,22 +65,24 @@ def set_language(mode):
     if raw == 'reset':
         resp = redirect(_with_lang_param(target, None))
         resp.delete_cookie('imole_lang')
+        resp.delete_cookie('imole_lang_v')
         resp.headers['Cache-Control'] = 'no-store, private'
         resp.headers['CDN-Cache-Control'] = 'no-store'
         resp.headers['Vercel-CDN-Cache-Control'] = 'no-store'
         return resp
 
     clean = normalize_site_language_mode(raw)
-    if SiteSetting.get_all().get('enable_language_switcher', '0') == '1':
+    st = SiteSetting.get_all()
+    if st.get('enable_language_switcher', '0') == '1':
         resp = redirect(_with_lang_param(target, clean))
-        resp.set_cookie(
-            'imole_lang',
-            clean,
+        _cookie_kw = dict(
             max_age=30 * 86400,
             samesite='Lax',
             httponly=False,
             secure=bool(current_app.config.get('SESSION_COOKIE_SECURE')),
         )
+        resp.set_cookie('imole_lang', clean, **_cookie_kw)
+        resp.set_cookie('imole_lang_v', str(st.get('site_language_version') or '1'), **_cookie_kw)
     else:
         resp = redirect(target)
     resp.headers['Cache-Control'] = 'no-store, private'

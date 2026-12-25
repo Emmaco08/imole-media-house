@@ -2,6 +2,10 @@
   "version": 2,
   "builds": [
     {
+      "src": "api/_edge_purge.mjs",
+      "use": "@vercel/node"
+    },
+    {
       "src": "api/index.py",
       "use": "@vercel/python",
       "config": {
@@ -15,6 +19,10 @@
     }
   ],
   "routes": [
+    {
+      "src": "/api/_edge_purge",
+      "dest": "api/_edge_purge.mjs"
+    },
     {
       "src": "/favicon.ico",
       "dest": "/app/static/images/favicon.png"

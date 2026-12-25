@@ -1,7 +1,7 @@
 {% from 'partials/ad_slot.html' import bbc_ad_slot with context %}
 {%- set _asset_origin = request.url_root.rstrip('/') -%}
 <!DOCTYPE html>
-<html lang="{{ ui_t.html_lang if ui_t is defined else 'en' }}" class="scroll-smooth" prefix="og: https://ogp.me/ns#">
+<html lang="{{ ui_t.html_lang if ui_t is defined else 'en' }}" data-lang-ver="{{ site_language_version or '1' }}" class="scroll-smooth" prefix="og: https://ogp.me/ns#">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">

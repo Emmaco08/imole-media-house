@@ -164,13 +164,13 @@ def create_app(config_name=None):
             release_due_articles(force=request.blueprint == 'admin')
 
     _CDN_CACHE_RULES = {
-        'main.index': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=900', 'public, s-maxage=300, stale-while-revalidate=900'),
-        'main.category': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=1800', 'public, s-maxage=300, stale-while-revalidate=1800'),
-        'main.topic': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=1800', 'public, s-maxage=300, stale-while-revalidate=1800'),
-        'main.author': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=3600', 'public, s-maxage=300, stale-while-revalidate=3600'),
-        'main.article': ('public, max-age=0, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=86400', 'public, s-maxage=600, stale-while-revalidate=86400'),
+        'main.index': ('public, max-age=0, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=1800', 'public, s-maxage=600, stale-while-revalidate=1800'),
+        'main.category': ('public, max-age=0, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=1800', 'public, s-maxage=600, stale-while-revalidate=1800'),
+        'main.topic': ('public, max-age=0, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=1800', 'public, s-maxage=600, stale-while-revalidate=1800'),
+        'main.author': ('public, max-age=0, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=3600', 'public, s-maxage=600, stale-while-revalidate=3600'),
+        'main.article': ('public, max-age=0, must-revalidate', 'public, s-maxage=1800, stale-while-revalidate=86400', 'public, s-maxage=1800, stale-while-revalidate=86400'),
         'main.search': ('public, max-age=0, must-revalidate', 'public, s-maxage=120, stale-while-revalidate=600', 'public, s-maxage=120, stale-while-revalidate=600'),
-        'main.audio': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=1800', 'public, s-maxage=300, stale-while-revalidate=1800'),
+        'main.audio': ('public, max-age=0, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=1800', 'public, s-maxage=600, stale-while-revalidate=1800'),
         'api.search_suggest': ('public, max-age=30, must-revalidate', 'public, s-maxage=180, stale-while-revalidate=900', 'public, s-maxage=180, stale-while-revalidate=900'),
         'api.get_comments': ('public, max-age=15, must-revalidate', 'public, s-maxage=60, stale-while-revalidate=300', 'public, s-maxage=60, stale-while-revalidate=300'),
         'api.api_audio_article': ('public, max-age=300, must-revalidate', 'public, s-maxage=1800, stale-while-revalidate=7200', 'public, s-maxage=1800, stale-while-revalidate=7200'),
@@ -550,6 +550,7 @@ def create_app(config_name=None):
             'site_url': site_url,
             'site_language_mode': lang_mode,
             'admin_language_mode': admin_lang_mode,
+            'site_language_version': settings.get('site_language_version', '1'),
             'enable_language_switcher': settings.get('enable_language_switcher', '0') == '1',
             'ui_t': ui_t,
             'site_email': settings.get('email') or app.config.get('SITE_EMAIL', 'ojasopeproduction@gmail.com'),

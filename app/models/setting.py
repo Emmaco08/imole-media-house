@@ -17,6 +17,7 @@ DEFAULT_SETTINGS = {
 
     # General Website Language Control (normal = Bilingual EN+YO | english = All English | yoruba = All Yorùbá)
     'site_language_mode': 'normal',
+    'site_language_version': '1',
     'enable_language_switcher': '0',
 
     # Newsroom, Bureaus & Commercial Contact Desk
@@ -156,8 +157,21 @@ class SiteSetting(db.Model):
         """Upsert multiple allowed setting keys in a single transaction and purge Vercel Edge cache when public settings change."""
         from app.utils.ttl_cache import ttl_invalidate
         now = datetime.now(timezone.utc)
+        payload = dict(updates)
+        if 'site_language_mode' in payload and 'site_language_version' not in payload:
+            new_mode = '' if payload['site_language_mode'] is None else str(payload['site_language_mode']).strip()
+            existing_mode = db.session.get(cls, 'site_language_mode')
+            prev_mode = (existing_mode.value or '').strip() if existing_mode else ''
+            if new_mode and new_mode != prev_mode:
+                existing_ver = db.session.get(cls, 'site_language_version')
+                prev_ver_str = (existing_ver.value or '1').strip() if existing_ver else '1'
+                cand_ver = str(int(now.timestamp() * 1000))
+                if cand_ver == prev_ver_str:
+                    cand_ver = str(int(now.timestamp() * 1000) + 1)
+                payload['site_language_version'] = cand_ver
+
         public_changed = False
-        for key, raw_val in updates.items():
+        for key, raw_val in payload.items():
             if key not in DEFAULT_SETTINGS:
                 continue
             val = '' if raw_val is None else str(raw_val).strip()

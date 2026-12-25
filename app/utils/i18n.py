@@ -269,7 +269,12 @@ def resolve_effective_language_mode(settings: dict | None, request_obj=None) -> 
             return normalize_site_language_mode(q_lang)
         c_lang = (request_obj.cookies.get('imole_lang') or '').strip().lower()
         if c_lang in ('normal', 'english', 'yoruba', 'en', 'yo'):
-            return normalize_site_language_mode(c_lang)
+            cur_ver = str(st.get('site_language_version') or '1').strip()
+            c_ver = (request_obj.cookies.get('imole_lang_v') or '').strip()
+            # Only honor a reader's saved cookie if it matches the current admin language epoch
+            # (or legacy v1 before any admin epoch bump).
+            if (cur_ver == '1' and not c_ver) or (c_ver and c_ver == cur_ver):
+                return normalize_site_language_mode(c_lang)
     return admin_default
 
 
