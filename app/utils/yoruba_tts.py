@@ -119,6 +119,47 @@ _YO_BROADCAST_REPLACEMENTS: list[tuple[re.Pattern, str]] = [
     (re.compile(r'\bNGN\b'), 'náírà'),
     (re.compile(r'\bUSD\b'), 'dọ́là'),
     (re.compile(r'\bGBP\b'), 'páùndì'),
+    (re.compile(r'\bCalabar\b', re.IGNORECASE), 'Kàlábà'),
+    (re.compile(r'\bCross\s+River\b', re.IGNORECASE), 'Kúrọ́sì Rífà'),
+    (re.compile(r'\bRussia\b', re.IGNORECASE), 'Rọ́ṣíà'),
+    (re.compile(r'\bMoscow\b', re.IGNORECASE), 'Mọ́síkò'),
+    (re.compile(r'\bUkraine\b', re.IGNORECASE), 'Yùkírénì'),
+    (re.compile(r'\bNew\s+York\b', re.IGNORECASE), 'Níù Yọ́ọ̀kì'),
+    (re.compile(r'\bLondon\b', re.IGNORECASE), 'Lọ́ńdọ̀nù'),
+    (re.compile(r'\bChristmas\b', re.IGNORECASE), 'Kérésìmesì'),
+    (re.compile(r'\bKeresimesi\b', re.IGNORECASE), 'Kérésìmesì'),
+    (re.compile(r'\bNaijiria\b', re.IGNORECASE), 'Nàìjíríà'),
+    (re.compile(r'\bAmẹrika\b|\bAmerika\b', re.IGNORECASE), 'Amẹ́ríkà'),
+    (re.compile(r'\bAgbaye\b', re.IGNORECASE), 'àgbáyé'),
+    (re.compile(r'\bIroyin\b'), 'Ìròyìn'),
+    (re.compile(r'\biroyin\b'), 'ìròyìn'),
+    (re.compile(r'\bAwon\b|\bAwọn\b'), 'Àwọn'),
+    (re.compile(r'\bawon\b|\bawọn\b'), 'àwọn'),
+    (re.compile(r'\bIjoba\b|\bIjọba\b'), 'Ìjọba'),
+    (re.compile(r'\bijoba\b|\bijọba\b'), 'ìjọba'),
+    (re.compile(r'\bolopa\b|\bọlọpa\b', re.IGNORECASE), 'ọlọ́pàá'),
+    (re.compile(r'\beniyan\b|\bènìyan\b', re.IGNORECASE), 'ènìyàn'),
+    (re.compile(r'\boko\s+ofurufu\b|\bọkọ\s+ofurufu\b', re.IGNORECASE), 'ọkọ̀ òfurufú'),
+    (re.compile(r'\bpapa\s+ọkọ\s+ofurufu\b|\bpapa\s+oko\s+ofurufu\b', re.IGNORECASE), 'pápá ọkọ̀ òfurufú'),
+    (re.compile(r'\bibanuje\b|\bibanujẹ\b', re.IGNORECASE), 'ìbànújẹ́'),
+    (re.compile(r'\balaafia\b', re.IGNORECASE), 'àlàáfíà'),
+    (re.compile(r'\bidile\b', re.IGNORECASE), 'ìdílé'),
+    (re.compile(r'\balase\b|\balaṣẹ\b', re.IGNORECASE), 'aláṣẹ'),
+    (re.compile(r'\bpataki\b', re.IGNORECASE), 'pàtàkì'),
+    (re.compile(r'\blonii\b|\bloni\b', re.IGNORECASE), 'lónìí'),
+    (re.compile(r'\bpelu\b|\bpẹlu\b', re.IGNORECASE), 'pẹ̀lú'),
+    (re.compile(r'\blori\b', re.IGNORECASE), 'lórí'),
+    (re.compile(r'\blati\b', re.IGNORECASE), 'láti'),
+    (re.compile(r'\bninu\b', re.IGNORECASE), 'nínú'),
+    (re.compile(r'\bnipa\b', re.IGNORECASE), 'nípa'),
+    (re.compile(r'\bnitori\b', re.IGNORECASE), 'nítorí'),
+    (re.compile(r'\bnibiti\b', re.IGNORECASE), 'níbi tí'),
+    (re.compile(r'\bnibayi\b', re.IGNORECASE), 'ní báyìí'),
+    (re.compile(r'\bbakanna\b', re.IGNORECASE), 'bákan náà'),
+    (re.compile(r'\be\s+seun\b|\bẹ\s+seun\b', re.IGNORECASE), 'ẹ ṣeun'),
+    (re.compile(r'\bo\s+dabo\b|\bo\s+dabọ\b', re.IGNORECASE), 'ó dàbọ̀'),
+    (re.compile(r'\bbee\s+ni\b|\bbẹẹ\s+ni\b', re.IGNORECASE), 'bẹ́ẹ̀ ni'),
+    (re.compile(r'\booto\s+ni\b|\bọọtọ\s+ni\b', re.IGNORECASE), 'òótọ́ ni'),
     (re.compile(r'\btrillion\b', re.IGNORECASE), 'tírílíọ̀nù'),
     (re.compile(r'\bbillion\b', re.IGNORECASE), 'bílíọ̀nù'),
     (re.compile(r'\bmillion\b', re.IGNORECASE), 'mílíọ̀nù'),
@@ -372,15 +413,37 @@ def _split_clauses_for_mms(text: str) -> list[tuple[str, int]]:
     # Split on strong sentence breaks first
     raw_sents = [s.strip() for s in re.split(r'(?<=[.!?;])\s+', clean) if s.strip()]
     out: list[tuple[str, int]] = []
+
+    def _emit_bounded(clause: str, final_pause: int) -> None:
+        if len(clause) <= 115:
+            out.append((clause, final_pause))
+            return
+        words = clause.split()
+        buf: list[str] = []
+        buf_len = 0
+        chunks: list[str] = []
+        for w in words:
+            if buf and buf_len + len(w) + 1 > 110:
+                chunks.append(' '.join(buf))
+                buf = [w]
+                buf_len = len(w)
+            else:
+                buf.append(w)
+                buf_len += len(w) + (1 if len(buf) > 1 else 0)
+        if buf:
+            chunks.append(' '.join(buf))
+        for j, ch in enumerate(chunks):
+            out.append((ch, final_pause if j == len(chunks) - 1 else 85))
+
     for sent in raw_sents:
-        # Sub-split very long sentences at commas/colons/em-dashes so VITS prosody stays crisp & steady
-        if len(sent) > 135:
+        # Sub-split long sentences at commas/colons/em-dashes so VITS prosody stays crisp & fast
+        if len(sent) > 115:
             subs = [c.strip() for c in re.split(r'(?<=[,:—])\s+', sent) if c.strip()]
             for i, sub in enumerate(subs):
-                pause_ms = 235 if i == len(subs) - 1 else 115
-                out.append((sub, pause_ms))
+                pause_ms = 225 if i == len(subs) - 1 else 110
+                _emit_bounded(sub, pause_ms)
         else:
-            out.append((sent, 235))
+            out.append((sent, 225))
     return out
 
 
