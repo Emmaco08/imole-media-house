@@ -33,31 +33,37 @@ from app.utils.story_quality import public_story_blocks, scrub_editorial_paragra
 
 MAYA_VOICE_ID = 'en-US-AvaMultilingualNeural'
 LIAM_VOICE_ID = 'en-US-AndrewMultilingualNeural'
-# Tested African pure-vowel neural voices that pronounce Yorùbá syllables with 99% phonetic accuracy
-YORUBA_FEMALE_VOICE_ID = 'sw-KE-ZuriNeural'
-YORUBA_MALE_VOICE_ID = 'sw-KE-RafikiNeural'
+# Genuine native Nigerian Yorùbá neural voices (Meta AI MMS-TTS-YOR quantized ONNX)
+YORUBA_NATIVE_HOST_A = 'mms-tts-yor-kunle'
+YORUBA_NATIVE_HOST_B = 'mms-tts-yor-tayo'
+YORUBA_FEMALE_VOICE_ID = YORUBA_NATIVE_HOST_A
+YORUBA_MALE_VOICE_ID = YORUBA_NATIVE_HOST_B
+_YORUBA_FALLBACK_VOICE_A = 'sw-KE-ZuriNeural'
+_YORUBA_FALLBACK_VOICE_B = 'sw-KE-RafikiNeural'
 DEFAULT_VOICE_ID = MAYA_VOICE_ID
 DEFAULT_MALE_VOICE_ID = LIAM_VOICE_ID
 
 # Permanent signature two-host studio pairs:
 # 1. English HD: Maya & Liam (Ava Multilingual HD + Andrew Multilingual HD)
-# 2. Yorùbá HD: Adéọlá & Kúnlé (African pure-vowel neural voices + Yorùbá phonetic normalizer)
+# 2. Yorùbá Native HD: Kúnlé & Táyọ̀ (Meta MMS-TTS-YOR native Nigerian Yorùbá ONNX with full tone marks)
 PODCAST_DUOS = {
     'studio_hd': {
         'id': 'maya-liam-hd',
         'male_slug': 'andrew-hd',
         'hosts_label': 'Maya & Liam',
         'language': 'en',
+        'engine': 'edge_tts',
         'A': {'name': 'Maya', 'voice': MAYA_VOICE_ID, 'rate': '+0%', 'pitch': '+0Hz'},
         'B': {'name': 'Liam', 'voice': LIAM_VOICE_ID, 'rate': '+0%', 'pitch': '+0Hz'},
     },
     'yoruba_hd': {
-        'id': 'adeola-kunle-yo',
-        'male_slug': 'kunle-yo',
-        'hosts_label': 'Adéọlá & Kúnlé',
+        'id': 'kunle-tayo-yo',
+        'male_slug': 'tayo-yo',
+        'hosts_label': 'Kúnlé & Táyọ̀',
         'language': 'yo',
-        'A': {'name': 'Adéọlá', 'voice': YORUBA_FEMALE_VOICE_ID, 'rate': '+3%', 'pitch': '+0Hz'},
-        'B': {'name': 'Kúnlé', 'voice': YORUBA_MALE_VOICE_ID, 'rate': '+3%', 'pitch': '+0Hz'},
+        'engine': 'mms_yor',
+        'A': {'name': 'Kúnlé', 'voice': YORUBA_NATIVE_HOST_A, 'rate': '+0%', 'pitch': '+0Hz'},
+        'B': {'name': 'Táyọ̀', 'voice': YORUBA_NATIVE_HOST_B, 'rate': '+0%', 'pitch': '+0Hz'},
     },
 }
 
@@ -65,8 +71,8 @@ PODCAST_DUOS = {
 VOICE_CATALOG: list[dict[str, str]] = [
     {'id': MAYA_VOICE_ID, 'short': 'maya', 'name': 'Maya', 'label': 'Maya · Lead Presenter', 'accent': 'International HD', 'gender': 'Female', 'role': 'Lead Host'},
     {'id': LIAM_VOICE_ID, 'short': 'liam', 'name': 'Liam', 'label': 'Liam · Senior Analyst', 'accent': 'International HD', 'gender': 'Male', 'role': 'Co-Host'},
-    {'id': YORUBA_FEMALE_VOICE_ID, 'short': 'adeola', 'name': 'Adéọlá', 'label': 'Adéọlá · Olóòtú Yorùbá', 'accent': 'Yorùbá Broadcast', 'gender': 'Female', 'role': 'Lead Host (Yorùbá)'},
-    {'id': YORUBA_MALE_VOICE_ID, 'short': 'kunle', 'name': 'Kúnlé', 'label': 'Kúnlé · Atúpalẹ̀ Ìròyìn', 'accent': 'Yorùbá Broadcast', 'gender': 'Male', 'role': 'Co-Host (Yorùbá)'},
+    {'id': YORUBA_NATIVE_HOST_A, 'short': 'kunle', 'name': 'Kúnlé', 'label': 'Kúnlé · Olóòtú Yorùbá', 'accent': 'Native Yorùbá HD', 'gender': 'Male', 'role': 'Lead Host (Yorùbá)'},
+    {'id': YORUBA_NATIVE_HOST_B, 'short': 'tayo', 'name': 'Táyọ̀', 'label': 'Táyọ̀ · Atúpalẹ̀ Ìròyìn', 'accent': 'Native Yorùbá HD', 'gender': 'Male', 'role': 'Co-Host (Yorùbá)'},
 ]
 
 VOICE_MAP = {v['id']: v for v in VOICE_CATALOG}
@@ -162,7 +168,7 @@ def _normalize_podcast_lang(language: str | None = None, article=None) -> str:
 def select_podcast_duo(article=None, language: str | None = None) -> dict[str, Any]:
     """
     Return the studio two-host pair for the requested podcast language:
-    - 'yo': Adéọlá & Kúnlé (African pure-vowel neural voices tuned for fluent Standard Yorùbá)
+    - 'yo': Kúnlé & Táyọ̀ (Meta MMS-TTS-YOR native Nigerian Yorùbá ONNX with full tone marks)
     - 'en': Maya & Liam (en-US-AvaMultilingualNeural + en-US-AndrewMultilingualNeural)
     """
     lang = _normalize_podcast_lang(language, article=article)
@@ -172,6 +178,7 @@ def select_podcast_duo(article=None, language: str | None = None) -> dict[str, A
         'male_slug': base['male_slug'],
         'hosts_label': base['hosts_label'],
         'language': base.get('language', lang),
+        'engine': base.get('engine', 'edge_tts'),
         'A': dict(base['A']),
         'B': dict(base['B']),
     }
@@ -1160,8 +1167,8 @@ def generate_daily_roundup_dialogue(articles: list, duo: dict[str, Any], desk_la
 
 
 # ---------------------------------------------------------------------------
-# Fluent Yorùbá AI Podcast Studio (Adéọlá & Kúnlé — Ìgbóhùnsáfẹ́fẹ́ Ìròyìn Yorùbá)
-# Modeled on BBC News Yorùbá & Fresh FM Ibadan studio roundtables.
+# Native Yorùbá AI Podcast Studio (Kúnlé & Táyọ̀ — Ìgbóhùnsáfẹ́fẹ́ Ìròyìn Yorùbá)
+# Powered by Meta MMS-TTS-YOR native Nigerian Yorùbá speech synthesis.
 # ---------------------------------------------------------------------------
 
 def _yoruba_story_title(article) -> str:
@@ -1189,24 +1196,24 @@ def _yoruba_story_lead(article, max_chars: int = 210) -> str:
 
 
 def build_yoruba_article_opening_exchange(article, duo: dict[str, Any]) -> list[dict[str, str]]:
-    """Instant 2-turn fluent Standard Yorùbá opening between Adéọlá & Kúnlé."""
+    """Instant 2-turn native Standard Yorùbá opening between Kúnlé & Táyọ̀."""
     host_a = duo['A']['name']
     host_b = duo['B']['name']
     title = _yoruba_story_title(article)
-    lead = _yoruba_story_lead(article, max_chars=210)
+    lead = _yoruba_story_lead(article, max_chars=180)
     serious = any(sig in f"{title} {lead}".lower() for sig in _SERIOUS_TONE_SIGNALS)
-    seed = _story_seed_int(f"yo-open-v1:{getattr(article, 'id', 0)}:{title}")
+    seed = _story_seed_int(f"yo-open-v2:{getattr(article, 'id', 0)}:{title}")
 
     if serious:
         t1_variants = [
-            ('A', f"Ẹ káàbọ̀ sí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Imole. Èmi ni {host_a}, èmi àti {host_b} sì wà nílé iṣẹ́ lónìí pẹ̀lú ìròyìn pàtàkì yìí: {title}."),
-            ('B', f"Ẹ kú ìkàlẹ̀ lórí ìgbóhùnsáfẹ́fẹ́ Imole. Èmi ni {host_b}, pẹ̀lú {host_a}. Ìròyìn tó múni ròyìn lónìí ni pé: {title}."),
+            ('A', f"Ẹ káàbọ̀ sí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Èmi ni {host_a}, èmi àti {host_b} sì wà nílé iṣẹ́ lónìí pẹ̀lú ìròyìn pàtàkì yìí: {title}."),
+            ('B', f"Ẹ kú ìkàlẹ̀ lórí ìgbóhùnsáfẹ́fẹ́ Ìmọ́lẹ̀. Èmi ni {host_b}, pẹ̀lú {host_a}. Ìròyìn tó múni ròyìn lónìí ni pé: {title}."),
         ]
     else:
         t1_variants = [
-            ('A', f"Ẹ káàbọ̀ sí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Imole! Èmi ni {host_a}, èmi àti {host_b} sì ti ṣetán láti túpalẹ̀ ìròyìn tó gbajúmọ̀ lónìí: {title}."),
-            ('B', f"Ẹ káàbọ̀ sọ́dọ̀ wa lórí ìgbóhùnsáfẹ́fẹ́ Imole! Èmi ni {host_b}, pẹ̀lú {host_a}. {host_a}, ṣé o ti rí ìròyìn tuntun tó wọlé báyìí? {title}."),
-            ('A', f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Imole! {host_a} ni mí, èmi àti {host_b} sì fẹ́ jíròrò lórí ìròyìn pàtàkì yìí: {title}."),
+            ('A', f"Ẹ káàbọ̀ sí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a}, èmi àti {host_b} sì ti ṣetán láti túpalẹ̀ ìròyìn tó gbajúmọ̀ lónìí: {title}."),
+            ('B', f"Ẹ káàbọ̀ sọ́dọ̀ wa lórí ìgbóhùnsáfẹ́fẹ́ Ìmọ́lẹ̀! Èmi ni {host_b}, pẹ̀lú {host_a}. {host_a}, ṣé o ti rí ìròyìn tuntun tó wọlé báyìí? {title}."),
+            ('A', f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! {host_a} ni mí, èmi àti {host_b} sì fẹ́ jíròrò lórí ìròyìn pàtàkì yìí: {title}."),
         ]
 
     s1, t1_text = t1_variants[seed % len(t1_variants)]
@@ -1236,7 +1243,7 @@ def build_yoruba_article_opening_exchange(article, duo: dict[str, Any]) -> list[
 
 
 def _build_fallback_yoruba_podcast_turns(article, duo: dict[str, Any], mode: str = 'full') -> list[dict[str, str]]:
-    """Fluent Yorùbá conversational fallback if the LLM is temporarily unreachable."""
+    """Native Standard Yorùbá conversational fallback if the LLM is temporarily unreachable."""
     host_a = duo['A']['name']
     host_b = duo['B']['name']
     opening = build_yoruba_article_opening_exchange(article, duo)
@@ -1270,17 +1277,17 @@ def _build_fallback_yoruba_podcast_turns(article, duo: dict[str, Any], mode: str
 
     turns.append({
         'speaker': s1,
-        'text': f"A máa tẹ̀síwájú láti máa tọpinpin ìròyìn yìí fún yín. Ẹ ṣeun tí ẹ bá wa gbọ́ lórí Ilé-Iṣẹ́ Ìròyìn Imole.",
+        'text': "A máa tẹ̀síwájú láti máa tọpinpin ìròyìn yìí fún yín. Ẹ ṣeun tí ẹ bá wa gbọ́ lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀.",
     })
     turns.append({
         'speaker': s2,
-        'text': f"Ẹ ṣeun gan-an, {n1}. Ẹ tún lè gbọ́ àwọn ìgbóhùnsáfẹ́fẹ́ mìíràn ní abala Ìgbóhùnsáfẹ́fẹ́ lórí Imole Media House. Ó dàbọ̀!",
+        'text': f"Ẹ ṣeun gan-an, {n1}. Ẹ tún lè gbọ́ àwọn ìgbóhùnsáfẹ́fẹ́ mìíràn ní abala Ìgbóhùnsáfẹ́fẹ́ lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Ó dàbọ̀!",
     })
     return [{'speaker': t['speaker'], 'text': _ensure_sentence_end(t['text'])} for t in turns if t['text'].strip()]
 
 
 def generate_yoruba_podcast_dialogue(article, duo: dict[str, Any], mode: str = 'full') -> list[dict[str, str]]:
-    """Generate a fluent, lively, BBC-News-Yorùbá-grade two-host conversation between Adéọlá & Kúnlé."""
+    """Generate a natural, lively, Fresh-FM-Ibadan / BBC-News-Yorùbá two-host conversation between Kúnlé & Táyọ̀."""
     source_prose = build_article_narration_script(article, mode='full')
     if not source_prose or len(source_prose.split()) < 10:
         return _build_fallback_yoruba_podcast_turns(article, duo, mode=mode)
@@ -1296,30 +1303,30 @@ def generate_yoruba_podcast_dialogue(article, duo: dict[str, Any], mode: str = '
     alt_seq = f"{s1}, {s2}, {s1}, {s2}"
 
     tone_note = (
-        "OHÙN ÌRÒYÌN: Ìròyìn ìbànújẹ́ tàbí àjálù ni èyí. Jẹ́ kí Adéọlá àti Kúnlé sọ̀rọ̀ pẹ̀lú ìtùnú, ọ̀wọ̀, àti ìbákẹ́dùn; MÁ ṣe fi àwàdà tàbí ẹ̀rín sí i rárá."
+        f"OHÙN ÌRÒYÌN: Ìròyìn ìbànújẹ́ tàbí àjálù ni èyí. Jẹ́ kí {host_a} àti {host_b} sọ̀rọ̀ pẹ̀lú ìtùnú, ọ̀wọ̀, àti ìbákẹ́dùn; MÁ ṣe fi àwàdà tàbí ẹ̀rín sí i rárá."
         if serious
         else "OHÙN ÌRÒYÌN: Sọ̀rọ̀ bí àwọn olóòtú rédíò BBC News Yorùbá àti Fresh FM Ìbàdàn — gbóná, yèékooro, pẹ̀lú ọgbọ́n, ìjíròrò tó dá bí ẹni pé ènìyàn méjì ń sọ̀rọ̀ ní yàrá ìgbóhùnsáfẹ́fẹ́, àti òwe tàbí àwàdà kékeré níbi tó bá yẹ."
     )
 
     if mode == 'brief':
-        length_spec = f'Kọ ìdáhùn mẹ́fà tàbí méje (6–7 turns) tó ń yí ara wọn padà láti ọ̀dọ̀ {s1} ({alt_seq}...), tó tó ọ̀rọ̀ 190 sí 240.'
-        max_cont = 7
+        length_spec = f'Kọ ìdáhùn márùn-ún sí mẹ́fà (5–6 turns) tó ń yí ara wọn padà láti ọ̀dọ̀ {s1} ({alt_seq}...), tó tó ọ̀rọ̀ 140 sí 185.'
+        max_cont = 6
     else:
-        length_spec = f'Kọ ìdáhùn mẹ́jọ sí mọ́kànlá (8–11 turns) tó ń yí ara wọn padà láti ọ̀dọ̀ {s1} ({alt_seq}...), tó tó ọ̀rọ̀ 310 sí 410.'
-        max_cont = 11
+        length_spec = f'Kọ ìdáhùn mẹ́fà sí mẹ́jọ (6–8 turns) tó ń yí ara wọn padà láti ọ̀dọ̀ {s1} ({alt_seq}...), tó tó ọ̀rọ̀ 200 sí 265.'
+        max_cont = 8
 
     sys_prompt = (
-        "Ìwọ ni olùdarí ètò ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Imole (Imole Media House — Ìròyìn Akékàká).\n"
-        f"ÀWỌN OLÓÒTÚ: {host_a} (speaker 'A', obìnrin olóòtú tó mọ èdè Yorùbá dáadáa, tó ní ìmọ̀lára àti ìfẹ́ sí àwọn ènìyàn) àti "
-        f"{host_b} (speaker 'B', ọkùnrin atúpalẹ̀ ìròyìn tó mọ́gbọ́n, tó ń ṣe àlàyé tó yéni yékéyéké).\n"
+        "Ìwọ ni olùdarí ètò ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀ (Imole Media House — Ìròyìn Akékàká).\n"
+        f"ÀWỌN OLÓÒTÚ: {host_a} (speaker 'A', olóòtú ìròyìn Yorùbá tó mọ èdè Yorùbá pọ́ngbéle dáadáa, tó gbóná, tó sì ní ìfẹ́ sí àwọn aráàlú) àti "
+        f"{host_b} (speaker 'B', atúpalẹ̀ ìròyìn Yorùbá tó mọ́gbọ́n, tó ń ṣe àlàyé tó yéni yékéyéké pẹ̀lú ohùn tó balẹ̀).\n"
         f"{tone_note}\n\n"
         "ÀWỌN ÒFIN PÀTÀKÌ FÚN ÌGBÓHÙNSÁFẸ́FẸ́ YORÙBÁ TÓ DÁRA JÙ:\n"
-        "1. ÈDÈ YORÙBÁ PỌ́NGBÉLE NÌKAN: Kọ gbogbo ìjíròrò ní èdè Yorùbá tó péye pẹ̀lú àmì ohùn (ẹ, ọ, ṣ, á, à, é, è, í, ì, ó, ò, ú, ù). MÁ ṣe kọ gbólóhùn Gẹ̀ẹ́sì (English) rárá — tú gbogbo kókó ìròyìn náà sí èdè Yorùbá tó dán mọ́rán!\n"
-        "2. KỌ GBOGBO NỌ́ŃBÀ NÍ Ọ̀RỌ̀ YORÙBÁ: MÁ lo nọ́ńbà díjítì bíi 2026, 50, tàbí 15% rárá! Kọ wọ́n ní ọ̀rọ̀ Yorùbá (bíi 'mílíọ̀nù márùn-ún', 'náírà bílíọ̀nù mẹ́wàá', 'ọjọ́ mẹ́ta', 'ìdá ọgọ́rùn-ún mẹ́ẹ̀ẹ́dógún').\n"
+        "1. ÈDÈ YORÙBÁ PỌ́NGBÉLE NÌKAN PẸ̀LÚ ÀMÌ OHÙN: Kọ gbogbo ìjíròrò ní èdè Yorùbá tó péye pẹ̀lú àmì ohùn gidi (ẹ, ọ, ṣ, á, à, é, è, í, ì, ó, ò, ú, ù, ẹ́, ẹ̀, ọ́, ọ̀). MÁ ṣe kọ gbólóhùn Gẹ̀ẹ́sì (English) rárá — tú gbogbo kókó ìròyìn náà sí èdè Yorùbá tó dán mọ́rán!\n"
+        "2. KỌ GBOGBO NỌ́ŃBÀ NÍ Ọ̀RỌ̀ YORÙBÁ: MÁ lo nọ́ńbà díjítì bíi 2026, 50, tàbí 15% rárá! Kọ wọ́n ní ọ̀rọ̀ Yorùbá pẹ̀lú àmì ohùn (bíi 'mílíọ̀nù márùn-ún', 'náírà bílíọ̀nù mẹ́wàá', 'ọjọ́ mẹ́ta', 'ìdá ọgọ́rùn-ún mẹ́ẹ̀ẹ́dógún').\n"
         f"3. ÌTẸ̀SÍWÁJÚ TÓ DÁN: {n1} ('{s1}') àti {n2} ('{s2}') ti sọ Turn 1 àti Turn 2 tán (wo ìsàlẹ̀). Bẹ̀rẹ̀ JSON rẹ tààrà láti Turn 3 pẹ̀lú speaker '{s1}' ({n1}) tó ń fèsì sí ohun tí {n2} ṣẹ̀ṣẹ̀ sọ — MÁ tún kí wọn káàbọ̀ mọ́!\n"
         "4. ÌJÍRÒRÒ TÓ DÁ BÍ ÈNÌYÀN GIDI: Lo àwọn ọ̀rọ̀ ìbánisọ̀rọ̀ Yorùbá bíi 'Bẹ́ẹ̀ ni', 'Òótọ́ ni', 'Ṣé o rí i?', 'Dúró ná o...', 'Kí ló dé tó fi rí bẹ́ẹ̀?', 'Àwọn aráàlú lórí ẹ̀rọ ayélujára ti ń sọ̀rọ̀ nípa rẹ̀'. Fi ìdáhùn kúkúrú (ọ̀rọ̀ 4–10) kún àwọn àlàyé gígùn kí ìjíròrò náà máa lọ wúyẹ́wúyẹ́.\n"
         "5. ÒÓTỌ́ ÌRÒYÌN NÌKAN: Lo àwọn òótọ́, orúkọ ènìyàn, àti ibi tí ìṣẹ̀lẹ̀ ti wáyé láti inú ìròyìn ìsàlẹ̀ nìkan. MÁ ṣe dá ìtàn tàbí ọ̀rọ̀ ẹnikẹ́ni sílẹ̀.\n"
-        f"6. GÍGÙN ÌJÍRÒRÒ: {length_spec} Parí rẹ̀ pẹ̀lú ìdágbére Yorùbá tó dùn (kí wọn pe àwọn olùgbọ́ láti tẹ̀síwájú ní abala Ìgbóhùnsáfẹ́fẹ́ lórí Ilé-Iṣẹ́ Ìròyìn Imole).\n"
+        f"6. GÍGÙN ÌJÍRÒRÒ: {length_spec} Parí rẹ̀ pẹ̀lú ìdágbére Yorùbá tó dùn (kí wọn pe àwọn olùgbọ́ láti tẹ̀síwájú ní abala Ìgbóhùnsáfẹ́fẹ́ lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀).\n"
         "7. KÒ SÍ ÀMÌ ÌTỌ́KASÍ: Má fi markdown, asterisks, [laughs], tàbí (sighs) sí i — ọ̀rọ̀ tààrà nìkan.\n"
         f'Return ONLY valid JSON: {{"turns":[{{"speaker":"{s1}","text":"..."}},{{"speaker":"{s2}","text":"..."}}]}}'
     )
@@ -1331,39 +1338,39 @@ def generate_yoruba_podcast_dialogue(article, duo: dict[str, Any], mode: str = '
         f"ÀKÓÓNÚ ÌRÒYÌN (tẹ̀síwájú láti Turn 3 ní ÈDÈ YORÙBÁ pẹ̀lú {n1} / speaker '{s1}'):\n{source_prose[:4200]}"
     )
 
-    continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=1500, max_turns=max_cont)
+    continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=1350, max_turns=max_cont)
     if continuation:
         return _normalize_continuation_turns(opening_turns, continuation, max_turns=max_cont + 2)
     return _build_fallback_yoruba_podcast_turns(article, duo, mode=mode)
 
 
 def build_yoruba_roundup_opening_exchange(articles: list, duo: dict[str, Any], desk_label: str = '') -> list[dict[str, str]]:
-    """Instant 2-turn fluent Standard Yorùbá opening for the Daily Newsroom Roundup Show."""
+    """Instant 2-turn native Standard Yorùbá opening for the Daily Newsroom Roundup Show."""
     host_a = duo['A']['name']
     host_b = duo['B']['name']
     lead_art = articles[0] if articles else None
     second_art = articles[1] if len(articles) > 1 else None
     lead_title = _yoruba_story_title(lead_art) if lead_art else ''
-    lead_detail = _yoruba_story_lead(lead_art, max_chars=170) if lead_art else ''
+    lead_detail = _yoruba_story_lead(lead_art, max_chars=155) if lead_art else ''
     second_title = _yoruba_story_title(second_art) if second_art else ''
-    seed = _story_seed_int(f"yo-roundup-v1:{desk_label}:{lead_title}")
+    seed = _story_seed_int(f"yo-roundup-v2:{desk_label}:{lead_title}")
 
     scope_yo = f"ní abala {desk_label}" if desk_label else "látinú gbogbo àwọn ẹ̀ka ìròyìn wa"
     if seed % 2 == 0:
         s1, s2, n1, n2 = 'A', 'B', host_a, host_b
         t1 = (
-            f"Ẹ káàbọ̀ sí Ìgbóhùnsáfẹ́fẹ́ Ìròyìn Òjòòjúmọ́ ti Ilé-Iṣẹ́ Ìròyìn Imole! Èmi ni {host_a}, "
+            f"Ẹ káàbọ̀ sí Ìgbóhùnsáfẹ́fẹ́ Ìròyìn Òjòòjúmọ́ ti Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a}, "
             f"èmi àti {host_b} sì ti kó àwọn ìròyìn pàtàkì òní jọ {scope_yo}. Àkọ́kọ́ ni: {lead_title}."
             if lead_title
-            else f"Ẹ káàbọ̀ sí Ìgbóhùnsáfẹ́fẹ́ Ìròyìn Òjòòjúmọ́ ti Ilé-Iṣẹ́ Ìròyìn Imole! Èmi ni {host_a}, pẹ̀lú {host_b}."
+            else f"Ẹ káàbọ̀ sí Ìgbóhùnsáfẹ́fẹ́ Ìròyìn Òjòòjúmọ́ ti Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a}, pẹ̀lú {host_b}."
         )
     else:
         s1, s2, n1, n2 = 'B', 'A', host_b, host_a
         t1 = (
-            f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Imole! Èmi ni {host_b}, èmi àti {host_a} sì ń bọ̀ pẹ̀lú àkójọpọ̀ àwọn ìròyìn tó gba àkọ́lé lónìí {scope_yo}. "
+            f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b}, èmi àti {host_a} sì ń bọ̀ pẹ̀lú àkójọpọ̀ àwọn ìròyìn tó gba àkọ́lé lónìí {scope_yo}. "
             f"Ẹ jẹ́ ká bẹ̀rẹ̀ pẹ̀lú èyí: {lead_title}."
             if lead_title
-            else f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Imole! Èmi ni {host_b}, pẹ̀lú {host_a}."
+            else f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b}, pẹ̀lú {host_a}."
         )
 
     t2_parts = [f"Bẹ́ẹ̀ ni {n1}, òní kún fún àwọn ìròyìn pàtàkì gan-an."]
@@ -1391,16 +1398,16 @@ def _build_fallback_yoruba_roundup_turns(articles: list, duo: dict[str, Any], de
     turns = list(opening)
     for idx, art in enumerate(articles[1:4], start=1):
         title = _yoruba_story_title(art)
-        detail = _yoruba_story_lead(art, max_chars=170)
+        detail = _yoruba_story_lead(art, max_chars=155)
         turns.append({'speaker': s1, 'text': f"Ní apá mìíràn lónìí, {title}. {detail}".strip()})
         turns.append({'speaker': s2, 'text': "Bẹ́ẹ̀ ni, ọ̀pọ̀ àwọn olùgbọ́ wa ló ń sọ̀rọ̀ nípa èyí, a sì máa máa fún yín ní ìròyìn tuntun bí ọ̀rọ̀ náà ṣe ń lọ."})
     turns.append({'speaker': s1, 'text': f"Àwọn ìròyìn pàtàkì tó wọlé lónìí nìyẹn. {n2}, ó dùn mọ́ mi gan-an láti bá ọ sọ̀rọ̀ lónìí."})
-    turns.append({'speaker': s2, 'text': f"Ẹ ṣeun {n1}, ẹ sì ṣeun gbogbo olùgbọ́ wa lórí Ilé-Iṣẹ́ Ìròyìn Imole. Ẹ tẹ̀síwájú láti máa gbọ́ àwọn ètò wa ní abala Ìgbóhùnsáfẹ́fẹ́. Ó dàbọ̀!"})
+    turns.append({'speaker': s2, 'text': f"Ẹ ṣeun {n1}, ẹ sì ṣeun gbogbo olùgbọ́ wa lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Ẹ tẹ̀síwájú láti máa gbọ́ àwọn ètò wa ní abala Ìgbóhùnsáfẹ́fẹ́. Ó dàbọ̀!"})
     return [{'speaker': t['speaker'], 'text': _ensure_sentence_end(t['text'])} for t in turns]
 
 
 def generate_yoruba_daily_roundup_dialogue(articles: list, duo: dict[str, Any], desk_label: str = '') -> list[dict[str, str]]:
-    """Generate a flagship multi-story Daily Yorùbá Newsroom Roundup Podcast hosted by Adéọlá & Kúnlé."""
+    """Generate a flagship multi-story Daily Yorùbá Newsroom Roundup Podcast hosted by Kúnlé & Táyọ̀."""
     if not articles:
         return []
     host_a = duo['A']['name']
@@ -1420,15 +1427,15 @@ def generate_yoruba_daily_roundup_dialogue(articles: list, duo: dict[str, Any], 
         briefs.append(f"ÌRÒYÌN {idx} {flag}: {title}\nÀkópọ̀: {lead}\nKókó: {snip}")
 
     sys_prompt = (
-        "Ìwọ ni olùdarí 'Ìgbóhùnsáfẹ́fẹ́ Ìròyìn Òjòòjúmọ́' lórí Ilé-Iṣẹ́ Ìròyìn Imole — ètò rédíò ìròyìn Yorùbá tó dára jù lọ ní Nàìjíríà.\n"
-        f"ÀWỌN OLÓÒTÚ: {host_a} (speaker 'A', obìnrin olóòtú tó ní ìmọ̀lára àti èdè Yorùbá tó dán) àti "
-        f"{host_b} (speaker 'B', ọkùnrin atúpalẹ̀ ìròyìn tó mọ́gbọ́n).\n\n"
+        "Ìwọ ni olùdarí 'Ìgbóhùnsáfẹ́fẹ́ Ìròyìn Òjòòjúmọ́' lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀ — ètò rédíò ìròyìn Yorùbá tó dára jù lọ ní Nàìjíríà.\n"
+        f"ÀWỌN OLÓÒTÚ: {host_a} (speaker 'A', olóòtú ìròyìn Yorùbá tó ní èdè Yorùbá tó dán) àti "
+        f"{host_b} (speaker 'B', atúpalẹ̀ ìròyìn Yorùbá tó mọ́gbọ́n).\n\n"
         "ÀWỌN ÒFIN:\n"
-        "1. ÈDÈ YORÙBÁ PỌ́NGBÉLE NÌKAN: Gbogbo ìjíròrò gbọ́dọ̀ wà ní èdè Yorùbá tó péye pẹ̀lú àmì ohùn. MÁ lo gbólóhùn Gẹ̀ẹ́sì!\n"
+        "1. ÈDÈ YORÙBÁ PỌ́NGBÉLE NÌKAN PẸ̀LÚ ÀMÌ OHÙN: Gbogbo ìjíròrò gbọ́dọ̀ wà ní èdè Yorùbá tó péye pẹ̀lú àmì ohùn. MÁ lo gbólóhùn Gẹ̀ẹ́sì!\n"
         "2. KỌ GBOGBO NỌ́ŃBÀ NÍ Ọ̀RỌ̀ YORÙBÁ (mílíọ̀nù, bílíọ̀nù, ẹgbẹ̀rún, náírà, dọ́là) — KÒ SÍ DÍJÍTÌ bíi 50 tàbí 2026!\n"
         f"3. Bẹ̀rẹ̀ JSON láti Turn 3 pẹ̀lú speaker '{s1}' ({n1}); MÁ tún kí wọn káàbọ̀ mọ́!\n"
         "4. Sọ̀rọ̀ nípa GBOGBO ìròyìn tó wà nísàlẹ̀, fi àwọn ìdáhùn kúkúrú ('Bẹ́ẹ̀ ni!', 'Òótọ́ ni!', 'Ṣé o rí bí ọ̀rọ̀ náà ṣe rí?') sí i, kí o sì bọ̀wọ̀ fún àmì [OHÙN ÌBÀNÚJẸ́].\n"
-        f"5. Kọ ìdáhùn 11 sí 14 (11–14 turns, ọ̀rọ̀ 420–520) láti ọ̀dọ̀ {s1}, kí o sì parí pẹ̀lú ìdágbére Yorùbá tó mọ́yánlórí.\n"
+        f"5. Kọ ìdáhùn 8 sí 10 (8–10 turns, ọ̀rọ̀ 260–340) láti ọ̀dọ̀ {s1}, kí o sì parí pẹ̀lú ìdágbére Yorùbá tó mọ́yánlórí.\n"
         "6. Kò sí markdown tàbí [laughs] — ọ̀rọ̀ tààrà nìkan.\n"
         f'Return ONLY valid JSON: {{"turns":[{{"speaker":"{s1}","text":"..."}},{{"speaker":"{s2}","text":"..."}}]}}'
     )
@@ -1440,9 +1447,9 @@ def generate_yoruba_daily_roundup_dialogue(articles: list, duo: dict[str, Any], 
         + "\n\n---\n\n".join(briefs)
     )
 
-    continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=2000, max_turns=14)
+    continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=1650, max_turns=10)
     if continuation:
-        return _normalize_continuation_turns(opening, continuation, max_turns=16)
+        return _normalize_continuation_turns(opening, continuation, max_turns=12)
     return _build_fallback_yoruba_roundup_turns(articles, duo, desk_label=desk_label)
 
 
@@ -1786,11 +1793,22 @@ def _fade_stereo_master_edges(pcm: bytes, fade_in_ms: int = 85, fade_out_ms: int
     return _fade_stereo_segment(pcm, fade_in=True, fade_out=True, fade_in_ms=fade_in_ms, fade_out_ms=fade_out_ms)
 
 
-def _prep_turn_mono_pcm(mp3_chunk: bytes, audioop_mod, miniaudio_mod, target_rms: float = 3900.0) -> bytes:
-    """Decode Edge-TTS chunk to 24kHz mono PCM, tighten silence, level RMS loudness safely, and fade edges."""
-    pcm_obj = miniaudio_mod.decode(mp3_chunk, nchannels=1, sample_rate=_STUDIO_SR)
-    raw = pcm_obj.samples.tobytes()
-    del pcm_obj
+def _prep_turn_mono_pcm(
+    mp3_chunk: bytes,
+    audioop_mod,
+    miniaudio_mod,
+    target_rms: float = 3900.0,
+    raw_pcm: bool = False,
+) -> bytes:
+    """Decode Edge-TTS chunk (or accept raw 24kHz mono PCM) to tightened, RMS-leveled, smooth-edged 24kHz mono PCM."""
+    if raw_pcm:
+        raw = bytes(mp3_chunk)
+        if len(raw) % 2 == 1:
+            raw = raw[:-1]
+    else:
+        pcm_obj = miniaudio_mod.decode(mp3_chunk, nchannels=1, sample_rate=_STUDIO_SR)
+        raw = pcm_obj.samples.tobytes()
+        del pcm_obj
     n_bytes = len(raw)
     if n_bytes < 960:
         return raw
@@ -1861,6 +1879,7 @@ def _master_podcast_stereo_mp3(
     intro_boundary_idx: int,
     backchannels: dict[str, bytes] | None = None,
     midroll_insert: dict[str, Any] | None = None,
+    raw_pcm_turns: bool = False,
 ) -> tuple[bytes, float, float] | None:
     """
     Podcast v14 Low-RAM Streaming Broadcast Studio Mastering Pipeline (pure C via miniaudio + audioop + lameenc):
@@ -1872,7 +1891,9 @@ def _master_podcast_stereo_mp3(
     try:
         from app.utils.audio_jingles import pcm_ops as audioop
         import lameenc
-        import miniaudio
+        miniaudio = None
+        if not raw_pcm_turns:
+            import miniaudio
     except Exception:
         return None
 
@@ -1882,7 +1903,7 @@ def _master_podcast_stereo_mp3(
             if not raw_bc:
                 continue
             try:
-                bc_mono = _prep_turn_mono_pcm(raw_bc, audioop, miniaudio, target_rms=1350.0)
+                bc_mono = _prep_turn_mono_pcm(raw_bc, audioop, miniaudio, target_rms=1350.0, raw_pcm=raw_pcm_turns)
                 if bc_mono:
                     is_maya_bc = key.startswith('A')
                     pan_l, pan_r = (0.96, 0.76) if is_maya_bc else (0.76, 0.96)
@@ -1981,7 +2002,7 @@ def _master_podcast_stereo_mp3(
             turn_meta = turns[orig_idx] if orig_idx < len(turns) and isinstance(turns[orig_idx], dict) else {}
             spk = turn_meta.get('speaker', 'A')
             txt = turn_meta.get('text', '')
-            mono = _prep_turn_mono_pcm(chunk, audioop, miniaudio)
+            mono = _prep_turn_mono_pcm(chunk, audioop, miniaudio, raw_pcm=raw_pcm_turns)
             if not mono:
                 continue
 
@@ -2098,17 +2119,65 @@ async def _synthesize_podcast_async(
     midroll_insert: dict[str, Any] | None = None,
 ) -> tuple[bytes, float]:
     """
-    Podcast v13 — Synthesize two-host turns in parallel with expressive micro-prosody,
-    concurrent live studio back-channel cues, 3D stereo studio table mastering, real
-    conversational overlaps, optional mid-roll sponsor jingle, warm studio room tone,
-    and sample-accurate Turn 2 -> Turn 3 handoff.
+    Podcast v17 — Synthesize two-host turns via:
+    - Native Meta MMS-TTS-YOR ONNX for authentic Nigerian Yorùbá (full tone-mark pronunciation), OR
+    - Expressive parallel Edge-TTS Multilingual HD for English (Maya & Liam),
+    then master in a single low-RAM streaming pass with 3D stereo seating, natural overlaps,
+    subtle co-host back-channels, optional mid-roll sponsor jingle, and warm room tone.
     """
     is_intro_only = len(turns) <= 2
     is_yo_duo = duo.get('language') == 'yo'
+    intro_boundary_idx = 1 if len(turns) >= 2 else 0
+
+    # Primary genuine native Yorùbá synthesis path (Meta AI MMS-TTS-YOR ONNX)
+    if is_yo_duo and duo.get('engine') == 'mms_yor':
+        try:
+            from app.utils.yoruba_tts import is_native_yoruba_tts_available, synthesize_yoruba_turn_pcm
+            if is_native_yoruba_tts_available():
+                pcm_chunks: list[bytes] = []
+                for t in turns:
+                    spk = t.get('speaker', 'A')
+                    raw_txt = t.get('text') or ''
+                    chunk_pcm = await asyncio.to_thread(synthesize_yoruba_turn_pcm, raw_txt, spk)
+                    pcm_chunks.append(chunk_pcm)
+
+                native_bc: dict[str, bytes] | None = None
+                if len(turns) >= 5:
+                    native_bc = {
+                        'A_soft': await asyncio.to_thread(synthesize_yoruba_turn_pcm, 'Bẹ́ẹ̀ ni.', 'A'),
+                        'B_warm': await asyncio.to_thread(synthesize_yoruba_turn_pcm, 'Òótọ́ ni.', 'B'),
+                        'B_soft': await asyncio.to_thread(synthesize_yoruba_turn_pcm, 'Bẹ́ẹ̀ ni.', 'B'),
+                    }
+
+                mastered = _master_podcast_stereo_mp3(
+                    turn_chunks=pcm_chunks,
+                    turns=turns,
+                    intro_boundary_idx=intro_boundary_idx,
+                    backchannels=native_bc,
+                    midroll_insert=midroll_insert,
+                    raw_pcm_turns=True,
+                )
+                if mastered is not None:
+                    mp3_bytes, total_dur, intro_end_sec = mastered
+                    if turns and intro_end_sec > 0.5:
+                        turns[0]['_dur'] = intro_end_sec
+                    return mp3_bytes, total_dur
+        except Exception as exc:
+            try:
+                current_app.logger.warning('Native MMS-TTS-YOR failed, falling back to Edge-TTS: %s', exc)
+            except Exception:
+                pass
+
+    # Edge-TTS path (English Maya & Liam, or emergency fallback if ONNX runtime unavailable)
     sem = asyncio.Semaphore(8)
     degraded_counts: dict[str, int] = {}
     split_budget = [4]  # Up to 4 multi-emotion intra-turn beats per episode for vivid vocal inflection
-    intro_boundary_idx = 1 if len(turns) >= 2 else 0
+
+    def _edge_voice_for(host_cfg: dict[str, Any], is_a: bool) -> str:
+        vid = host_cfg.get('voice') or ''
+        if vid.startswith('mms-tts-yor'):
+            return _YORUBA_FALLBACK_VOICE_A if is_a else _YORUBA_FALLBACK_VOICE_B
+        return vid or (MAYA_VOICE_ID if is_a else LIAM_VOICE_ID)
 
     def _spoken(raw_text: str) -> str:
         return prepare_yoruba_tts_text(raw_text) if is_yo_duo else raw_text
@@ -2116,6 +2185,7 @@ async def _synthesize_podcast_async(
     async def _synth_turn_clauses(idx: int, t: dict[str, str]) -> bytes:
         is_maya = t['speaker'] != 'B'
         host = duo['B'] if t['speaker'] == 'B' else duo['A']
+        vid = _edge_voice_for(host, is_maya)
         base_r = host.get('rate', '+0%')
         base_p = host.get('pitch', '+0Hz')
         raw_txt = t.get('text') or ''
@@ -2127,7 +2197,7 @@ async def _synthesize_podcast_async(
                 parts = await asyncio.gather(*(
                     _synth_one_turn(
                         _spoken(s),
-                        host['voice'],
+                        vid,
                         rate=base_r if is_yo_duo else _expressive_prosody(s, base_r, base_p, is_maya)[0],
                         pitch=base_p if is_yo_duo else _expressive_prosody(s, base_r, base_p, is_maya)[1],
                         sem=None,
@@ -2145,7 +2215,7 @@ async def _synthesize_podcast_async(
             r, p = (base_r, base_p) if is_yo_duo else _expressive_prosody(raw_txt, base_r, base_p, is_maya)
             raw, _ = await _synth_one_turn(
                 _spoken(raw_txt),
-                host['voice'],
+                vid,
                 rate=r,
                 pitch=p,
                 sem=None,
@@ -2159,7 +2229,7 @@ async def _synthesize_podcast_async(
             r, p = (base_r, base_p) if is_yo_duo else _expressive_prosody(raw_txt, base_r, base_p, is_maya)
             raw, _ = await _synth_one_turn(
                 _spoken(raw_txt),
-                host['voice'],
+                vid,
                 rate=r,
                 pitch=p,
                 sem=sem,
@@ -2171,12 +2241,12 @@ async def _synthesize_podcast_async(
         clauses = _split_expressive_clauses(raw_txt, base_rate=base_r, base_pitch=base_p, is_maya=is_maya)
         if len(clauses) == 1:
             txt, r, p = clauses[0]
-            raw, _ = await _synth_one_turn(_spoken(txt), host['voice'], rate=r, pitch=p, sem=sem, degraded_counts=degraded_counts)
+            raw, _ = await _synth_one_turn(_spoken(txt), vid, rate=r, pitch=p, sem=sem, degraded_counts=degraded_counts)
             return raw
 
         split_budget[0] -= 1
         parts = await asyncio.gather(*(
-            _synth_one_turn(_spoken(txt), host['voice'], rate=r, pitch=p, sem=sem, degraded_counts=degraded_counts)
+            _synth_one_turn(_spoken(txt), vid, rate=r, pitch=p, sem=sem, degraded_counts=degraded_counts)
             for txt, r, p in clauses
         ))
         joined = bytearray()
@@ -2195,14 +2265,16 @@ async def _synthesize_podcast_async(
 
     # Synthesize all dialogue turns AND (for full episodes) subtle co-host listening cues concurrently!
     turn_coros = [_synth_turn_clauses(idx, t) for idx, t in enumerate(turns)]
-    want_bc = len(turns) >= 5 and duo.get('A', {}).get('voice') != duo.get('B', {}).get('voice')
+    va = _edge_voice_for(duo.get('A', {}), True)
+    vb = _edge_voice_for(duo.get('B', {}), False)
+    want_bc = len(turns) >= 5 and va != vb
     if want_bc:
         bc_a_soft, bc_b_warm, bc_b_soft = ('Bee ni.', 'Ooto ni.', 'Bee ni.') if is_yo_duo else ('Mm-hmm.', 'Right.', 'Mm-hmm.')
         results = await asyncio.gather(
             *turn_coros,
-            _safe_bc(bc_a_soft, duo['A']['voice']),
-            _safe_bc(bc_b_warm, duo['B']['voice']),
-            _safe_bc(bc_b_soft, duo['B']['voice']),
+            _safe_bc(bc_a_soft, va),
+            _safe_bc(bc_b_warm, vb),
+            _safe_bc(bc_b_soft, vb),
         )
         turn_chunks = list(results[:-3])
         backchannels = {
@@ -2650,7 +2722,7 @@ def get_or_generate_article_audio(
     midroll = None if intro_only else pick_midroll_jingle(placement='article', category_slug=cat_slug, seed_key=f'art:{article.id}')
     jingle_sig = f"|{midroll['sig']}" if midroll else ''
 
-    ver_prefix = 'podcast-v16-yo|' if lang == 'yo' else 'podcast-v15|'
+    ver_prefix = 'podcast-v17-yo-mms|' if lang == 'yo' else 'podcast-v15|'
     digest = hashlib.sha1(
         f"{ver_prefix}{duo['A']['voice']}|{duo['B']['voice']}|{clean_mode}|{source_prose}{jingle_sig}".encode('utf-8')
     ).hexdigest()[:12]
@@ -2711,7 +2783,7 @@ def get_or_generate_daily_roundup_audio(
     )
     jingle_sig = f"|{midroll['sig']}" if midroll else ''
 
-    ver_prefix = 'roundup-v16-yo|' if lang == 'yo' else 'roundup-v15|'
+    ver_prefix = 'roundup-v17-yo-mms|' if lang == 'yo' else 'roundup-v15|'
     digest = hashlib.sha1(
         f"{ver_prefix}{duo['A']['voice']}|{duo['B']['voice']}|{safe_desk}|{'|'.join(sig_parts)}{jingle_sig}".encode('utf-8')
     ).hexdigest()[:12]

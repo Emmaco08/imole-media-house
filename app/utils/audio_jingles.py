@@ -1063,8 +1063,21 @@ def build_midroll_break_turns(
     custom_out = (jingle.get('return_cue') or '').strip()
     seed = _story_seed_int(f"brk:{jingle.get('id', 0)}:{seed_key}")
 
-    if custom_in:
+    is_yo = isinstance(duo, dict) and duo.get('language') == 'yo'
+    if custom_in and not is_yo:
         lead_text = custom_in
+    elif is_yo:
+        if sponsor:
+            opts_in = [
+                f"Ẹ dúró ná o, ẹ jẹ́ ká gbọ́ ìpolówó kúkúrú láti ọ̀dọ̀ {sponsor}, a ó sì padà wá ní kía.",
+                f"Kí a tó tẹ̀síwájú, ẹ jẹ́ ká gbọ́ ọ̀rọ̀ kúkúrú láti ọ̀dọ̀ {sponsor}. Ẹ má lọ síbikíbi.",
+            ]
+        else:
+            opts_in = [
+                "Ẹ dúró ná o, ẹ jẹ́ ká gbọ́ ìpolówó kúkúrú, a ó sì padà wá ní kía.",
+                "Kí a tó tẹ̀síwájú nínú ìjíròrò yìí, ẹ jẹ́ ká gbọ́ ìpolówó kúkúrú.",
+            ]
+        lead_text = opts_in[seed % len(opts_in)]
     elif sponsor:
         opts_in = [
             f"Hold that thought for just a second — let's take a quick break to hear from {sponsor}, and we'll be right back.",
@@ -1079,8 +1092,14 @@ def build_midroll_break_turns(
         ]
         lead_text = opts_in[seed % len(opts_in)]
 
-    if custom_out:
+    if custom_out and not is_yo:
         ret_text = custom_out
+    elif is_yo:
+        opts_out = [
+            "Ẹ káàbọ̀ padà sórí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Ẹ jẹ́ ká tẹ̀síwájú níbi tí a bá dé.",
+            "A ti padà dé báyìí, ẹ jẹ́ ká wo apá tó kù nínú ìròyìn yìí.",
+        ]
+        ret_text = opts_out[seed % len(opts_out)]
     else:
         opts_out = [
             f"Welcome back to {site_name} — picking up right where we left off.",

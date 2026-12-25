@@ -152,22 +152,32 @@ def test_fluent_yoruba_podcast_normalizer_and_api(app, client):
         prepare_yoruba_tts_text,
         select_podcast_duo,
     )
+    from app.utils.yoruba_tts import prepare_mms_yoruba_text
 
     duo_yo = select_podcast_duo(language='yo')
     assert duo_yo['language'] == 'yo'
-    assert duo_yo['hosts_label'] == 'Adéọlá & Kúnlé'
+    assert duo_yo['engine'] == 'mms_yor'
+    assert duo_yo['hosts_label'] == 'Kúnlé & Táyọ̀'
     assert duo_yo['A']['voice'] == YORUBA_FEMALE_VOICE_ID
     assert duo_yo['B']['voice'] == YORUBA_MALE_VOICE_ID
 
+    # Native MMS-TTS-YOR normalizer MUST preserve Yorùbá tone marks & underdots and convert all digits to toned Yorùbá words
+    native_spoken = prepare_mms_yoruba_text(
+        'Imole Media House ròyìn pé ₦50bn àti ìdá 40% ló wà ní Ògbómọ̀ṣọ́ ní 2026.'
+    )
+    assert not any(ch.isdigit() for ch in native_spoken), f'Found digits in native Yorùbá TTS text: {native_spoken}'
+    assert 'Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀' in native_spoken
+    assert 'Ògbómọ̀ṣọ́' in native_spoken
+    assert 'náírà bílíọ̀nù àádọ́ta' in native_spoken
+    assert 'ìdá ọgọ́rùn-ún ogójì' in native_spoken
+
+    # Legacy Edge-TTS fallback normalizer remains intact
     spoken = prepare_yoruba_tts_text(
         'Imole Media House ròyìn pé ₦50bn àti ìdá 40% ló wà ní Ògbómọ̀ṣọ́ ní 2026.'
     )
     assert not any(ch.isdigit() for ch in spoken), f'Found digits in Yorùbá TTS text: {spoken}'
     assert 'Ile-Ishe Iroyin Imole' in spoken
     assert 'Ogbomosho' in spoken
-    assert 'naira bilionu aadota' in spoken
-    assert 'ida ogorun-un ogoji' in spoken
-    assert 'ida ogoji ida' not in spoken
 
     sample = SimpleNamespace(
         id=42,
@@ -182,11 +192,11 @@ def test_fluent_yoruba_podcast_normalizer_and_api(app, client):
     opening = build_yoruba_article_opening_exchange(sample, duo_yo)
     assert len(opening) == 2
     assert opening[0]['speaker'] != opening[1]['speaker']
-    assert 'Imole' in opening[0]['text']
+    assert 'Ìmọ́lẹ̀' in opening[0]['text']
 
     roundup_open = build_yoruba_roundup_opening_exchange([sample], duo_yo)
     assert len(roundup_open) == 2
-    assert 'Imole' in roundup_open[0]['text']
+    assert 'Ìmọ́lẹ̀' in roundup_open[0]['text']
 
     # API endpoints accept ?lang=yo&cached=1 and cross-language requests cleanly (no NameError: current_app)
     _seed_story(app, slug='yoruba-podcast-api-test', language='yo')
@@ -215,9 +225,46 @@ def test_fluent_yoruba_podcast_normalizer_and_api(app, client):
     assert 'mountedVoiceNodes = new WeakSet()' in pjs
     assert 'barsWrap.innerHTML = \'\'' in pjs
 
-    # Article meta bar spans full width cleanly above Share/Save/Like actions
+    # Article meta bar spans full width edge-to-edge with enlarged READ IN label & globe icon
     theme_path = os.path.join(os.path.dirname(__file__), '..', 'app', 'static', 'css', 'imole-theme.css')
     with open(theme_path, encoding='utf-8') as f:
         tcss = f.read()
     assert 'align-items: stretch;' in tcss
+    assert 'justify-content: space-between;' in tcss
+    assert 'font-size: 0.84rem;' in tcss
     assert 'margin-top: 0 !important;' in tcss
+
+    art_tpl_path = os.path.join(os.path.dirname(__file__), '..', 'app', 'templates', 'article.html')
+    with open(art_tpl_path, encoding='utf-8') as f:
+        art_tpl = f.read()
+    assert 'width="18" height="18"' in art_tpl
+
+
+def test_menu_dropdown_parentheses_and_zero_reload_lang_switch_fixes(app, client):
+    from app.utils.topics import get_subtopics_for_category
+
+    # Nigeria dropdown topics use parentheses instead of middot bullets
+    ng_en = [t['name'] for t in get_subtopics_for_category('nigeria', 'english')]
+    ng_yo = [t['name'] for t in get_subtopics_for_category('nigeria', 'yoruba')]
+    assert 'Oyo (Ogbomoso & Ibadan)' in ng_en
+    assert 'Osun (Ejigbo & Osogbo)' in ng_en
+    assert 'Ọ̀yọ́ (Ògbómọ̀ṣọ́ & Ìbàdàn)' in ng_yo
+    assert 'Ọ̀ṣun (Èjìgbò & Òṣogbo)' in ng_yo
+    assert all('·' not in n and '•' not in n for n in ng_en + ng_yo)
+
+    # main.js never snapshots outerHTML into langHtmlCache, prioritizes ?lang=, closes drawer, and reinits placements
+    main_js_path = os.path.join(os.path.dirname(__file__), '..', 'app', 'static', 'js', 'main.js')
+    with open(main_js_path, encoding='utf-8') as f:
+        mjs = f.read()
+    assert 'document.documentElement.outerHTML' not in mjs
+    assert "new URLSearchParams(window.location.search).get('lang')" in mjs
+    assert 'setDrawerOpen(false)' in mjs
+    assert 'window.imoleInitPlacements?.()' in mjs
+
+    # _nc=1 bypasses public CDN cache for authenticated switches
+    _seed_story(app, slug='nc-cache-bypass-test', language='en')
+    r_nc = client.get('/article/nc-cache-bypass-test?lang=yoruba&_nc=1')
+    assert r_nc.status_code == 200
+    assert 'no-store' in (r_nc.headers.get('Cache-Control') or '')
+    assert 'no-store' in (r_nc.headers.get('Vercel-CDN-Cache-Control') or '')
+

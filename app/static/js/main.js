@@ -135,10 +135,12 @@ document.addEventListener('DOMContentLoaded', function () {
         mobileDrawer.classList.toggle('is-open', open);
         mobileDrawer.inert = !open;
         if (open) {
-            mobileDrawer.querySelector('.bbc-drawer-body').scrollTop = 0;
-            mobileCloseBtn?.focus({preventScroll:true});
+            const bodyEl = mobileDrawer.querySelector('.bbc-drawer-body');
+            if (bodyEl) bodyEl.scrollTop = 0;
+            mobileCloseBtn?.focus({ preventScroll: true });
+        } else {
+            mobileMenuBtn?.focus({ preventScroll: true });
         }
-        else mobileMenuBtn?.focus();
         mobileDrawer.setAttribute('aria-hidden', open ? 'false' : 'true');
         if (mobileMenuBtn) {
             mobileMenuBtn.classList.toggle('is-open', open);
@@ -176,7 +178,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const cmdOverlay = document.getElementById('psg-cmd-search');
     const cmdInput = document.getElementById('psg-cmd-input');
     const cmdResults = document.getElementById('psg-cmd-results');
-    const initialCmdHtml = cmdResults ? cmdResults.innerHTML : '';
+    let initialCmdHtml = cmdResults ? cmdResults.innerHTML : '';
     let cmdTimer = null;
     let cmdAbort = null;
 
@@ -289,63 +291,73 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    /* ---------- 7. GPU-Composited Reading Progress Bar ---------- */
-    const articleBody = document.getElementById('story-body') || document.querySelector('.prose');
-    if (articleBody) {
-        const progressBar = document.createElement('div');
-        progressBar.id = 'reading-progress';
-        progressBar.setAttribute('aria-hidden', 'true');
-        document.body.appendChild(progressBar);
-
-        let rTick = false;
-        const updateProgress = () => {
-            const rect = articleBody.getBoundingClientRect();
-            const total = articleBody.offsetHeight - window.innerHeight * 0.65;
-            const scrolled = -rect.top + window.innerHeight * 0.25;
-            const ratio = total > 0 ? Math.max(0, Math.min(1, scrolled / total)) : 0;
-            progressBar.style.transform = `scaleX(${ratio})`;
+    /* ---------- 7. GPU-Composited Reading Progress Bar (live DOM lookup across zero-reload swaps) ---------- */
+    let progressBar = null;
+    let rTick = false;
+    function updateReadingProgress() {
+        const body = document.getElementById('story-body') || document.querySelector('.prose');
+        if (!body) {
+            if (progressBar) progressBar.style.transform = 'scaleX(0)';
             rTick = false;
-        };
-
+            return;
+        }
+        if (!progressBar) {
+            progressBar = document.createElement('div');
+            progressBar.id = 'reading-progress';
+            progressBar.setAttribute('aria-hidden', 'true');
+            document.body.appendChild(progressBar);
+        }
+        const rect = body.getBoundingClientRect();
+        const total = body.offsetHeight - window.innerHeight * 0.65;
+        const scrolled = -rect.top + window.innerHeight * 0.25;
+        const ratio = total > 0 ? Math.max(0, Math.min(1, scrolled / total)) : 0;
+        progressBar.style.transform = `scaleX(${ratio})`;
+        rTick = false;
+    }
+    if (document.getElementById('story-body') || document.querySelector('.prose')) {
         window.addEventListener('scroll', () => {
             if (!rTick) {
-                window.requestAnimationFrame(updateProgress);
+                window.requestAnimationFrame(updateReadingProgress);
                 rTick = true;
             }
         }, { passive: true });
-        updateProgress();
+        updateReadingProgress();
     }
 
     /* ---------- 8. Editorial Scroll Reveal & Stagger Choreography ---------- */
-    const revealEls = document.querySelectorAll('[data-reveal], [data-stagger]');
-    if (revealEls.length > 0) {
+    function initScrollReveals() {
+        const revealEls = document.querySelectorAll('[data-reveal], [data-stagger]');
+        if (!revealEls.length) return;
         if (prefersReducedMotion || !('IntersectionObserver' in window)) {
             revealEls.forEach((el) => el.classList.add('is-visible'));
-        } else {
-            const io = new IntersectionObserver((entries, observer) => {
-                entries.forEach((entry) => {
-                    if (entry.isIntersecting) {
-                        entry.target.classList.add('is-visible');
-                        observer.unobserve(entry.target);
-                    }
-                });
-            }, { threshold: 0.02, rootMargin: '0px 0px 40px 0px' });
-
-            revealEls.forEach((el) => io.observe(el));
+            return;
         }
-    }
+        const io = new IntersectionObserver((entries, observer) => {
+            entries.forEach((entry) => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('is-visible');
+                    observer.unobserve(entry.target);
+                }
+            });
+        }, { threshold: 0.02, rootMargin: '0px 0px 40px 0px' });
 
-    /* ---------- 9. Smooth Anchor Scroll ---------- */
-    document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
-        anchor.addEventListener('click', function (e) {
-            const href = this.getAttribute('href');
-            if (!href || href === '#') return;
-            const target = document.querySelector(href);
-            if (target) {
-                e.preventDefault();
-                target.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
-            }
+        revealEls.forEach((el) => {
+            if (!el.classList.contains('is-visible')) io.observe(el);
         });
+    }
+    initScrollReveals();
+
+    /* ---------- 9. Smooth Anchor Scroll (delegated across swaps) ---------- */
+    document.addEventListener('click', (e) => {
+        const anchor = e.target.closest('a[href^="#"]');
+        if (!anchor) return;
+        const href = anchor.getAttribute('href');
+        if (!href || href === '#') return;
+        const target = document.querySelector(href);
+        if (target) {
+            e.preventDefault();
+            target.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' });
+        }
     });
 
     /* ---------- 10. Auto-dismiss Flash Messages ---------- */
@@ -379,7 +391,13 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     /* ---------- 13. Logged-In Header & Article Action Hydration on Edge-Cached Pages ---------- */
-    const hasLoggedInFlag = document.cookie.split(';').some((c) => c.trim() === 'imole_logged_in=1');
+    function isLoggedInSession() {
+        return Boolean(
+            window.psgIsAuthenticated
+            || document.cookie.split(';').some((c) => c.trim() === 'imole_logged_in=1')
+        );
+    }
+    const hasLoggedInFlag = isLoggedInSession();
     const authDesktop = document.querySelector('.bbc-auth-desktop');
     const needsHeaderHydration = Boolean(authDesktop && authDesktop.querySelector('a[href*="/auth/login"]'));
     const needsArticleHydration = Boolean(window.psgArticleId && !window.psgIsAuthenticated);
@@ -446,23 +464,33 @@ document.addEventListener('DOMContentLoaded', function () {
     let langSwitchSeq = 0;
 
     function getCurrentLangMode() {
-        const m = document.cookie.match(/(?:^|;\s*)imole_lang=(normal|english|yoruba)\b/);
-        if (m) return m[1];
+        const urlLang = (new URLSearchParams(window.location.search).get('lang') || '').trim().toLowerCase();
+        if (urlLang === 'en') return 'english';
+        if (urlLang === 'yo') return 'yoruba';
+        if (['normal', 'english', 'yoruba'].includes(urlLang)) return urlLang;
         const active = document.querySelector('.imole-lang-switch--drawer a.is-active, .imole-lang-switch--desktop a.is-active');
         if (active && active.dataset.langSwitch) return active.dataset.langSwitch;
-        return document.documentElement.lang === 'yo' ? 'yoruba' : 'normal';
+        if (document.documentElement.lang === 'yo') return 'yoruba';
+        const m = document.cookie.match(/(?:^|;\s*)imole_lang=(normal|english|yoruba)\b/);
+        return m ? m[1] : 'normal';
     }
 
-    function buildLangUrl(mode) {
+    function buildLangUrl(mode, extraParams) {
         const u = new URL(window.location.href);
+        u.searchParams.delete('_nc');
         u.searchParams.set('lang', mode);
+        if (extraParams) {
+            Object.entries(extraParams).forEach(([k, v]) => u.searchParams.set(k, v));
+        }
         return u.pathname + (u.search ? u.search : '') + (u.hash ? u.hash : '');
     }
 
     function cacheKeyFor(mode) {
         const u = new URL(window.location.href);
         u.searchParams.delete('lang');
-        return u.pathname + '?' + u.searchParams.toString() + '|' + mode;
+        u.searchParams.delete('_nc');
+        u.searchParams.sort();
+        return `${isLoggedInSession() ? 'auth' : 'anon'}|${u.pathname}?${u.searchParams.toString()}|${mode}`;
     }
 
     function setLangCookie(mode) {
@@ -484,6 +512,18 @@ document.addEventListener('DOMContentLoaded', function () {
         return false;
     }
 
+    function syncInfiniteScrollLang(mode) {
+        document.querySelectorAll('[data-infinite-sentinel][data-next-url]').forEach((el) => {
+            const raw = el.getAttribute('data-next-url');
+            if (!raw) return;
+            try {
+                const u = new URL(raw, window.location.origin);
+                u.searchParams.set('lang', mode);
+                el.setAttribute('data-next-url', u.pathname + u.search);
+            } catch (err) {}
+        });
+    }
+
     function applySwappedDocument(nextDoc, mode, targetUrl) {
         window.imoleStopAllPlayers?.();
 
@@ -496,13 +536,42 @@ document.addEventListener('DOMContentLoaded', function () {
             document.title = nextDoc.title;
         }
 
+        const loggedInNow = isLoggedInSession();
+
         // Swap translatable header segments WITHOUT replacing root #psg-header or menu/theme buttons
         const hdr = document.getElementById('psg-header');
         if (hdr) {
             replaceNodeBySelector(hdr, nextDoc, '.imole-lang-switch--desktop');
             replaceNodeBySelector(hdr, nextDoc, '.imole-sections');
             replaceNodeBySelector(hdr, nextDoc, '.bbc-nav-bar');
-            replaceNodeBySelector(hdr, nextDoc, '.bbc-auth-desktop');
+
+            const curBrand = hdr.querySelector('.psg-brand-link');
+            const nxtBrand = nextDoc.querySelector('#psg-header .psg-brand-link');
+            if (curBrand && nxtBrand && nxtBrand.getAttribute('aria-label')) {
+                curBrand.setAttribute('aria-label', nxtBrand.getAttribute('aria-label'));
+            }
+
+            const curAuth = hdr.querySelector('.bbc-auth-desktop');
+            const nxtAuth = nextDoc.querySelector('#psg-header .bbc-auth-desktop');
+            const nxtLooksAnon = Boolean(nxtAuth && nxtAuth.querySelector('a[href*="/auth/login"]'));
+            if (curAuth && nxtAuth && !(loggedInNow && nxtLooksAnon)) {
+                curAuth.replaceWith(document.importNode(nxtAuth, true));
+            }
+
+            const curMobProf = hdr.querySelector('.bbc-mobile-profile-btn');
+            const nxtMobProf = nextDoc.querySelector('#psg-header .bbc-mobile-profile-btn');
+            if (curMobProf && nxtMobProf) {
+                const nxtMobAnon = !nxtMobProf.querySelector('.bbc-mobile-avatar');
+                if (!(loggedInNow && nxtMobAnon)) {
+                    if (nxtMobProf.getAttribute('aria-label')) {
+                        curMobProf.setAttribute('aria-label', nxtMobProf.getAttribute('aria-label'));
+                    }
+                    if (nxtMobProf.getAttribute('href')) {
+                        curMobProf.setAttribute('href', nxtMobProf.getAttribute('href'));
+                    }
+                }
+            }
+
             const curAlert = hdr.querySelector('.bbc-global-alert');
             const nxtAlert = nextDoc.querySelector('#psg-header .bbc-global-alert');
             if (curAlert && nxtAlert) curAlert.replaceWith(document.importNode(nxtAlert, true));
@@ -516,13 +585,26 @@ document.addEventListener('DOMContentLoaded', function () {
             else if (!curFlash && nxtFlash) hdr.appendChild(document.importNode(nxtFlash, true));
         }
 
-        // Swap slide-out menu drawer body in-place (preserving open state & scroll without reload)
+        // Swap slide-out menu drawer body cleanly so next open matches active language
         const curDrawerBody = document.querySelector('#psg-mobile-drawer .bbc-drawer-body');
         const nxtDrawerBody = nextDoc.querySelector('#psg-mobile-drawer .bbc-drawer-body');
         if (curDrawerBody && nxtDrawerBody) {
-            const prevScroll = curDrawerBody.scrollTop;
             curDrawerBody.innerHTML = nxtDrawerBody.innerHTML;
-            curDrawerBody.scrollTop = prevScroll;
+            curDrawerBody.scrollTop = 0;
+        }
+
+        // Keep Command Search labels & quick desks synced to active language
+        const nxtCmdInput = nextDoc.getElementById('psg-cmd-input');
+        if (cmdInput && nxtCmdInput) {
+            if (nxtCmdInput.placeholder) cmdInput.placeholder = nxtCmdInput.placeholder;
+            if (nxtCmdInput.getAttribute('aria-label')) cmdInput.setAttribute('aria-label', nxtCmdInput.getAttribute('aria-label'));
+        }
+        const nxtCmdResults = nextDoc.getElementById('psg-cmd-results');
+        if (cmdResults && nxtCmdResults) {
+            initialCmdHtml = nxtCmdResults.innerHTML;
+            if (!cmdInput || cmdInput.value.trim().length < 2) {
+                cmdResults.innerHTML = initialCmdHtml;
+            }
         }
 
         // Swap main page content
@@ -543,15 +625,20 @@ document.addEventListener('DOMContentLoaded', function () {
             window.history.replaceState({ imoleLang: mode }, '', targetUrl);
         } catch (e) {}
 
+        syncInfiniteScrollLang(mode);
+
         // Re-bind all interactive widgets on freshly swapped nodes
         renderEditionDate();
         initSectionStrip();
         initNavMore();
+        initScrollReveals();
+        updateReadingProgress();
         window.imoleInitReader?.();
         window.imoleInitEdition?.();
         window.imoleInitArticleUI?.();
         window.imoleInitHomeRailTabs?.();
         window.imoleMountPlayers?.();
+        window.imoleInitPlacements?.();
     }
 
     document.addEventListener('click', (e) => {
@@ -562,28 +649,36 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!mode || !['normal', 'english', 'yoruba'].includes(mode)) return;
 
         e.preventDefault();
-        if (link.classList.contains('is-active')) return;
-
-        // Snapshot initial document into cache on first switch so toggling back is 0ms instant with 0 network calls
-        const prevMode = getCurrentLangMode();
-        const prevKey = cacheKeyFor(prevMode);
-        if (!langHtmlCache.has(prevKey)) {
-            try { langHtmlCache.set(prevKey, '<!DOCTYPE html>' + document.documentElement.outerHTML); } catch (err) {}
+        const fromDrawer = Boolean(link.closest('#psg-mobile-drawer'));
+        const isArticleSwitch = Boolean(link.closest('.imole-lang-switch--article'));
+        const currentMode = getCurrentLangMode();
+        const alreadySame = isArticleSwitch
+            ? (link.classList.contains('is-active') && currentMode === mode)
+            : (currentMode === mode);
+        if (alreadySame) {
+            if (fromDrawer && mobileDrawer?.classList.contains('is-open')) setDrawerOpen(false);
+            return;
         }
 
-        // Immediate optimistic highlight on the clicked switcher group
-        const group = link.closest('.imole-lang-switch');
-        if (group) {
-            group.querySelectorAll('a[data-lang-switch]').forEach((a) => {
-                const isAct = a === link;
-                a.classList.toggle('is-active', isAct);
-                if (isAct) a.setAttribute('aria-current', 'true');
-                else a.removeAttribute('aria-current');
-            });
+        // Close slide-out drawer immediately so the reader watches the news page transition cleanly
+        if (fromDrawer && mobileDrawer?.classList.contains('is-open')) {
+            setDrawerOpen(false);
         }
+
+        // Immediate optimistic highlight on matching site/article switchers
+        document.querySelectorAll('.imole-lang-switch a[data-lang-switch]').forEach((a) => {
+            const grp = a.closest('.imole-lang-switch');
+            if (!grp) return;
+            if (grp.classList.contains('imole-lang-switch--article') && mode === 'normal') return;
+            const isAct = (a.dataset.langSwitch || '').toLowerCase() === mode;
+            a.classList.toggle('is-active', isAct);
+            if (isAct) a.setAttribute('aria-current', 'true');
+            else a.removeAttribute('aria-current');
+        });
 
         setLangCookie(mode);
         const targetUrl = buildLangUrl(mode);
+        const fetchUrl = isLoggedInSession() ? buildLangUrl(mode, { _nc: '1' }) : targetUrl;
         const nextKey = cacheKeyFor(mode);
         const mainEl = document.getElementById('content');
         const seq = ++langSwitchSeq;
@@ -601,8 +696,9 @@ document.addEventListener('DOMContentLoaded', function () {
         langSwitchCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         if (mainEl) mainEl.classList.add('is-lang-switching');
 
-        fetch(targetUrl, {
+        fetch(fetchUrl, {
             credentials: 'same-origin',
+            cache: isLoggedInSession() ? 'no-store' : 'default',
             headers: { 'X-Requested-With': 'ImoleLangSwitch', Accept: 'text/html' },
             signal: langSwitchCtrl ? langSwitchCtrl.signal : undefined,
         })
@@ -612,11 +708,14 @@ document.addEventListener('DOMContentLoaded', function () {
             })
             .then((html) => {
                 if (seq !== langSwitchSeq) return;
+                const nextDoc = new DOMParser().parseFromString(html, 'text/html');
+                if (!nextDoc.getElementById('content')) {
+                    throw new Error('Missing main content container');
+                }
                 if (langHtmlCache.size >= 12) {
                     langHtmlCache.delete(langHtmlCache.keys().next().value);
                 }
                 langHtmlCache.set(nextKey, html);
-                const nextDoc = new DOMParser().parseFromString(html, 'text/html');
                 applySwappedDocument(nextDoc, mode, targetUrl);
             })
             .catch((err) => {

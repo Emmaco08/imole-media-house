@@ -120,13 +120,13 @@ SECTION_SUBTOPICS: dict[str, list[dict]] = {
     ],
     'nigeria': [
         {
-            'slug': 'oyo-ogbomoso-ibadan', 'name': 'Oyo · Ogbomoso & Ibadan', 'name_yo': 'Ọ̀yọ́ · Ògbómọ̀ṣọ́ & Ìbàdàn', 'parent': 'nigeria',
+            'slug': 'oyo-ogbomoso-ibadan', 'name': 'Oyo (Ogbomoso & Ibadan)', 'name_yo': 'Ọ̀yọ́ (Ògbómọ̀ṣọ́ & Ìbàdàn)', 'parent': 'nigeria',
             'desc': 'Local reporting from Ogbomoso, Ibadan, Oke-Ogun, Oyo town, and Ibarapa.',
             'desc_yo': 'Ìròyìn láti Ògbómọ̀ṣọ́, Ìbàdàn, Òkè-Ògùn, Ọ̀yọ́ àti Ìbàràpá.',
             'keywords': ['oyo', 'ibadan', 'ogbomoso', 'makinde', 'olubadan', 'soun', 'lautech', 'oke-ogun', 'ibarapa', 'igboho'],
         },
         {
-            'slug': 'osun-ejigbo', 'name': 'Osun · Ejigbo & Osogbo', 'name_yo': 'Ọ̀ṣun · Èjìgbò & Òṣogbo', 'parent': 'nigeria',
+            'slug': 'osun-ejigbo', 'name': 'Osun (Ejigbo & Osogbo)', 'name_yo': 'Ọ̀ṣun (Èjìgbò & Òṣogbo)', 'parent': 'nigeria',
             'desc': 'Community, governance, and breaking news across Ejigbo, Osogbo, Ile-Ife, and Ilesa.',
             'desc_yo': 'Ìròyìn láti Èjìgbò, Òṣogbo, Ilé-Ifẹ̀, Iléṣà àti Ìpínlẹ̀ Ọ̀ṣun.',
             'keywords': ['osun', 'osogbo', 'ejigbo', 'adeleke', 'ife', 'ooni', 'ilesa', 'ede', 'iwo'],

@@ -893,8 +893,9 @@ def category(slug):
         )
     has_more = len(rows) > per_page
     articles = localize_articles_for_mode(rows[:per_page], lang_mode)
-    next_partial_url = url_for('main.category', slug=category.slug, page=page + 1, partial=1) if has_more else ''
-    next_page_url = url_for('main.category', slug=category.slug, page=page + 1) if has_more else ''
+    _lang_kw = {'lang': lang_mode} if (lang_mode != 'normal' or request.args.get('lang')) else {}
+    next_partial_url = url_for('main.category', slug=category.slug, page=page + 1, partial=1, **_lang_kw) if has_more else ''
+    next_page_url = url_for('main.category', slug=category.slug, page=page + 1, **_lang_kw) if has_more else ''
 
     if request.args.get('partial') == '1':
         html = render_template('partials/category_grid_items.html', articles=articles, category=category)
@@ -990,8 +991,9 @@ def topic(topic_slug):
         slug=topic_obj['slug'],
         description=topic_obj['desc'],
     )
-    next_partial_url = url_for('main.topic', topic_slug=topic_obj['slug'], page=page + 1, partial=1) if has_more else ''
-    next_page_url = url_for('main.topic', topic_slug=topic_obj['slug'], page=page + 1) if has_more else ''
+    _lang_kw = {'lang': lang_mode} if (lang_mode != 'normal' or request.args.get('lang')) else {}
+    next_partial_url = url_for('main.topic', topic_slug=topic_obj['slug'], page=page + 1, partial=1, **_lang_kw) if has_more else ''
+    next_page_url = url_for('main.topic', topic_slug=topic_obj['slug'], page=page + 1, **_lang_kw) if has_more else ''
 
     if request.args.get('partial') == '1':
         html = render_template('partials/category_grid_items.html', articles=articles, category=topic_as_category)
@@ -1378,12 +1380,13 @@ def search():
     fallback_articles = localize_articles_for_mode(fallback_articles, lang_mode)
     loc_search_date = lambda dt: format_bbc_search_date(dt, lang_mode)
 
+    _lang_kw = {'lang': lang_mode} if (lang_mode != 'normal' or request.args.get('lang')) else {}
     next_partial_url = (
-        (url_for('main.search', q=query, page=page + 1, partial=1) if query else url_for('main.search', page=page + 1, partial=1))
+        (url_for('main.search', q=query, page=page + 1, partial=1, **_lang_kw) if query else url_for('main.search', page=page + 1, partial=1, **_lang_kw))
         if has_more else ''
     )
     next_page_url = (
-        (url_for('main.search', q=query, page=page + 1) if query else url_for('main.search', page=page + 1))
+        (url_for('main.search', q=query, page=page + 1, **_lang_kw) if query else url_for('main.search', page=page + 1, **_lang_kw))
         if has_more else ''
     )
 
@@ -1514,8 +1517,9 @@ def author(user_id):
     )
     has_more = len(rows) > per_page
     articles = localize_articles_for_mode(rows[:per_page], lang_mode)
-    next_partial_url = url_for('main.author', user_id=author.id, page=page + 1, partial=1) if has_more else ''
-    next_page_url = url_for('main.author', user_id=author.id, page=page + 1) if has_more else ''
+    _lang_kw = {'lang': lang_mode} if (lang_mode != 'normal' or request.args.get('lang')) else {}
+    next_partial_url = url_for('main.author', user_id=author.id, page=page + 1, partial=1, **_lang_kw) if has_more else ''
+    next_page_url = url_for('main.author', user_id=author.id, page=page + 1, **_lang_kw) if has_more else ''
 
     if request.args.get('partial') == '1':
         html = render_template('partials/category_grid_items.html', articles=articles)

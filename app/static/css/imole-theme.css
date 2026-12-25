@@ -460,29 +460,36 @@ html[data-theme="dark"] .imole-lang-switch--drawer,
   display: flex;
   flex-direction: row;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
   flex-wrap: nowrap;
-  gap: 10px;
+  gap: 14px;
   width: 100%;
   margin: 0;
-  padding: 9px 0;
+  padding: 11px 0;
   border-top: 1px solid var(--im-line, var(--bbc-border, #e4ded7));
 }
 
 .imole-article-lang-label {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 0.66rem;
+  gap: 8px;
+  font-size: 0.84rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--im-muted, #625b56);
+  color: var(--im-ink, #141313);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
+html[data-theme="dark"] .imole-article-lang-label,
+[data-theme="dark"] .imole-article-lang-label {
+  color: #f4f1ec;
+}
+
 .imole-article-lang-label svg {
+  width: 18px;
+  height: 18px;
   color: var(--im-red, #97142b);
   flex-shrink: 0;
 }
@@ -491,13 +498,15 @@ html[data-theme="dark"] .imole-lang-switch--drawer,
   display: inline-flex;
   flex-wrap: nowrap;
   align-items: stretch;
-  height: 28px;
+  height: 32px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
 .imole-lang-switch--article a {
-  min-height: 28px;
-  padding: 0 0.68rem;
-  font-size: 0.7rem;
+  min-height: 32px;
+  padding: 0 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: none;
@@ -554,18 +563,29 @@ html[data-theme="dark"] .bbc-article .bbc-article-meta-actions,
   }
 
   .bbc-article .imole-article-langbar {
-    padding: 8px 0;
-    gap: 8px;
+    justify-content: space-between;
+    padding: 10px 0;
+    gap: 12px;
+  }
+
+  .imole-article-lang-label {
+    font-size: 0.8rem;
+    gap: 7px;
+  }
+
+  .imole-article-lang-label svg {
+    width: 17px;
+    height: 17px;
   }
 
   .imole-lang-switch--article {
-    height: 28px;
+    height: 31px;
   }
 
   .imole-lang-switch--article a {
-    min-height: 28px;
-    padding: 0 0.62rem;
-    font-size: 0.68rem;
+    min-height: 31px;
+    padding: 0 0.72rem;
+    font-size: 0.74rem;
   }
 
   .bbc-article .bbc-article-meta-actions {

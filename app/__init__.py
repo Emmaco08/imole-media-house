@@ -225,7 +225,7 @@ def create_app(config_name=None):
                 response.headers.add('Link', f'<{canon_origin}/llms.txt>; rel="describedby"; type="text/plain"')
         _explicit_lang = (request.args.get('lang') or '').strip().lower() in ('normal', 'english', 'yoruba', 'en', 'yo')
         if request.blueprint in ('admin', 'account', 'auth') or (
-            request.blueprint in ('main', 'api') and is_logged_in
+            request.blueprint in ('main', 'api') and (is_logged_in or request.args.get('_nc') == '1')
         ):
             response.headers['Cache-Control'] = 'no-store, private'
             response.headers['CDN-Cache-Control'] = 'no-store'
@@ -239,6 +239,7 @@ def create_app(config_name=None):
             and (_explicit_lang or not request.cookies.get('imole_lang'))
             and request.args.get('stage') != 'intro'
             and request.args.get('cached') != '1'
+            and request.args.get('_nc') != '1'
         ):
             cc, cdn_cc, vercel_cc = _CDN_CACHE_RULES[request.endpoint]
             if request.args.get('partial') == '1':

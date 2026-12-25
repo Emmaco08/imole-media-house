@@ -93,12 +93,27 @@
         return result.map(b => b.p);
     }
 
-    const states = slots.map(slot => ({
-        slot, position:slot.dataset.placement, selected:[], nodes:new Map(), failed:new Set(),
-        breaks:slot.dataset.placement === 'article_inline' ? storyBreaks(slot) : null
-    }));
+    let states = [];
+    let currentUrl = url;
+    let lastData = null;
+
+    function buildStates() {
+        const freshSlots = [...document.querySelectorAll('[data-placement]')];
+        if (!freshSlots.length) {
+            states = [];
+            return;
+        }
+        currentUrl = '/api/placements?slots=' + freshSlots.map(s => s.dataset.placement).join(',');
+        states = freshSlots.map(slot => ({
+            slot, position:slot.dataset.placement, selected:[], nodes:new Map(), failed:new Set(),
+            breaks:slot.dataset.placement === 'article_inline' ? storyBreaks(slot) : null
+        }));
+    }
+    buildStates();
+
     function remove(node) {
-        if (impressions) impressions.unobserve(node.querySelector('[data-ad-id]'));
+        const adEl = node.querySelector('[data-ad-id]');
+        if (impressions && adEl) impressions.unobserve(adEl);
         node.remove();
     }
     function render(state, html) {
@@ -114,7 +129,7 @@
             const container = shell.querySelector('.bbc-ad-slides');
             for (const creative of [...container.children]) {
                 const id = creative.dataset.adId;
-                if (popup && !dialog.open && alreadyShown(id)) continue;
+                if (popup && dialog && !dialog.open && alreadyShown(id)) continue;
                 const mobile = matchMedia('(max-width:719px)').matches && creative.querySelector('source')?.getAttribute('srcset');
                 const desktop = creative.querySelector('img')?.getAttribute('src');
                 if (state.failed.has(desktop)) continue;
@@ -128,7 +143,7 @@
         }
         const targets = breaks ? distribute(breaks,pool.length) : [slot];
         const chosen = select(position,pool,targets.length,state.selected);
-        if (popup && dialog.open && chosen[0]?.id !== state.selected[0]) dialog.close();
+        if (popup && dialog && dialog.open && chosen[0]?.id !== state.selected[0]) dialog.close();
         state.selected = chosen.map(ad => ad.id);
         state.html = html;
         for (const [id,node] of nodes) {
@@ -192,20 +207,53 @@
     const MIN_REFETCH_MS = 300000; // 5 min minimum between visibility refreshes
 
     function refresh(force = false) {
+        if (!states.length) return Promise.resolve(false);
         if (pending) return pending;
         if (!force && lastFetchedAt && (Date.now() - lastFetchedAt) < MIN_REFETCH_MS) {
             return Promise.resolve(true);
         }
-        pending = fetch(url,{cache:'no-store'}).then(r => {
+        pending = fetch(currentUrl,{cache:'no-store'}).then(r => {
             if (!r.ok) throw Error();
             return r.json();
         }).then(data => {
             lastFetchedAt = Date.now();
-            states.forEach(state => render(state,data[state.position] || ''));
+            lastData = data || {};
+            states.forEach(state => render(state, lastData[state.position] || ''));
             return true;
         }).catch(() => false).finally(() => { pending = null; });
         return pending;
     }
+
+    window.imoleInitPlacements = function () {
+        // Re-mount placements inside freshly swapped #content (zero extra network calls when already fetched)
+        const prevMap = new Map(states.map(s => [s.slot, s]));
+        const freshSlots = [...document.querySelectorAll('[data-placement]')];
+        if (!freshSlots.length) {
+            states = [];
+            return;
+        }
+        currentUrl = '/api/placements?slots=' + freshSlots.map(s => s.dataset.placement).join(',');
+        states = freshSlots.map(slot => {
+            const existing = prevMap.get(slot);
+            if (existing && slot.isConnected) return existing;
+            return {
+                slot, position: slot.dataset.placement, selected: [], nodes: new Map(), failed: new Set(),
+                breaks: slot.dataset.placement === 'article_inline' ? storyBreaks(slot) : null,
+            };
+        });
+        if (lastData) {
+            states.forEach(state => {
+                if (!state.html && Object.prototype.hasOwnProperty.call(lastData, state.position)) {
+                    render(state, lastData[state.position] || '');
+                }
+            });
+            const missing = states.some(s => !Object.prototype.hasOwnProperty.call(lastData, s.position));
+            if (missing) refresh(true);
+        } else {
+            refresh(true);
+        }
+    };
+
     refresh(true);
     window.addEventListener('storage', e => {
         if (e.key === 'psg-campaign-refresh') {
