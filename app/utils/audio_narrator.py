@@ -1513,7 +1513,7 @@ def generate_yoruba_podcast_dialogue(article, duo: dict[str, Any], mode: str = '
         if serious
         else "TONE: Warm, lively Nigerian broadcast radio rapport (like Fresh FM Ìbàdàn & BBC News Yorùbá) — expressive, relatable, curious, grounded in how ordinary Nigerians experience the news."
     )
-    target_turns = 4 if mode == 'brief' else 6
+    body_turns = 3 if mode == 'brief' else 5
 
     sys_prompt = (
         "You are the executive producer of Nigeria's flagship two-host Yorùbá radio news show on Imole Media House.\n"
@@ -1526,10 +1526,10 @@ def generate_yoruba_podcast_dialogue(article, duo: dict[str, Any], mode: str = '
         "and crisp short sentences with natural commas for breathing. Avoid Western corporate buzzwords or untranslatable idioms.\n"
         "STRICT RULES:\n"
         f"1. CONTINUATION ONLY: Turns 1 and 2 have already aired. Start directly at Turn 3 with speaker '{s1}' ({n1}). Do NOT re-introduce the hosts or repeat the greeting!\n"
-        f"2. LENGTH: Write EXACTLY {target_turns} alternating turns starting with '{s1}' ({s1}, {s2}, ...). "
+        f"2. LENGTH: Write EXACTLY {body_turns} alternating turns starting with '{s1}' ({s1}, {s2}, ...). "
         "Keep EVERY turn punchy and natural: 16 to 28 words (1 to 2 crisp spoken sentences).\n"
         "3. FACTS ONLY: Discuss ONLY verified facts, names, places, and figures from the story below. Never invent quotes.\n"
-        "4. WARM RADIO SIGN-OFF: On the final 2 turns, share a grounded takeaway for listeners, invite them to listen to more episodes in the Audio hub of Imole Media House, and say goodbye warmly.\n"
+        "4. TAKEAWAY: On your final turn, share a grounded takeaway on what Nigerians should watch next (do NOT say goodbye — the studio outro follows automatically).\n"
         "5. NO labels, NO markdown, NO stage directions like [laughs].\n"
         f'Return ONLY valid JSON: {{"turns":[{{"speaker":"{s1}","text":"..."}},{{"speaker":"{s2}","text":"..."}}]}}'
     )
@@ -1538,12 +1538,46 @@ def generate_yoruba_podcast_dialogue(article, duo: dict[str, Any], mode: str = '
         f"VERIFIED REPORTING (continue directly from Turn 3 with {n1} / speaker '{s1}'):\n{source_prose[:3200]}"
     )
 
-    en_continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=780, max_turns=target_turns)
+    en_continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=720, max_turns=body_turns)
     if en_continuation:
         yo_continuation = _translate_turns_en_to_yo(en_continuation, max_words=40)
         if len(yo_continuation) >= 3:
-            return _dedupe_yoruba_continuation(opening_turns, yo_continuation, max_turns=target_turns + 2)
+            merged = _dedupe_yoruba_continuation(opening_turns, yo_continuation, max_turns=body_turns + 2)
+            last_spk = merged[-1]['speaker'] if merged else s1
+            signoff_spk = 'B' if last_spk == 'A' else 'A'
+            partner_name = host_a if signoff_spk == 'B' else host_b
+            merged.append(
+                _build_yoruba_signoff_turn(
+                    speaker=signoff_spk,
+                    partner_name=partner_name,
+                    seed_key=f"{getattr(article, 'id', 0)}:{title}",
+                    serious=serious,
+                )
+            )
+            return merged
     return _build_fallback_yoruba_podcast_turns(article, duo, mode=mode)
+
+
+def _build_yoruba_signoff_turn(
+    speaker: str,
+    partner_name: str,
+    seed_key: str,
+    serious: bool = False,
+) -> dict[str, str]:
+    """Authentic, varied Standard Yorùbá radio sign-off with verified `àmì ohùn` (never NMT-garbled)."""
+    seed = _story_seed_int(f"yo-signoff-v1:{seed_key}")
+    if serious:
+        options = [
+            f"Ẹ ṣeun púpọ̀, {partner_name}, ẹ sì ṣeun ẹ̀yin olùgbọ́ wa lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Ọlọ́run á fi àlàáfíà bá wa gbé. Ó dàbọ̀ o.",
+            f"A máa tẹ̀síwájú láti máa fún yín ní ìròyìn òtítọ́, {partner_name}. Ẹ ṣeun tí ẹ bá wa gbọ́ lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Ó dàbọ̀.",
+        ]
+    else:
+        options = [
+            f"Ẹ ṣeun gan-an, {partner_name}! Ẹ̀yin olùgbọ́ wa, ẹ tún lè gbọ́ àwọn ìgbóhùnsáfẹ́fẹ́ mìíràn ní abala ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Ó dàbọ̀ o!",
+            f"Ó dùn mọ́ mi láti bá ọ jíròrò lónìí, {partner_name}. Ẹ ṣeun tí ẹ bá wa tẹ́tí lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀, a ó tún pàdé nígbà mìíràn. Ó dàbọ̀!",
+            f"Ibẹ̀ la máa gbé e sí lónìí, {partner_name}. Ẹ má gbàgbé láti gbọ́ àwọn ìròyìn tuntun mìíràn ní abala ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Ó dàbọ̀ o!",
+        ]
+    return {'speaker': speaker, 'text': options[seed % len(options)]}
 
 
 def build_yoruba_roundup_opening_exchange(articles: list, duo: dict[str, Any], desk_label: str = '') -> list[dict[str, str]]:
@@ -1603,7 +1637,7 @@ def _build_fallback_yoruba_roundup_turns(articles: list, duo: dict[str, Any], de
             turns.append({'speaker': s1, 'text': _cap_turn_words(f"Ní apá mìíràn lónìí, {snippet}", max_words=36)})
             turns.append({'speaker': s2, 'text': "Bẹ́ẹ̀ gẹ́gẹ́ ni, ọ̀pọ̀ àwọn olùgbọ́ wa ló ń sọ̀rọ̀ nípa èyí, a sì máa máa fún yín ní ìròyìn tuntun."})
     turns.append({'speaker': s1, 'text': f"Àwọn ìròyìn pàtàkì òní nìyẹn. {n2}, ó dùn mọ́ mi láti bá ọ jíròrò lónìí."})
-    turns.append({'speaker': s2, 'text': f"Ẹ ṣeun gan-an, {n1}, ẹ sì ṣeun gbogbo olùgbọ́ wa lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Ó dàbọ̀!"})
+    turns.append(_build_yoruba_signoff_turn(speaker=s2, partner_name=n1, seed_key=f"fb-roundup:{desk_label}", serious=False))
     return [
         {'speaker': t['speaker'], 'text': _polish_yoruba_broadcast_turn(_cap_turn_words(t['text'], max_words=40))}
         for t in turns
@@ -1622,9 +1656,7 @@ def generate_yoruba_daily_roundup_dialogue(articles: list, duo: dict[str, Any], 
     opening = build_yoruba_roundup_opening_exchange(articles, duo, desk_label=desk_label)
     s1, s2 = opening[0]['speaker'], opening[1]['speaker']
     n1 = host_a if s1 == 'A' else host_b
-    n2 = host_b if s1 == 'A' else host_a
 
-    # Deduplicate near-identical wire headlines (e.g. two articles covering the exact same stampede)
     seen_topic_keys: set[str] = set()
     briefs: list[str] = []
     for art in articles[:5]:
@@ -1650,10 +1682,10 @@ def generate_yoruba_daily_roundup_dialogue(articles: list, duo: dict[str, Any], 
         "warm, lively, direct Nigerian radio phrasing with natural questions, brief reactions, and commas for breath.\n"
         "STRICT RULES:\n"
         f"1. CONTINUATION ONLY: Turns 1 and 2 have already aired. Start directly at Turn 3 with speaker '{s1}' ({n1}). NEVER re-introduce yourselves or repeat the welcome!\n"
-        f"2. CONCISE RADIO PACE: Write EXACTLY 6 alternating turns starting with '{s1}' ({s1}, {s2}, {s1}, {s2}, {s1}, {s2}). "
+        f"2. CONCISE RADIO PACE: Write EXACTLY 5 alternating turns starting with '{s1}' ({s1}, {s2}, {s1}, {s2}, {s1}). "
         "Keep EVERY single turn tight and natural: 16 to 28 words (1 to 2 crisp spoken sentences). NEVER copy 'Item 1' or prompt headers.\n"
         "3. COVER THE TOP STORIES: Discuss the main Nigerian and global stories below with genuine back-and-forth reactions. Respect every [SERIOUS] tag with dignified sympathy.\n"
-        "4. WARM SIGN-OFF: Use the final 2 turns to wrap up warmly and invite listeners to explore more episodes in the Audio hub of Imole Media House.\n"
+        "4. WRAP-UP BEAT: On Turn 7, summarize what listeners should watch next (do NOT say goodbye — the studio outro follows automatically).\n"
         "5. NO markdown, NO stage directions like [laughs].\n"
         f'Return ONLY valid JSON: {{"turns":[{{"speaker":"{s1}","text":"..."}},{{"speaker":"{s2}","text":"..."}}]}}'
     )
@@ -1662,12 +1694,25 @@ def generate_yoruba_daily_roundup_dialogue(articles: list, duo: dict[str, Any], 
         + "\n\n".join(briefs)
     )
 
-    en_continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=850, max_turns=6)
+    en_continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=800, max_turns=5)
     if en_continuation:
         yo_continuation = _translate_turns_en_to_yo(en_continuation, max_words=40)
-        if len(yo_continuation) >= 4:
-            return _dedupe_yoruba_continuation(opening, yo_continuation, max_turns=8)
+        if len(yo_continuation) >= 3:
+            merged = _dedupe_yoruba_continuation(opening, yo_continuation, max_turns=7)
+            last_spk = merged[-1]['speaker'] if merged else s1
+            signoff_spk = 'B' if last_spk == 'A' else 'A'
+            partner_name = host_a if signoff_spk == 'B' else host_b
+            merged.append(
+                _build_yoruba_signoff_turn(
+                    speaker=signoff_spk,
+                    partner_name=partner_name,
+                    seed_key=f"roundup:{desk_label}:{articles[0].id}",
+                    serious=False,
+                )
+            )
+            return merged
     return _build_fallback_yoruba_roundup_turns(articles, duo, desk_label=desk_label)
+
 
 
 _VOICE_FALLBACKS = {
@@ -3395,7 +3440,7 @@ def get_or_generate_article_audio(
     midroll = pick_midroll_jingle(placement='article', category_slug=cat_slug, seed_key=f'art:{article.id}')
     jingle_sig = f"|{midroll['sig']}" if midroll else ''
 
-    ver_prefix = 'podcast-v20-yo-ohun-ami|' if lang == 'yo' else 'podcast-v15|'
+    ver_prefix = 'podcast-v21-yo-ohun-ami|' if lang == 'yo' else 'podcast-v15|'
     digest = hashlib.sha1(
         f"{ver_prefix}{duo['A']['voice']}|{duo['B']['voice']}|{clean_mode}|{source_prose}{jingle_sig}".encode('utf-8')
     ).hexdigest()[:12]
@@ -3460,7 +3505,7 @@ def get_or_generate_daily_roundup_audio(
     )
     jingle_sig = f"|{midroll['sig']}" if midroll else ''
 
-    ver_prefix = 'roundup-v20-yo-ohun-ami|' if lang == 'yo' else 'roundup-v15|'
+    ver_prefix = 'roundup-v21-yo-ohun-ami|' if lang == 'yo' else 'roundup-v15|'
     digest = hashlib.sha1(
         f"{ver_prefix}{duo['A']['voice']}|{duo['B']['voice']}|{safe_desk}|{'|'.join(sig_parts)}{jingle_sig}".encode('utf-8')
     ).hexdigest()[:12]

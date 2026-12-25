@@ -215,7 +215,12 @@ _PRE_AMI_REPLACEMENTS: list[tuple[re.Pattern, str]] = [
 # Multi-word phrases matched cleanly on stripped word tokens (100% immune to combining-mark regex bugs).
 # Each entry: (tuple_of_stripped_lowercase_tokens, canonical_yoruba_phrase, preserve_case_of_first_token)
 _YO_AUTHORITATIVE_PHRASE_TOKENS: list[tuple[tuple[str, ...], str, bool]] = [
+    (('ibudo', 'audio', 'ti', 'ile', 'media', 'ile', 'imole'), 'abala ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀', False),
+    (('abala', 'audio', 'ti', 'ile', 'media', 'ile', 'imole'), 'abala ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀', False),
+    (('ile', 'media', 'ile', 'imole'), 'Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀', False),
     (('ile', 'ise', 'iroyin', 'imole'), 'Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀', False),
+    (('ibudo', 'audio'), 'abala ìgbóhùnsáfẹ́fẹ́', True),
+    (('abala', 'audio'), 'abala ìgbóhùnsáfẹ́fẹ́', True),
     (('ijoba', 'apapo'), 'Ìjọba Àpapọ̀', False),
     (('papa', 'oko', 'ofurufu'), 'pápá ọkọ̀ òfurufú', True),
     (('oko', 'ofurufu'), 'ọkọ̀ òfurufú', True),
@@ -831,13 +836,13 @@ def prepare_yoruba_broadcast_text(text: str, use_neural_diacritics: bool = True)
     out = _NAIRA_N_RE.sub(_rep_naira, out)
     out = re.sub(
         r'(?:ìdá|ida)\s*(\d+(?:[.,]\d+)?)\s*%',
-        lambda m: f'ìdá ọgọ́rùn-ún {_toned_num_token(m.group(1))}',
+        lambda m: f'ìdá {_toned_num_token(m.group(1))} nínú ọgọ́rùn-ún',
         out,
         flags=re.IGNORECASE,
     )
     out = re.sub(
         r'(\d+(?:[.,]\d+)?)\s*%',
-        lambda m: f'ìdá ọgọ́rùn-ún {_toned_num_token(m.group(1))}',
+        lambda m: f'ìdá {_toned_num_token(m.group(1))} nínú ọgọ́rùn-ún',
         out,
     )
     out = re.sub(
@@ -863,6 +868,8 @@ def prepare_yoruba_broadcast_text(text: str, use_neural_diacritics: bool = True)
     out = re.sub(r'th', 't', out, flags=re.IGNORECASE)
     out = re.sub(r'qu', 'kw', out, flags=re.IGNORECASE)
     out = re.sub(r'ck', 'k', out, flags=re.IGNORECASE)
+    # Soft 'c' before e/i/ẹ/y in loanwords (telemedicine -> telemedisine, office -> ofise, service -> safise)
+    out = re.sub(r'c(?=[eiẹèéìíy])', 's', out, flags=re.IGNORECASE)
     out = out.translate(str.maketrans({'c': 'k', 'C': 'K', 'q': 'k', 'Q': 'K', 'v': 'f', 'V': 'F', 'x': 's', 'X': 'S', 'z': 's', 'Z': 'S'}))
 
     out = unicodedata.normalize('NFC', out)

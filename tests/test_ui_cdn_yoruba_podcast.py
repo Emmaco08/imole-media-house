@@ -173,7 +173,9 @@ def test_fluent_yoruba_podcast_normalizer_and_api(app, client):
     assert 'Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀' in native_spoken
     assert 'Ògbómọ̀ṣọ́' in native_spoken
     assert 'náírà bílíọ̀nù àádọ́ta' in native_spoken
-    assert 'ìdá ọgọ́rùn-ún ogójì' in native_spoken
+    assert 'ìdá ogójì nínú ọgọ́rùn-ún' in native_spoken
+    assert 'telemedisine' in prepare_mms_yoruba_text('telemedicine').lower()
+    assert 'abala ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀' in prepare_mms_yoruba_text('ibùdó Audio ti Ilé Media Ilé Ìmọ́lẹ̀')
 
     # AMI + Authoritative Broadcast Lexicon restores accurate Yorùbá tones on untoned NMT copy
     untoned_news = (
