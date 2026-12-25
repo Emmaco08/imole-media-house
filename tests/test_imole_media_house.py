@@ -146,7 +146,8 @@ def test_yoruba_desk_article_and_homepage_showcase(imole_client):
     assert 'property="og:locale" content="yo_NG"' in art_html
     assert 'class="imole-sections"' in yo_page
     assert 'Kókó Ìròyìn' in art_html
-    assert 'YORÙBÁ' in art_html
+    assert 'Yorùbá' in art_html
+    assert 'YORÙBÁ &middot; ÌRÒYÌN AKÉKÀKÁ' not in art_html
 
 
 def test_imole_og_cards_and_cover_watermark_render_yoruba_cleanly(imole_app):

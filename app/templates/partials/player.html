@@ -2,7 +2,8 @@
 {% set is_hub = audio_hub is defined and audio_hub %}
 {% set roundup_mode = (is_roundup is defined and is_roundup) or is_hub %}
 {% set desk_slug = active_desk if (active_desk is defined and active_desk) else '' %}
-{% set show_label = ('Imole ' ~ (desk_slug|title) ~ ' Podcast Round-Up') if (roundup_mode and desk_slug) else 'Imole Daily Newsroom Podcast' %}
+{% set podcast_lang = 'yo' if ((single and (site_language_mode == 'yoruba' or (site_language_mode == 'normal' and article.is_yoruba))) or (not single and site_language_mode == 'yoruba')) else 'en' %}
+{% set show_label = (('Ìgbóhùnsáfẹ́fẹ́ ' ~ (desk_slug|desk_name) ~ ' Imole') if (roundup_mode and desk_slug) else 'Ìgbóhùnsáfẹ́fẹ́ Ìròyìn Òjòòjúmọ́ Imole') if podcast_lang == 'yo' else (('Imole ' ~ (desk_slug|title) ~ ' Podcast Round-Up') if (roundup_mode and desk_slug) else 'Imole Daily Newsroom Podcast') %}
 
 
 <div class="voice{% if is_hub %} voice--hub{% endif %}{% if roundup_mode %} voice--roundup{% endif %}"
@@ -10,6 +11,7 @@
      role="region"
      aria-label="{{ 'Listen to AI Podcast' if single else show_label }}"
      data-mode="{{ 'full' if single else 'roundup' }}"
+     data-lang="{{ podcast_lang }}"
      {% if single %}
      data-slug="{{ article.slug }}"
      data-title="{{ article.display_title }}"
@@ -26,7 +28,13 @@
 
     <div class="voice-line">
         <span class="voice-kicker">
-            <strong>{{ ui_t.listen_story if single else (((desk_slug|desk_name) ~ (' · Àkójọpọ̀' if ui_t.html_lang == 'yo' else ' roundup')) if desk_slug else ui_t.daily_roundup) }}</strong>
+            <strong>{{ ui_t.listen_story if single else (((desk_slug|desk_name) ~ (' · Àkójọpọ̀' if podcast_lang == 'yo' else ' roundup')) if desk_slug else ui_t.daily_roundup) }}</strong>
+            {% if not single %}
+            <span class="voice-lang-toggle" role="group" aria-label="Podcast language">
+                <button type="button" class="voice-lang-btn{% if podcast_lang == 'en' %} is-active{% endif %}" data-audio-lang="en" aria-pressed="{{ 'true' if podcast_lang == 'en' else 'false' }}">EN</button>
+                <button type="button" class="voice-lang-btn{% if podcast_lang == 'yo' %} is-active{% endif %}" data-audio-lang="yo" lang="yo" aria-pressed="{{ 'true' if podcast_lang == 'yo' else 'false' }}">YO</button>
+            </span>
+            {% endif %}
         </span>
         <span class="voice-time" aria-live="off">
             <span class="voice-elapsed" hidden>0:00</span><span class="voice-sep" hidden> / </span><span class="voice-total">–:––</span>

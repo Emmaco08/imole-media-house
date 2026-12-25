@@ -62,6 +62,8 @@ class Config:
     SUPABASE_URL = os.getenv('SUPABASE_URL', '')
     SUPABASE_SERVICE_ROLE_KEY = os.getenv('SUPABASE_SERVICE_ROLE_KEY', '')
     SUPABASE_STORAGE_BUCKET = os.getenv('SUPABASE_STORAGE_BUCKET', 'imole-media')
+    # Cloudflare Edge Media CDN front-end (e.g. https://media.imolemediahouse.com.ng)
+    MEDIA_CDN_URL = os.getenv('MEDIA_CDN_URL', '')
 
     # Redis
     REDIS_URL = os.getenv('REDIS_URL', 'redis://localhost:6379/0')

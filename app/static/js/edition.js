@@ -2,11 +2,13 @@
 // Conservative by design: fires ZERO extra requests on initial load (bots/bounces cost nothing),
 // then pre-fetches lightweight ?partial=1 JSON (~4 KB, CDN-cached) 750px before the reader reaches
 // the bottom once scrolling starts so pagination feels completely continuous and invisible.
-(function initSeamlessInfiniteScroll() {
+function initSeamlessInfiniteScroll() {
     const sentinels = document.querySelectorAll('[data-infinite-sentinel]');
     if (!sentinels.length) return;
 
     sentinels.forEach((sentinel) => {
+        if (sentinel.dataset.infiniteBound === '1') return;
+        sentinel.dataset.infiniteBound = '1';
         const targetSel = sentinel.getAttribute('data-feed-target');
         const feed = targetSel ? document.querySelector(targetSel) : null;
         if (!feed) return;
@@ -140,7 +142,8 @@
             window.addEventListener('scroll', onFirstScroll, { passive: true });
         }
     });
-})();
+}
+initSeamlessInfiniteScroll();
 
 // Keep keyboard navigation inside the visible modal.
 document.addEventListener('keydown', event => {
@@ -158,20 +161,23 @@ document.addEventListener('keydown', event => {
 });
 
 // An optional distraction-free view keeps the story tools and full text.
-const story = document.getElementById('story-body');
-if (story) {
+function mountReadingViewButton() {
+    const story = document.getElementById('story-body');
+    const actions = document.querySelector('.bbc-article-meta-actions');
+    if (!story || !actions || actions.querySelector('.reading-view')) return;
     const focus = document.createElement('button');
     focus.type = 'button';
     focus.className = 'reading-view';
     focus.title = 'Reading view';
     focus.setAttribute('aria-label', focus.title);
     focus.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>';
-    focus.ariaPressed = 'false';
+    focus.ariaPressed = String(document.body.classList.contains('reading'));
     focus.onclick = () => {
         focus.ariaPressed = String(document.body.classList.toggle('reading'));
     };
-    document.querySelector('.bbc-article-meta-actions')?.append(focus);
+    actions.append(focus);
 }
+mountReadingViewButton();
 
 // Broadcast Ambient-Blur Portrait Framing for 9:16, 3:4, 4:5, and 1:1 editorial photos inside 16:9 frames.
 (function initPortraitFrames() {
@@ -246,10 +252,11 @@ if (story) {
 })();
 
 // Exact BBC Search Clear (x) Button Toggle
-(function initBbcSearchClear() {
+function initBbcSearchClear() {
     const input = document.getElementById('bbc-sr-input');
     const clearBtn = document.getElementById('bbc-sr-clear');
-    if (!input || !clearBtn) return;
+    if (!input || !clearBtn || clearBtn.dataset.clearBound === '1') return;
+    clearBtn.dataset.clearBound = '1';
 
     function sync() {
         clearBtn.hidden = input.value.trim().length === 0;
@@ -262,6 +269,14 @@ if (story) {
         input.focus();
     });
     sync();
-})();
+}
+initBbcSearchClear();
+
+window.imoleInitEdition = function () {
+    initSeamlessInfiniteScroll();
+    mountReadingViewButton();
+    initBbcSearchClear();
+    window.psgScanPortraitFrames?.(document);
+};
 
 

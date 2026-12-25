@@ -39,7 +39,8 @@ def test_robots_txt_welcomes_search_and_ai_crawlers_and_protects_private_routes(
         'OAI-SearchBot', 'ChatGPT-User', 'GPTBot', 'PerplexityBot', 'ClaudeBot', 'Claude-SearchBot',
     ):
         assert f'User-agent: {bot}\nAllow: /' in body, f'{bot} should be explicitly allowed'
-    assert 'Disallow: /\n' not in body
+    assert 'User-agent: *\nAllow: /' in body
+    assert 'User-agent: *\nDisallow: /\n' not in body
     assert 'Sitemap:' in body and '/sitemap.xml' in body and '/news-sitemap.xml' in body
 
 

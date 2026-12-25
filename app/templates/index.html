@@ -684,10 +684,12 @@
 
 {% block extra_scripts %}
 <script>
-(function () {
+window.imoleInitHomeRailTabs = function () {
     const tabs = document.querySelectorAll('[data-rail-tab]');
     if (!tabs.length) return;
     tabs.forEach((tab, index) => {
+        if (tab.dataset.railBound === '1') return;
+        tab.dataset.railBound = '1';
         tab.tabIndex = index ? -1 : 0;
         tab.addEventListener('keydown', event => {
             const next = {ArrowLeft:index - 1, ArrowRight:index + 1, Home:0, End:tabs.length - 1}[event.key];
@@ -712,6 +714,7 @@
             });
         });
     });
-})();
+};
+window.imoleInitHomeRailTabs();
 </script>
 {% endblock %}

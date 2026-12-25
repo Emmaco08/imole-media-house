@@ -441,39 +441,34 @@ html[data-theme="dark"] .imole-lang-switch--drawer,
   text-align: center;
 }
 
-/* 3. Article Details Topbar & Reading Language Switcher */
-.imole-article-topbar {
+/* 3. Article Details Reading Language Switcher (Compact Inline Above Share / Save / Like Actions) */
+.bbc-article-meta-right {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--im-line, #e4ded7);
-}
-
-.imole-article-topbar .imole-path {
-  margin-bottom: 0;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.55rem;
 }
 
 .imole-article-langbar {
   display: inline-flex;
+  flex-direction: row;
   align-items: center;
-  gap: 9px;
-  margin-left: auto;
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin: 0;
 }
 
 .imole-article-lang-label {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 0.67rem;
+  gap: 4px;
+  font-size: 0.64rem;
   font-weight: 800;
-  letter-spacing: 0.09em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--im-muted, #625b56);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .imole-article-lang-label svg {
@@ -482,15 +477,32 @@ html[data-theme="dark"] .imole-lang-switch--drawer,
 }
 
 .imole-lang-switch--article {
-  display: inline-grid;
-  grid-template-columns: repeat(3, auto);
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  height: 28px;
 }
 
 .imole-lang-switch--article a {
-  min-height: 32px;
-  padding: 0.32rem 0.72rem;
-  font-size: 0.69rem;
-  letter-spacing: 0.045em;
+  min-height: 28px;
+  padding: 0 0.62rem;
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: none;
+}
+
+.imole-lang-switch--article a.is-active {
+  box-shadow: inset 0 -2px 0 #ffcc45;
+}
+
+#content {
+  transition: opacity 0.18s ease;
+}
+
+#content.is-lang-switching {
+  opacity: 0.52;
+  pointer-events: none;
 }
 
 @media (max-width: 900px) {
@@ -499,33 +511,90 @@ html[data-theme="dark"] .imole-lang-switch--drawer,
   }
 }
 
-@media (max-width: 640px) {
-  .imole-article-topbar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 10px;
+@media (max-width: 767px) {
+  .bbc-article-meta-right {
+    align-items: flex-start;
+    width: 100%;
   }
 
   .imole-article-langbar {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    margin-left: 0;
-    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 7px;
   }
 
   .imole-lang-switch--article {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: 100%;
+    height: 28px;
   }
 
   .imole-lang-switch--article a {
-    min-height: 38px;
-    padding: 0.4rem 0.35rem;
-    font-size: 0.71rem;
+    min-height: 28px;
+    padding: 0 0.58rem;
+    font-size: 0.67rem;
   }
+}
+
+/* Compact EN | YO Podcast Language Toggle inside Daily Roundup / Audio Hub Player */
+.voice-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.voice-lang-toggle {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 0 !important;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.voice:not(.voice--hub) .voice-lang-toggle {
+  border-color: var(--im-line, #e4ded7);
+  background: var(--im-soft, #f7f4ee);
+}
+
+html[data-theme="dark"] .voice:not(.voice--hub) .voice-lang-toggle {
+  border-color: #3f3839;
+  background: #1d1b1d;
+}
+
+.voice-lang-btn {
+  border: 0;
+  border-radius: 0 !important;
+  padding: 2px 7px;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  cursor: pointer;
+  background: transparent;
+  color: inherit;
+  opacity: 0.78;
+  transition: background-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+}
+
+.voice-lang-btn + .voice-lang-btn {
+  border-inline-start: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.voice:not(.voice--hub) .voice-lang-btn + .voice-lang-btn {
+  border-inline-start-color: var(--im-line, #e4ded7);
+}
+
+.voice-lang-btn:hover {
+  opacity: 1;
+}
+
+.voice-lang-btn.is-active {
+  background: #97142b;
+  color: #ffffff !important;
+  opacity: 1;
+  box-shadow: inset 0 -2px 0 #ffcc45;
 }
 
 /* Yorùbá Language Badge on Article Cards & Reader Page — Sharp Broadcast Style */

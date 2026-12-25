@@ -196,9 +196,9 @@
     {% block extra_head %}{% endblock %}
     <link rel="stylesheet" href="{{ url_for('static', filename='css/edition.css', v='imole-v4') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/reader.css', v='12') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-theme.css', v='imole-v5') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-edition.css', v='4') }}">
-    <script defer src="{{ url_for('static', filename='js/reader.js', v='4') }}"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-theme.css', v='imole-v6') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-edition.css', v='5') }}">
+    <script defer src="{{ url_for('static', filename='js/reader.js', v='5') }}"></script>
 </head>
 <body data-reader-page="{{ request.endpoint.split('.')[-1] if request.blueprint == 'main' else '' }}" id="top" class="antialiased min-h-screen flex flex-col">
 
@@ -289,10 +289,10 @@
     {% endif %}
 
     <!-- Core Scripts -->
-    <script src="{{ url_for('static', filename='js/main.js', v='imole-7') }}"></script>
-    <script defer src="{{ url_for('static', filename='js/edition.js', v='bbc-v12') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js', v='imole-8') }}"></script>
+    <script defer src="{{ url_for('static', filename='js/edition.js', v='bbc-v13') }}"></script>
     {% if request.endpoint in ('main.article','main.audio','main.podcast_detail') or (enable_audio_briefing and request.endpoint == 'main.index') %}
-    <script defer src="{{ url_for('static', filename='js/player.js', v='studio-17') }}"></script>
+    <script defer src="{{ url_for('static', filename='js/player.js', v='studio-18') }}"></script>
     {% endif %}
     {% block extra_scripts %}{% endblock %}
 

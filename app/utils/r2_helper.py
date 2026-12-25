@@ -53,11 +53,42 @@ def _supabase_cfg(app=None) -> tuple[str, str, str]:
     return url, key, bucket
 
 
-def _supabase_public_url(object_key: str, app=None) -> str:
+def get_media_cdn_url(app=None) -> str:
+    """Return configured Cloudflare Edge Media CDN origin (e.g. https://media.imolemediahouse.com.ng)."""
+    try:
+        cfg = (app or current_app).config
+        val = cfg.get('MEDIA_CDN_URL')
+    except RuntimeError:
+        val = None
+    return (val or os.getenv('MEDIA_CDN_URL') or '').strip().rstrip('/')
+
+
+def _supabase_public_url(object_key: str, app=None, direct: bool = False) -> str:
     sb_url, _, bucket = _supabase_cfg(app)
     clean_key = str(object_key or '').lstrip('/')
     encoded = urllib.parse.quote(clean_key, safe='/')
+    if not direct:
+        cdn_base = get_media_cdn_url(app)
+        if cdn_base:
+            return f'{cdn_base}/{encoded}'
     return f'{sb_url}/storage/v1/object/public/{bucket}/{encoded}'
+
+
+def rewrite_media_cdn_url(url: str | None, app=None) -> str:
+    """Rewrite a raw Supabase Storage public URL to the configured Cloudflare Edge Media CDN origin."""
+    raw = (url or '').strip()
+    if not raw:
+        return raw
+    cdn_base = get_media_cdn_url(app)
+    if not cdn_base:
+        return raw
+    sb_url, _, bucket = _supabase_cfg(app)
+    if not sb_url or not bucket:
+        return raw
+    prefix = f'{sb_url}/storage/v1/object/public/{bucket}/'
+    if raw.startswith(prefix):
+        return f'{cdn_base}/{raw[len(prefix):]}'
+    return raw
 
 
 def get_r2_endpoint_url(app=None) -> str:
@@ -193,9 +224,10 @@ def head_object_in_cloud(object_key: str, app=None) -> dict | None:
             return None
 
     if is_supabase_storage_configured(app):
-        pub_url = _supabase_public_url(clean_key, app)
+        pub_url = _supabase_public_url(clean_key, app, direct=False)
+        direct_url = _supabase_public_url(clean_key, app, direct=True)
         try:
-            req = urllib.request.Request(pub_url, method='HEAD', headers={'User-Agent': 'ImoleMediaHouse/1.0'})
+            req = urllib.request.Request(direct_url, method='HEAD', headers={'User-Agent': 'ImoleMediaHouse/1.0'})
             with urllib.request.urlopen(req, timeout=6) as resp:
                 if resp.status < 200 or resp.status >= 300:
                     return None
@@ -205,7 +237,7 @@ def head_object_in_cloud(object_key: str, app=None) -> dict | None:
 
         meta: dict = {}
         try:
-            meta_url = _supabase_public_url(f'{clean_key}.meta.json', app)
+            meta_url = _supabase_public_url(f'{clean_key}.meta.json', app, direct=True)
             mreq = urllib.request.Request(meta_url, method='GET', headers={'User-Agent': 'ImoleMediaHouse/1.0'})
             with urllib.request.urlopen(mreq, timeout=4) as mresp:
                 if 200 <= mresp.status < 300:
@@ -279,6 +311,9 @@ def cover_image_badge(image_url):
             bases.append(r2_base)
         elif config.get('R2_BUCKET_NAME') and (config.get('R2_ENDPOINT_URL') or config.get('R2_ACCOUNT_ID')):
             bases.append(f"{get_r2_endpoint_url()}/{config['R2_BUCKET_NAME']}")
+        media_cdn = get_media_cdn_url()
+        if media_cdn:
+            bases.append(media_cdn)
         sb_url, _, sb_bucket = _supabase_cfg()
         if sb_url and sb_bucket:
             bases.append(f'{sb_url}/storage/v1/object/public/{sb_bucket}')

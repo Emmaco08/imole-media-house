@@ -11,8 +11,16 @@
     }
   },
   "vars": {
-    "SITE_ORIGIN": "https://www.imolemediahouse.com.ng"
+    "SITE_ORIGIN": "https://www.imolemediahouse.com.ng",
+    "SUPABASE_URL": "https://ztwfiopetpqbfwfsetps.supabase.co",
+    "SUPABASE_BUCKET": "imole-media"
   },
+  "routes": [
+    {
+      "pattern": "media.imolemediahouse.com.ng",
+      "custom_domain": true
+    }
+  ],
   "triggers": {
     "crons": [
       "*/5 * * * *"

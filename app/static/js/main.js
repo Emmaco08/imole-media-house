@@ -9,8 +9,9 @@
 document.addEventListener('DOMContentLoaded', function () {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const date = document.querySelector('[data-edition-date]');
-    if (date) {
+    function renderEditionDate() {
+        const date = document.querySelector('[data-edition-date]');
+        if (!date) return;
         const now = new Date();
         date.dateTime = now.toISOString();
         if (document.documentElement.lang === 'yo') {
@@ -32,17 +33,29 @@ document.addEventListener('DOMContentLoaded', function () {
                 { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(now);
         }
     }
-    const strip = document.querySelector('.imole-sections');
-    const selected = strip?.querySelector('[aria-current]');
-    if (selected) {
-        const center = () => { strip.scrollLeft = selected.offsetLeft - (strip.clientWidth - selected.offsetWidth) / 2; };
-        document.fonts.ready.then(center);
-        window.addEventListener('resize', center);
+    renderEditionDate();
+
+    function initSectionStrip() {
+        const strip = document.querySelector('.imole-sections');
+        const selected = strip?.querySelector('[aria-current]');
+        if (selected && strip) {
+            const center = () => { strip.scrollLeft = selected.offsetLeft - (strip.clientWidth - selected.offsetWidth) / 2; };
+            document.fonts?.ready?.then(center);
+            if (!strip.dataset.resizeBound) {
+                strip.dataset.resizeBound = '1';
+                window.addEventListener('resize', center);
+            }
+        }
     }
-    const more = document.querySelector('.psg-nav-more');
-    if (more) {
+    initSectionStrip();
+
+    function initNavMore() {
+        const more = document.querySelector('.psg-nav-more');
+        if (!more || more.dataset.moreBound === '1') return;
+        more.dataset.moreBound = '1';
         const button = more.querySelector('button');
         const panel = more.querySelector('.psg-dropdown');
+        if (!button || !panel) return;
         function open(value) {
             button.setAttribute('aria-expanded', String(value));
             panel.hidden = !value;
@@ -55,6 +68,7 @@ document.addEventListener('DOMContentLoaded', function () {
         document.addEventListener('click', e => { if (!more.contains(e.target)) open(false); });
         more.addEventListener('focusout', e => { if (!more.contains(e.relatedTarget)) open(false); });
     }
+    initNavMore();
 
     /* ---------- 1. Sticky Header Elevation + Floating Back-to-Top ---------- */
     const siteHeader = document.getElementById('psg-header');
@@ -142,19 +156,19 @@ document.addEventListener('DOMContentLoaded', function () {
     if (mobileCloseBtn) mobileCloseBtn.addEventListener('click', () => setDrawerOpen(false));
     if (mobileBackdrop) mobileBackdrop.addEventListener('click', () => setDrawerOpen(false));
 
-    // BBC-style accordion sub-sections inside drawer
+    // BBC-style accordion sub-sections inside drawer (delegated so zero-reload language swaps stay live)
     if (mobileDrawer) {
         mobileDrawer.inert = true;
-        mobileDrawer.querySelectorAll('.bbc-drawer-acc-toggle').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const wrap = btn.closest('.bbc-drawer-acc');
-                const sub = wrap ? wrap.querySelector('.bbc-drawer-sublist') : null;
-                if (!wrap || !sub) return;
-                const willExpand = !wrap.classList.contains('is-expanded');
-                wrap.classList.toggle('is-expanded', willExpand);
-                sub.hidden = !willExpand;
-                btn.setAttribute('aria-expanded', willExpand ? 'true' : 'false');
-            });
+        mobileDrawer.addEventListener('click', (e) => {
+            const btn = e.target.closest('.bbc-drawer-acc-toggle');
+            if (!btn || !mobileDrawer.contains(btn)) return;
+            const wrap = btn.closest('.bbc-drawer-acc');
+            const sub = wrap ? wrap.querySelector('.bbc-drawer-sublist') : null;
+            if (!wrap || !sub) return;
+            const willExpand = !wrap.classList.contains('is-expanded');
+            wrap.classList.toggle('is-expanded', willExpand);
+            sub.hidden = !willExpand;
+            btn.setAttribute('aria-expanded', willExpand ? 'true' : 'false');
         });
     }
 
@@ -425,4 +439,195 @@ document.addEventListener('DOMContentLoaded', function () {
             })
             .catch(() => {});
     }
+
+    /* ---------- 14. Zero-Reload Instant Language Switcher (Article, Menu Drawer & Desktop Masthead) ---------- */
+    const langHtmlCache = new Map();
+    let langSwitchCtrl = null;
+    let langSwitchSeq = 0;
+
+    function getCurrentLangMode() {
+        const m = document.cookie.match(/(?:^|;\s*)imole_lang=(normal|english|yoruba)\b/);
+        if (m) return m[1];
+        const active = document.querySelector('.imole-lang-switch--drawer a.is-active, .imole-lang-switch--desktop a.is-active');
+        if (active && active.dataset.langSwitch) return active.dataset.langSwitch;
+        return document.documentElement.lang === 'yo' ? 'yoruba' : 'normal';
+    }
+
+    function buildLangUrl(mode) {
+        const u = new URL(window.location.href);
+        u.searchParams.set('lang', mode);
+        return u.pathname + (u.search ? u.search : '') + (u.hash ? u.hash : '');
+    }
+
+    function cacheKeyFor(mode) {
+        const u = new URL(window.location.href);
+        u.searchParams.delete('lang');
+        return u.pathname + '?' + u.searchParams.toString() + '|' + mode;
+    }
+
+    function setLangCookie(mode) {
+        const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = `imole_lang=${encodeURIComponent(mode)}; path=/; max-age=2592000; SameSite=Lax${secure}`;
+    }
+
+    function replaceNodeBySelector(targetRoot, nextDoc, selector) {
+        const cur = targetRoot.querySelector(selector);
+        const nxt = nextDoc.querySelector(selector);
+        if (cur && nxt) {
+            cur.replaceWith(document.importNode(nxt, true));
+            return true;
+        }
+        if (cur && !nxt) {
+            cur.remove();
+            return true;
+        }
+        return false;
+    }
+
+    function applySwappedDocument(nextDoc, mode, targetUrl) {
+        window.imoleStopAllPlayers?.();
+
+        if (nextDoc.documentElement && nextDoc.documentElement.lang) {
+            document.documentElement.lang = nextDoc.documentElement.lang;
+        } else {
+            document.documentElement.lang = mode === 'yoruba' ? 'yo' : 'en';
+        }
+        if (nextDoc.title) {
+            document.title = nextDoc.title;
+        }
+
+        // Swap translatable header segments WITHOUT replacing root #psg-header or menu/theme buttons
+        const hdr = document.getElementById('psg-header');
+        if (hdr) {
+            replaceNodeBySelector(hdr, nextDoc, '.imole-lang-switch--desktop');
+            replaceNodeBySelector(hdr, nextDoc, '.imole-sections');
+            replaceNodeBySelector(hdr, nextDoc, '.bbc-nav-bar');
+            replaceNodeBySelector(hdr, nextDoc, '.bbc-auth-desktop');
+            const curAlert = hdr.querySelector('.bbc-global-alert');
+            const nxtAlert = nextDoc.querySelector('#psg-header .bbc-global-alert');
+            if (curAlert && nxtAlert) curAlert.replaceWith(document.importNode(nxtAlert, true));
+            else if (curAlert && !nxtAlert) curAlert.remove();
+            else if (!curAlert && nxtAlert) hdr.appendChild(document.importNode(nxtAlert, true));
+
+            const curFlash = hdr.querySelector('.newsflash');
+            const nxtFlash = nextDoc.querySelector('#psg-header .newsflash');
+            if (curFlash && nxtFlash) curFlash.replaceWith(document.importNode(nxtFlash, true));
+            else if (curFlash && !nxtFlash) curFlash.remove();
+            else if (!curFlash && nxtFlash) hdr.appendChild(document.importNode(nxtFlash, true));
+        }
+
+        // Swap slide-out menu drawer body in-place (preserving open state & scroll without reload)
+        const curDrawerBody = document.querySelector('#psg-mobile-drawer .bbc-drawer-body');
+        const nxtDrawerBody = nextDoc.querySelector('#psg-mobile-drawer .bbc-drawer-body');
+        if (curDrawerBody && nxtDrawerBody) {
+            const prevScroll = curDrawerBody.scrollTop;
+            curDrawerBody.innerHTML = nxtDrawerBody.innerHTML;
+            curDrawerBody.scrollTop = prevScroll;
+        }
+
+        // Swap main page content
+        const curMain = document.getElementById('content');
+        const nxtMain = nextDoc.getElementById('content');
+        if (curMain && nxtMain) {
+            curMain.innerHTML = nxtMain.innerHTML;
+        }
+
+        // Swap footer
+        const curFooter = document.querySelector('.bbc-footer');
+        const nxtFooter = nextDoc.querySelector('.bbc-footer');
+        if (curFooter && nxtFooter) {
+            curFooter.innerHTML = nxtFooter.innerHTML;
+        }
+
+        try {
+            window.history.replaceState({ imoleLang: mode }, '', targetUrl);
+        } catch (e) {}
+
+        // Re-bind all interactive widgets on freshly swapped nodes
+        renderEditionDate();
+        initSectionStrip();
+        initNavMore();
+        window.imoleInitReader?.();
+        window.imoleInitEdition?.();
+        window.imoleInitArticleUI?.();
+        window.imoleInitHomeRailTabs?.();
+        window.imoleMountPlayers?.();
+    }
+
+    document.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const link = e.target.closest('a[data-lang-switch]');
+        if (!link) return;
+        const mode = (link.dataset.langSwitch || '').trim().toLowerCase();
+        if (!mode || !['normal', 'english', 'yoruba'].includes(mode)) return;
+
+        e.preventDefault();
+        if (link.classList.contains('is-active')) return;
+
+        // Snapshot initial document into cache on first switch so toggling back is 0ms instant with 0 network calls
+        const prevMode = getCurrentLangMode();
+        const prevKey = cacheKeyFor(prevMode);
+        if (!langHtmlCache.has(prevKey)) {
+            try { langHtmlCache.set(prevKey, '<!DOCTYPE html>' + document.documentElement.outerHTML); } catch (err) {}
+        }
+
+        // Immediate optimistic highlight on the clicked switcher group
+        const group = link.closest('.imole-lang-switch');
+        if (group) {
+            group.querySelectorAll('a[data-lang-switch]').forEach((a) => {
+                const isAct = a === link;
+                a.classList.toggle('is-active', isAct);
+                if (isAct) a.setAttribute('aria-current', 'true');
+                else a.removeAttribute('aria-current');
+            });
+        }
+
+        setLangCookie(mode);
+        const targetUrl = buildLangUrl(mode);
+        const nextKey = cacheKeyFor(mode);
+        const mainEl = document.getElementById('content');
+        const seq = ++langSwitchSeq;
+
+        if (langHtmlCache.has(nextKey)) {
+            const cachedHtml = langHtmlCache.get(nextKey);
+            const nextDoc = new DOMParser().parseFromString(cachedHtml, 'text/html');
+            applySwappedDocument(nextDoc, mode, targetUrl);
+            return;
+        }
+
+        if (langSwitchCtrl) {
+            try { langSwitchCtrl.abort(); } catch (err) {}
+        }
+        langSwitchCtrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        if (mainEl) mainEl.classList.add('is-lang-switching');
+
+        fetch(targetUrl, {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'ImoleLangSwitch', Accept: 'text/html' },
+            signal: langSwitchCtrl ? langSwitchCtrl.signal : undefined,
+        })
+            .then((res) => {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.text();
+            })
+            .then((html) => {
+                if (seq !== langSwitchSeq) return;
+                if (langHtmlCache.size >= 12) {
+                    langHtmlCache.delete(langHtmlCache.keys().next().value);
+                }
+                langHtmlCache.set(nextKey, html);
+                const nextDoc = new DOMParser().parseFromString(html, 'text/html');
+                applySwappedDocument(nextDoc, mode, targetUrl);
+            })
+            .catch((err) => {
+                if (err && err.name === 'AbortError') return;
+                // Graceful fallback to standard link navigation if network/parse fails
+                window.location.assign(link.href);
+            })
+            .finally(() => {
+                if (seq === langSwitchSeq && mainEl) {
+                    mainEl.classList.remove('is-lang-switching');
+                }
+            });
+    });
 });

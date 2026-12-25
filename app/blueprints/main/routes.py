@@ -1126,6 +1126,37 @@ Allow: /
 User-agent: MistralAI-User
 Allow: /
 
+# Block aggressive non-search SEO/bulk scraper bots to protect infrastructure & bandwidth quotas
+User-agent: Bytespider
+Disallow: /
+
+User-agent: AhrefsBot
+Disallow: /
+
+User-agent: SemrushBot
+Disallow: /
+
+User-agent: DotBot
+Disallow: /
+
+User-agent: MJ12bot
+Disallow: /
+
+User-agent: BLEXBot
+Disallow: /
+
+User-agent: PetalBot
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: DataForSeoBot
+Disallow: /
+
+User-agent: Barkrowler
+Disallow: /
+
 Sitemap: {site_url}/sitemap-index.xml
 Sitemap: {site_url}/sitemap.xml
 Sitemap: {site_url}/news-sitemap.xml

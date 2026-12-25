@@ -164,18 +164,18 @@ def create_app(config_name=None):
             release_due_articles(force=request.blueprint == 'admin')
 
     _CDN_CACHE_RULES = {
-        'main.index': ('public, max-age=0, must-revalidate', 'public, s-maxage=30, stale-while-revalidate=30', 'public, s-maxage=30, stale-while-revalidate=30'),
-        'main.category': ('public, max-age=0, must-revalidate', 'public, s-maxage=30, stale-while-revalidate=30', 'public, s-maxage=30, stale-while-revalidate=30'),
-        'main.topic': ('public, max-age=0, must-revalidate', 'public, s-maxage=30, stale-while-revalidate=30', 'public, s-maxage=30, stale-while-revalidate=30'),
-        'main.author': ('public, max-age=0, must-revalidate', 'public, s-maxage=45, stale-while-revalidate=45', 'public, s-maxage=45, stale-while-revalidate=45'),
-        'main.article': ('public, max-age=0, must-revalidate', 'public, s-maxage=45, stale-while-revalidate=45', 'public, s-maxage=45, stale-while-revalidate=45'),
-        'main.search': ('public, max-age=0, must-revalidate', 'public, s-maxage=30, stale-while-revalidate=30', 'public, s-maxage=30, stale-while-revalidate=30'),
-        'main.audio': ('public, max-age=0, must-revalidate', 'public, s-maxage=30, stale-while-revalidate=30', 'public, s-maxage=30, stale-while-revalidate=30'),
-        'api.search_suggest': ('public, max-age=30, must-revalidate', 'public, s-maxage=120, stale-while-revalidate=600', 'public, s-maxage=120, stale-while-revalidate=600'),
+        'main.index': ('public, max-age=0, must-revalidate', 'public, s-maxage=120, stale-while-revalidate=900', 'public, s-maxage=120, stale-while-revalidate=900'),
+        'main.category': ('public, max-age=0, must-revalidate', 'public, s-maxage=180, stale-while-revalidate=1800', 'public, s-maxage=180, stale-while-revalidate=1800'),
+        'main.topic': ('public, max-age=0, must-revalidate', 'public, s-maxage=180, stale-while-revalidate=1800', 'public, s-maxage=180, stale-while-revalidate=1800'),
+        'main.author': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=3600', 'public, s-maxage=300, stale-while-revalidate=3600'),
+        'main.article': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=86400', 'public, s-maxage=300, stale-while-revalidate=86400'),
+        'main.search': ('public, max-age=0, must-revalidate', 'public, s-maxage=120, stale-while-revalidate=600', 'public, s-maxage=120, stale-while-revalidate=600'),
+        'main.audio': ('public, max-age=0, must-revalidate', 'public, s-maxage=180, stale-while-revalidate=1800', 'public, s-maxage=180, stale-while-revalidate=1800'),
+        'api.search_suggest': ('public, max-age=30, must-revalidate', 'public, s-maxage=180, stale-while-revalidate=900', 'public, s-maxage=180, stale-while-revalidate=900'),
         'api.get_comments': ('public, max-age=15, must-revalidate', 'public, s-maxage=60, stale-while-revalidate=300', 'public, s-maxage=60, stale-while-revalidate=300'),
         'api.api_audio_article': ('public, max-age=300, must-revalidate', 'public, s-maxage=1800, stale-while-revalidate=7200', 'public, s-maxage=1800, stale-while-revalidate=7200'),
         'api.api_audio_roundup': ('public, max-age=180, must-revalidate', 'public, s-maxage=900, stale-while-revalidate=3600', 'public, s-maxage=900, stale-while-revalidate=3600'),
-        'api.api_audio_briefing': ('public, max-age=60, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=900', 'public, s-maxage=300, stale-while-revalidate=900'),
+        'api.api_audio_briefing': ('public, max-age=60, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=1800', 'public, s-maxage=300, stale-while-revalidate=1800'),
         'api.api_audio_voices': ('public, max-age=600', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
         'main.news_feed': ('public, max-age=180, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=3600', 'public, s-maxage=600, stale-while-revalidate=3600'),
         'main.news_feed_yoruba': ('public, max-age=180, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=3600', 'public, s-maxage=600, stale-while-revalidate=3600'),
@@ -188,7 +188,7 @@ def create_app(config_name=None):
         'main.sitemap': ('public, max-age=600, must-revalidate', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
         'main.sitemap_index': ('public, max-age=300, must-revalidate', 'public, s-maxage=1800, stale-while-revalidate=86400', 'public, s-maxage=1800, stale-while-revalidate=86400'),
         'main.news_sitemap': ('public, max-age=180, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=3600', 'public, s-maxage=600, stale-while-revalidate=3600'),
-        'main.podcast_detail': ('public, max-age=60, must-revalidate', 'public, s-maxage=120, stale-while-revalidate=600', 'public, s-maxage=120, stale-while-revalidate=600'),
+        'main.podcast_detail': ('public, max-age=60, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=3600', 'public, s-maxage=300, stale-while-revalidate=3600'),
         'main.robots': ('public, max-age=600', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
         'main.ads_txt': ('public, max-age=600', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
         'main.og_site_image': ('public, max-age=300', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
@@ -223,6 +223,7 @@ def create_app(config_name=None):
             if request.endpoint in ('main.index', 'main.article', 'main.category', 'main.topic', 'main.audio', 'main.about_us'):
                 canon_origin = (app.config.get('SITE_URL') or 'https://www.imolemediahouse.com.ng').rstrip('/')
                 response.headers.add('Link', f'<{canon_origin}/llms.txt>; rel="describedby"; type="text/plain"')
+        _explicit_lang = (request.args.get('lang') or '').strip().lower() in ('normal', 'english', 'yoruba', 'en', 'yo')
         if request.blueprint in ('admin', 'account', 'auth') or (
             request.blueprint in ('main', 'api') and is_logged_in
         ):
@@ -235,16 +236,15 @@ def create_app(config_name=None):
             and request.endpoint in _CDN_CACHE_RULES
             and 'Set-Cookie' not in response.headers
             and request.cookies.get('imole_logged_in') != '1'
-            and not request.cookies.get('imole_lang')
-            and not request.args.get('lang')
+            and (_explicit_lang or not request.cookies.get('imole_lang'))
             and request.args.get('stage') != 'intro'
             and request.args.get('cached') != '1'
         ):
             cc, cdn_cc, vercel_cc = _CDN_CACHE_RULES[request.endpoint]
             if request.args.get('partial') == '1':
                 cc = 'public, max-age=30, must-revalidate'
-                cdn_cc = 'public, s-maxage=120, stale-while-revalidate=600'
-                vercel_cc = 'public, s-maxage=180, stale-while-revalidate=900'
+                cdn_cc = 'public, s-maxage=180, stale-while-revalidate=1800'
+                vercel_cc = 'public, s-maxage=180, stale-while-revalidate=1800'
             response.headers['Cache-Control'] = cc
             response.headers['CDN-Cache-Control'] = cdn_cc
             response.headers['Vercel-CDN-Cache-Control'] = vercel_cc

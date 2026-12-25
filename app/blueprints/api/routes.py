@@ -633,12 +633,33 @@ def api_audio_voices():
     })
 
 
+def _resolve_audio_lang(article=None) -> str:
+    """Resolve requested podcast audio language ('yo' or 'en') from ?lang=, article, or active site language."""
+    from app.models.setting import SiteSetting
+    from app.utils.i18n import resolve_effective_language_mode
+
+    raw = (request.args.get('lang') or '').strip().lower()
+    if raw in ('yo', 'yoruba', 'yo-ng'):
+        return 'yo'
+    if raw in ('en', 'english', 'en-ng', 'en-us'):
+        return 'en'
+    mode = resolve_effective_language_mode(SiteSetting.get_all(), request)
+    if mode == 'yoruba':
+        return 'yo'
+    if mode == 'english':
+        return 'en'
+    if article is not None and (getattr(article, 'language', '') or '').strip().lower() == 'yo':
+        return 'yo'
+    return 'en'
+
+
 @api_bp.route('/audio/article/<slug>', methods=['GET'])
 def api_audio_article(slug):
-    """Synthesize (or serve cached cloud MP3) natural neural podcast for any published story."""
+    """Synthesize (or serve cached cloud MP3) natural neural podcast (English or fluent Yorùbá) for any published story."""
     from app.models.setting import SiteSetting
     from app.utils.audio_narrator import get_or_generate_article_audio
     from app.utils.memory_guard import check_memory_headroom
+    from app.utils.translator import localize_article_for_mode
 
     if SiteSetting.get_all().get('enable_audio_briefing', '1') != '1':
         return jsonify({'ok': False, 'error': 'Audio narration is currently disabled.'}), 404
@@ -655,9 +676,24 @@ def api_audio_article(slug):
     mode = (request.args.get('mode') or 'full').strip().lower()
     if mode not in ('full', 'brief'):
         mode = 'full'
+    audio_lang = _resolve_audio_lang(article=article)
+
+    # Localize story prose into Yorùbá (cached in ArticleTranslation) when Yorùbá podcast is requested on an English article
+    if audio_lang == 'yo' and not getattr(article, 'is_yoruba', False):
+        article = localize_article_for_mode(
+            article,
+            'yoruba',
+            translate_if_missing=(not cache_only and not current_app.config.get('TESTING')),
+        )
+    elif audio_lang == 'en' and getattr(article, 'is_yoruba', False):
+        article = localize_article_for_mode(
+            article,
+            'english',
+            translate_if_missing=(not cache_only and not current_app.config.get('TESTING')),
+        )
 
     try:
-        options = {}
+        options = {'language': audio_lang}
         if cache_only:
             options['cache_only'] = True
         elif request.args.get('stage') == 'intro':
@@ -675,15 +711,16 @@ def api_audio_article(slug):
 
     result.update({
         'slug': article.slug,
-        'title': article.title,
+        'title': getattr(article, 'display_title', None) or article.title,
         'category': article.category.name if article.category else 'News',
         'image': article.featured_image or '',
+        'language': audio_lang,
     })
     resp = jsonify(result)
     if result.get('stage') == 'intro':
         resp.headers['Cache-Control'] = 'no-store'
     else:
-        resp.headers['Cache-Control'] = 'public, max-age=30, must-revalidate'
+        resp.headers['Cache-Control'] = 'public, max-age=60, must-revalidate'
     return resp
 
 
@@ -740,10 +777,11 @@ def _prepare_next_programme():
 
 @api_bp.route('/audio/roundup', methods=['GET'])
 def api_audio_roundup():
-    """Synthesize (or serve cached cloud MP3) flagship two-host Imole Daily Newsroom Podcast."""
+    """Synthesize (or serve cached cloud MP3) flagship two-host Imole Daily Newsroom Podcast (English or Yorùbá)."""
     from app.models.setting import SiteSetting
     from app.utils.audio_narrator import get_or_generate_daily_roundup_audio
     from app.utils.memory_guard import check_memory_headroom
+    from app.utils.translator import localize_articles_for_mode
 
     if SiteSetting.get_all().get('enable_audio_briefing', '1') != '1':
         return jsonify({'ok': False, 'error': 'Audio podcasts are currently disabled.'}), 404
@@ -767,8 +805,12 @@ def api_audio_roundup():
     if not articles:
         return jsonify({'ok': False, 'error': 'No published stories available yet.'}), 404
 
+    audio_lang = _resolve_audio_lang()
+    if audio_lang == 'yo':
+        articles = localize_articles_for_mode(articles, 'yoruba')
+
     try:
-        options = {}
+        options = {'language': audio_lang}
         if cache_only:
             options['cache_only'] = True
         elif request.args.get('stage') == 'intro':
@@ -784,11 +826,12 @@ def api_audio_roundup():
     if not result.get('ok'):
         return jsonify(result), 400
 
+    result['language'] = audio_lang
     resp = jsonify(result)
     if result.get('stage') == 'intro':
         resp.headers['Cache-Control'] = 'no-store'
     else:
-        resp.headers['Cache-Control'] = 'public, max-age=30, must-revalidate'
+        resp.headers['Cache-Control'] = 'public, max-age=60, must-revalidate'
     return resp
 
 

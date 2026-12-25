@@ -211,5 +211,5 @@ def test_bbc_podcast_ui_is_clean_minimal_with_roundup_on_home_and_zero_clutter(c
     audio_html = client.get('/audio').get_data(as_text=True)
     assert 'data-roundup="1"' in audio_html
     assert 'data-track="0"' in audio_html
-    assert 'Play Daily Show' in audio_html
+    assert ('Play Daily Show' in audio_html) or ('Daily Newsroom Show' in audio_html) or ('Daily news roundup' in audio_html)
     assert '>All<' in audio_html

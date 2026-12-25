@@ -211,33 +211,44 @@
         return p;
     }
 
-    function fetchPodcastTrack(slug, mode, prefetch = false) {
+    function normLang(lang) {
+        return String(lang || '').toLowerCase() === 'yo' ? 'yo' : 'en';
+    }
+
+    function fetchPodcastTrack(slug, mode, prefetch = false, lang = 'en') {
         const cleanMode = mode === 'brief' ? 'brief' : 'full';
-        const url = `/api/audio/article/${encodeURIComponent(slug)}?mode=${encodeURIComponent(cleanMode)}`;
-        return fetchJsonAudio(`story|${slug}|${cleanMode}`, url, prefetch);
+        const l = normLang(lang);
+        const url = `/api/audio/article/${encodeURIComponent(slug)}?mode=${encodeURIComponent(cleanMode)}&lang=${l}`;
+        return fetchJsonAudio(`story|${slug}|${cleanMode}|${l}`, url, prefetch);
     }
 
-    function fetchPodcastIntro(slug, mode, prefetch = false) {
+    function fetchPodcastIntro(slug, mode, prefetch = false, lang = 'en') {
         const cleanMode = mode === 'brief' ? 'brief' : 'full';
-        const url = `/api/audio/article/${encodeURIComponent(slug)}?mode=${encodeURIComponent(cleanMode)}&stage=intro`;
-        return fetchStageIntro(url, `story|${slug}|${cleanMode}`, prefetch);
+        const l = normLang(lang);
+        const url = `/api/audio/article/${encodeURIComponent(slug)}?mode=${encodeURIComponent(cleanMode)}&lang=${l}&stage=intro`;
+        return fetchStageIntro(url, `story|${slug}|${cleanMode}|${l}`, prefetch);
     }
 
-    function fetchRoundupShow(desk, prefetch = false) {
+    function fetchRoundupShow(desk, prefetch = false, lang = 'en') {
         const d = (desk || '').trim();
-        const url = d ? `/api/audio/roundup?desk=${encodeURIComponent(d)}` : '/api/audio/roundup';
-        return fetchJsonAudio(`roundup|${d || 'all'}`, url, prefetch);
+        const l = normLang(lang);
+        const url = d ? `/api/audio/roundup?desk=${encodeURIComponent(d)}&lang=${l}` : `/api/audio/roundup?lang=${l}`;
+        return fetchJsonAudio(`roundup|${d || 'all'}|${l}`, url, prefetch);
     }
 
-    function fetchRoundupIntro(desk, prefetch = false) {
+    function fetchRoundupIntro(desk, prefetch = false, lang = 'en') {
         const d = (desk || '').trim();
-        const url = d ? `/api/audio/roundup?desk=${encodeURIComponent(d)}&stage=intro` : '/api/audio/roundup?stage=intro';
-        return fetchStageIntro(url, `roundup|${d || 'all'}`, prefetch);
+        const l = normLang(lang);
+        const url = d ? `/api/audio/roundup?desk=${encodeURIComponent(d)}&lang=${l}&stage=intro` : `/api/audio/roundup?lang=${l}&stage=intro`;
+        return fetchStageIntro(url, `roundup|${d || 'all'}|${l}`, prefetch);
     }
 
     function mountVoice(root) {
+        if (!root || root.dataset.voiceMounted === '1') return;
+        root.dataset.voiceMounted = '1';
         const supportsRoundup = root.dataset.roundup === '1';
         const deskSlug = (root.dataset.desk || '').trim();
+        let audioLang = normLang(root.dataset.lang);
         const showTitle = root.dataset.showTitle || 'Imole Daily Newsroom Podcast';
         const isBriefing = Boolean(root.dataset.briefing);
         let tracks = [];
@@ -555,7 +566,7 @@
                     if (hasMore) loadEpisodes();
                 } else if (preloadedIdx !== next) {
                     preloadedIdx = next;
-                    fetchPodcastTrack(tracks[next].slug, 'full', true).catch(() => {});
+                    fetchPodcastTrack(tracks[next].slug, 'full', true, audioLang).catch(() => {});
                 }
             });
         }
@@ -793,8 +804,8 @@
             }
         }
 
-        function buildFullFetcher(isRoundupMode, desk, slug) {
-            return () => (isRoundupMode ? fetchRoundupShow(desk) : fetchPodcastTrack(slug, 'full'));
+        function buildFullFetcher(isRoundupMode, desk, slug, langNow = audioLang) {
+            return () => (isRoundupMode ? fetchRoundupShow(desk, false, langNow) : fetchPodcastTrack(slug, 'full', false, langNow));
         }
 
         async function swapToFull(fullPayload, targetSec, shouldPlay, myTrackGen, myPlayGen) {
@@ -919,35 +930,36 @@
             const isRoundupNow = playingRoundup;
             const deskNow = deskSlug;
             const slugNow = tr?.slug || '';
+            const langNow = audioLang;
             const cacheKey = isRoundupNow
-                ? `roundup|${deskNow || 'all'}`
-                : `story|${slugNow}|full`;
+                ? `roundup|${deskNow || 'all'}|${langNow}`
+                : `story|${slugNow}|full|${langNow}`;
             const cachedEntry = audioCache.get(cacheKey);
             const hasFullCached = Boolean(cachedEntry && Date.now() < cachedEntry.until);
             const introEntry = introCache.get(cacheKey);
             const hasIntroCached = Boolean(introEntry && Date.now() < introEntry.until);
 
             state = 'loading';
-            statusEl.textContent = (hasFullCached || hasIntroCached) ? '' : (isRoundupNow ? 'Tuning into studio show…' : 'Starting podcast…');
+            statusEl.textContent = (hasFullCached || hasIntroCached) ? '' : (langNow === 'yo' ? 'Ń bẹ̀rẹ̀ ìgbóhùnsáfẹ́fẹ́ Yorùbá…' : (isRoundupNow ? 'Tuning into studio show…' : 'Starting podcast…'));
             syncUI();
 
             try {
-                // Fast path 1: Full episode is already cached in memory / R2 -> plays in ~0.05s from RAM Blob
+                // Fast path 1: Full episode is already cached in memory / CDN -> plays in ~0.05s from RAM Blob
                 if (hasFullCached || resumeTime > 0) {
                     const payload = isRoundupNow
-                        ? await fetchRoundupShow(deskNow)
-                        : await fetchPodcastTrack(slugNow, 'full');
+                        ? await fetchRoundupShow(deskNow, false, langNow)
+                        : await fetchPodcastTrack(slugNow, 'full', false, langNow);
                     if (myTrackGen !== loadGen || myPlayGen !== playOpGen) return;
                     await swapToFull(payload, resumeTime, true, myTrackGen, myPlayGen);
                     return;
                 }
 
-                // Fast path 2: Reuse pre-warmed 2-turn Maya + Liam intro (~25-30s runway) + parallel full generation
-                const launchFull = buildFullFetcher(isRoundupNow, deskNow, slugNow);
+                // Fast path 2: Reuse pre-warmed 2-turn intro (~25-30s runway) + parallel full generation
+                const launchFull = buildFullFetcher(isRoundupNow, deskNow, slugNow, langNow);
                 const fullPromiseEarly = (knownUncached.has(cacheKey) || inflight.has(cacheKey) || hasIntroCached) ? launchFull() : null;
                 const introPayload = isRoundupNow
-                    ? await fetchRoundupIntro(deskNow)
-                    : await fetchPodcastIntro(slugNow, 'full');
+                    ? await fetchRoundupIntro(deskNow, false, langNow)
+                    : await fetchPodcastIntro(slugNow, 'full', false, langNow);
                 if (myTrackGen !== loadGen || myPlayGen !== playOpGen) return;
 
                 // If Cloudflare R2 already had the finished full MP3, play it directly right away!
@@ -1420,17 +1432,46 @@
         const controller = { togglePlay, pausePlayback, stopAll, skipBy };
         syncUI();
 
-        // Smart viewport pre-warmer:
-        // 1. If R2 already caches the episode -> immediately hydrate into RAM Blob (~0.03s Play start, offline-proof).
-        // 2. If uncached on an article or /audio page -> pre-warm the 2-turn Maya + Liam intro (~28-30s runway) AND
-        //    start full episode generation in the background while the reader scans the headline -> instant Play + ZERO break!
+        // Compact EN | YO toggle on Daily Roundup / Audio Hub players (switches English <-> Fluent Yorùbá with zero reload)
+        const langBtns = [...root.querySelectorAll('.voice-lang-btn[data-audio-lang]')];
+        if (langBtns.length) {
+            langBtns.forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const nextLang = normLang(btn.dataset.audioLang);
+                    if (nextLang === audioLang) return;
+                    const wasPlaying = (state === 'playing' || state === 'loading');
+                    stopAll();
+                    audioLang = nextLang;
+                    root.dataset.lang = nextLang;
+                    prefetched = false;
+                    langBtns.forEach((b) => {
+                        const isAct = normLang(b.dataset.audioLang) === nextLang;
+                        b.classList.toggle('is-active', isAct);
+                        b.setAttribute('aria-pressed', String(isAct));
+                    });
+                    if (kickerTitle && supportsRoundup && !deskSlug) {
+                        kickerTitle.textContent = nextLang === 'yo' ? 'Ìgbóhùnsáfẹ́fẹ́ Òjòòjúmọ́' : programmeTitle;
+                    }
+                    setRecording();
+                    updateProgressUI();
+                    if (wasPlaying) {
+                        loadAndPlay(0);
+                    }
+                });
+            });
+        }
+
+        // Quota-safe viewport cache probe:
+        // 1. Checks lightweight ?cached=1 when entering viewport -> if CDN MP3 already exists, hydrates waveform & duration instantly.
+        // 2. Never auto-synthesizes unclicked episodes on article scroll (saves ~75% of Vercel compute & Supabase storage);
+        //    starts immediately on Play click / Play button focus with ~1.8s instant intro!
         let prefetched = false;
         const prefetchPrimary = () => {
             if (prefetched) return;
             prefetched = true;
             const req = supportsRoundup
-                ? fetchRoundupShow(deskSlug, true)
-                : (tracks[0]?.slug ? fetchPodcastTrack(tracks[0].slug, 'full', true) : null);
+                ? fetchRoundupShow(deskSlug, true, audioLang)
+                : (tracks[0]?.slug ? fetchPodcastTrack(tracks[0].slug, 'full', true, audioLang) : null);
             if (!req) return;
             req.then(payload => {
                 if (payload?.audio_url && !payload.audio_url.startsWith('data:')) {
@@ -1445,8 +1486,8 @@
         const prewarmUncached = () => {
             if (state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0) return;
             const introReq = supportsRoundup
-                ? fetchRoundupIntro(deskSlug, true)
-                : (tracks[0]?.slug ? fetchPodcastIntro(tracks[0].slug, 'full', true) : null);
+                ? fetchRoundupIntro(deskSlug, true, audioLang)
+                : (tracks[0]?.slug ? fetchPodcastIntro(tracks[0].slug, 'full', true, audioLang) : null);
             if (introReq) {
                 introReq.then(payload => {
                     if (state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0) return;
@@ -1457,34 +1498,39 @@
                     }
                 }).catch(() => {});
             }
-            prefetchPrimary();
         };
         if (!navigator.connection?.saveData) {
-            root.addEventListener('pointerenter', prefetchPrimary, { once: true });
             if ('IntersectionObserver' in window) {
-                const isDedicatedAudioView = (!supportsRoundup && !isBriefing && Boolean(tracks[0]?.slug)) || (supportsRoundup && isBriefing);
+                const isAudioHub = Boolean(supportsRoundup && isBriefing);
                 const warm = new IntersectionObserver(entries => {
                     if (!entries[0].isIntersecting) return;
                     warm.disconnect();
                     if (prefetched || state !== 'idle') return;
-                    const key = supportsRoundup ? 'roundup|' + (deskSlug || 'all') : 'story|' + tracks[0].slug + '|full';
-                    const path = supportsRoundup ? 'roundup?cached=1&desk=' + encodeURIComponent(deskSlug) :
-                        'article/' + encodeURIComponent(tracks[0].slug) + '?cached=1';
+                    const langNow = audioLang;
+                    const key = supportsRoundup
+                        ? `roundup|${deskSlug || 'all'}|${langNow}`
+                        : `story|${tracks[0].slug}|full|${langNow}`;
+                    const path = supportsRoundup
+                        ? `roundup?cached=1&desk=${encodeURIComponent(deskSlug)}&lang=${langNow}`
+                        : `article/${encodeURIComponent(tracks[0].slug)}?cached=1&lang=${langNow}`;
                     fetch('/api/audio/' + path, { headers: { Accept: 'application/json', 'X-Audio-Prefetch': '1' } })
                         .then(response => response.json()).then(data => {
                         if (!data.ok || !data.audio_url) {
                             knownUncached.add(key);
-                            if (isDedicatedAudioView) {
-                                prewarmUncached();
-                            }
+                            if (isAudioHub) prewarmUncached();
                             return;
                         }
-                        if (prefetched || state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0) return;
+                        if (prefetched || state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0 || audioLang !== langNow) return;
                         knownUncached.delete(key);
                         audioCache.set(key, {data, until: Date.now() + 90000});
-                        prefetchPrimary();
+                        setRecording(data);
+                        if (data.hosts) currentHosts = data.hosts;
+                        updateProgressUI();
+                        if (!data.audio_url.startsWith('data:')) {
+                            hydrateBlobUrl(data.audio_url).catch(() => {});
+                        }
                     }).catch(() => {});
-                }, {rootMargin: isDedicatedAudioView ? '400px' : '120px'});
+                }, {rootMargin: '160px'});
                 warm.observe(root);
             }
         }
@@ -2156,12 +2202,29 @@
 
     function boot() {
         document.querySelectorAll('.voice[data-slug], .voice[data-briefing], .voice[data-roundup]').forEach(mountVoice);
-        document.querySelectorAll('.voice[data-direct-audio]').forEach(mountDirectAudio);
-        document.querySelectorAll('[data-studio-video]').forEach(mountStudioVideo);
+        document.querySelectorAll('.voice[data-direct-audio]').forEach(el => {
+            if (el.dataset.directMounted === '1') return;
+            el.dataset.directMounted = '1';
+            mountDirectAudio(el);
+        });
+        document.querySelectorAll('[data-studio-video]').forEach(el => {
+            if (el.dataset.vidMounted === '1') return;
+            el.dataset.vidMounted = '1';
+            mountStudioVideo(el);
+        });
         if (!document.querySelector('.voice[data-briefing]')) {
             mountOrigFallback();
         }
     }
+
+    window.imoleStopAllPlayers = function () {
+        try {
+            if (activeController && typeof activeController.stopAll === 'function') {
+                activeController.stopAll();
+            }
+        } catch (e) {}
+    };
+    window.imoleMountPlayers = boot;
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', boot);

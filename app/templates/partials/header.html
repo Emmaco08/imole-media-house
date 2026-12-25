@@ -47,14 +47,17 @@
                 {%- set _hdr_lang_next = request.full_path if request.query_string else request.path -%}
                 <div class="imole-lang-switch imole-lang-switch--desktop" role="group" aria-label="{{ ui_t.edition_language }}">
                     <a href="{{ url_for('main.set_language', mode='normal', next=_hdr_lang_next) }}"
+                       data-lang-switch="normal"
                        class="{% if site_language_mode == 'normal' %}is-active{% endif %}"
                        {% if site_language_mode == 'normal' %}aria-current="true"{% endif %}
                        title="Bilingual (English &amp; Yorùbá)">ALL</a>
                     <a href="{{ url_for('main.set_language', mode='english', next=_hdr_lang_next) }}"
+                       data-lang-switch="english"
                        class="{% if site_language_mode == 'english' %}is-active{% endif %}"
                        {% if site_language_mode == 'english' %}aria-current="true"{% endif %}
                        title="All English">EN</a>
                     <a href="{{ url_for('main.set_language', mode='yoruba', next=_hdr_lang_next) }}"
+                       data-lang-switch="yoruba"
                        class="{% if site_language_mode == 'yoruba' %}is-active{% endif %}"
                        {% if site_language_mode == 'yoruba' %}aria-current="true"{% endif %}
                        title="All Yorùbá (Èdè Yorùbá)"
@@ -212,12 +215,15 @@
                 </div>
                 <div class="imole-lang-switch imole-lang-switch--drawer" role="group" aria-label="{{ ui_t.edition_language }}">
                     <a href="{{ url_for('main.set_language', mode='normal', next=_lang_next) }}"
+                       data-lang-switch="normal"
                        class="{% if site_language_mode == 'normal' %}is-active{% endif %}"
                        {% if site_language_mode == 'normal' %}aria-current="true"{% endif %}>{{ ui_t.lang_badge_normal }}</a>
                     <a href="{{ url_for('main.set_language', mode='english', next=_lang_next) }}"
+                       data-lang-switch="english"
                        class="{% if site_language_mode == 'english' %}is-active{% endif %}"
                        {% if site_language_mode == 'english' %}aria-current="true"{% endif %}>{{ ui_t.lang_badge_english }}</a>
                     <a href="{{ url_for('main.set_language', mode='yoruba', next=_lang_next) }}"
+                       data-lang-switch="yoruba"
                        class="{% if site_language_mode == 'yoruba' %}is-active{% endif %}"
                        {% if site_language_mode == 'yoruba' %}aria-current="true"{% endif %}
                        lang="yo">{{ ui_t.lang_badge_yoruba }}</a>
