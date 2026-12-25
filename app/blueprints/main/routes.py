@@ -48,17 +48,31 @@ def _safe_local_redirect(candidate: str | None) -> str:
 @main_bp.route('/set-language/<mode>')
 def set_language(mode):
     """Set or reset optional reader language preference cookie ('normal', 'english', 'yoruba', 'reset')."""
+    from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
     from app.models.setting import SiteSetting
     from app.utils.i18n import normalize_site_language_mode
 
     raw = (mode or '').strip().lower()
     target = _safe_local_redirect(request.args.get('next') or request.referrer)
-    resp = redirect(target)
+
+    def _with_lang_param(local_url: str, lang_val: str | None) -> str:
+        parts = urlsplit(local_url)
+        qs = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k.lower() != 'lang']
+        if lang_val:
+            qs.append(('lang', lang_val))
+        return urlunsplit(('', '', parts.path or '/', urlencode(qs), parts.fragment))
+
     if raw == 'reset':
+        resp = redirect(_with_lang_param(target, None))
         resp.delete_cookie('imole_lang')
+        resp.headers['Cache-Control'] = 'no-store, private'
+        resp.headers['CDN-Cache-Control'] = 'no-store'
+        resp.headers['Vercel-CDN-Cache-Control'] = 'no-store'
         return resp
+
+    clean = normalize_site_language_mode(raw)
     if SiteSetting.get_all().get('enable_language_switcher', '0') == '1':
-        clean = normalize_site_language_mode(raw)
+        resp = redirect(_with_lang_param(target, clean))
         resp.set_cookie(
             'imole_lang',
             clean,
@@ -67,6 +81,11 @@ def set_language(mode):
             httponly=False,
             secure=bool(current_app.config.get('SESSION_COOKIE_SECURE')),
         )
+    else:
+        resp = redirect(target)
+    resp.headers['Cache-Control'] = 'no-store, private'
+    resp.headers['CDN-Cache-Control'] = 'no-store'
+    resp.headers['Vercel-CDN-Cache-Control'] = 'no-store'
     return resp
 
 
