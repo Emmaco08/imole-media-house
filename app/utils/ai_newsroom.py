@@ -504,11 +504,11 @@ def _annotate_flagship_lead_signals(items: list[dict], now_ts: float | None = No
         is_flagship_wire = any(sig in src_low for sig in _FLAGSHIP_LEAD_OUTLETS)
         rank = int(it.get("feed_rank", 4))
         title_str = str(it.get("title") or "")
-        text_low = f"{title_str} {it.get('description', '')[:160]}".lower()
-        has_break_kw = any(w in text_low for w in _BREAKING_SIGNAL_WORDS)
+        text_low = f"{title_str} {it.get('description', '')[:160]}"
+        has_break_kw = _has_breaking_signal(text_low)
         is_feature_title = bool(_NON_BREAKING_HEADLINE_RE.search(title_str))
         cat_low = str(it.get("category_slug") or "").lower()
-        is_hard_news_desk = cat_low in ("", "news", "world", "politics", "africa", "business", "security")
+        is_hard_news_desk = cat_low in ("", "news", "nigeria", "yoruba", "world", "politics", "africa", "business", "security")
 
         is_flagship_lead = (
             not is_feature_title
@@ -1633,6 +1633,8 @@ def extract_story_details(
     allow_enrich: bool = True,
     peer_candidates: list[dict] | None = None,
     source_name: str = "",
+    http_timeout: int = 8,
+    verify_video: bool = True,
 ) -> dict:
     """Fetch source article page and extract clean prose, ordered non-logo hero candidates, verified extra editorial photos, embedded video, and multi-source corroboration."""
     hero_candidates: list[str] = []
@@ -1657,7 +1659,7 @@ def extract_story_details(
     quotes = []
 
     try:
-        raw, _ = _http_get(article_url, timeout=12)
+        raw, _ = _http_get(article_url, timeout=max(3, int(http_timeout or 8)))
         html = raw.decode("utf-8", errors="ignore")
 
         def _meta(prop: str) -> str:
@@ -1698,7 +1700,7 @@ def extract_story_details(
                 scope = main_m.group(1)
 
         video_url = _extract_editorial_video(
-            html, scope, article_url, fallback_video=video_url, article_title=title, verify_playable=True
+            html, scope, article_url, fallback_video=video_url, article_title=title, verify_playable=verify_video
         )
 
         # 4. Main <article> / <main> editorial photos (add to hero waterfall AND keep distinct extras).
@@ -1882,7 +1884,7 @@ def _discover_corroborating_reports(title: str, primary_url: str, max_items: int
 
     rss_url = "https://www.bing.com/news/search?" + urllib.parse.urlencode({"q": query, "format": "rss"})
     try:
-        raw, _ = _http_get(rss_url, timeout=6, max_bytes=450_000)
+        raw, _ = _http_get(rss_url, timeout=4, max_bytes=450_000)
         root = ET.fromstring(raw)
     except Exception:
         return []
@@ -2000,15 +2002,15 @@ def enrich_story_with_corroboration(
             seen_peer_hosts.add(ph)
             peers.append(pc)
 
-    if len(peers) < 3:
-        discovered = _discover_corroborating_reports(primary_title, primary_url, max_items=4)
+    if len(peers) < 2:
+        discovered = _discover_corroborating_reports(primary_title, primary_url, max_items=3)
         for dp in discovered:
             pu = (dp.get("url") or "").strip()
             ph = (urllib.parse.urlsplit(pu).netloc or "").lower().replace("www.", "")
             if pu and ph and ph not in seen_peer_hosts:
                 seen_peer_hosts.add(ph)
                 peers.append(dp)
-            if len(peers) >= 4:
+            if len(peers) >= 3:
                 break
 
     if not peers:
@@ -2024,17 +2026,20 @@ def enrich_story_with_corroboration(
                 fallback_html=peer.get("feed_html", ""),
                 allow_enrich=False,
                 source_name=peer.get("source_name", ""),
+                http_timeout=5,
+                verify_video=False,
             )
             return peer, d
         except Exception:
             return None
 
     fetched: list[tuple[dict, dict]] = []
-    target_peers = peers[:3]
-    with ThreadPoolExecutor(max_workers=min(3, len(target_peers))) as ex:
+    target_peers = peers[:2]
+    ex = ThreadPoolExecutor(max_workers=min(2, len(target_peers)))
+    try:
         futs = [ex.submit(_fetch_peer, p) for p in target_peers]
         try:
-            for fut in as_completed(futs, timeout=9.5):
+            for fut in as_completed(futs, timeout=5.5):
                 try:
                     res = fut.result()
                     if res:
@@ -2042,7 +2047,7 @@ def enrich_story_with_corroboration(
                 except Exception:
                     continue
         except Exception:
-            # Keep whichever peers completed within the fast time budget
+            # Keep whichever peers completed within the hard 5.5s budget without blocking on slow threads
             for fut in futs:
                 if fut.done() and not fut.cancelled():
                     try:
@@ -2051,6 +2056,8 @@ def enrich_story_with_corroboration(
                             fetched.append(res)
                     except Exception:
                         continue
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
 
     credit_map = details.setdefault("hero_credit_map", {})
     corrob_names = details.setdefault("corroborated_by", [])
@@ -2722,19 +2729,64 @@ def _call_nvidia_rewrite(
 
 
 _BREAKING_SIGNAL_WORDS = (
-    "breaking", "killed", "kills", "explosion", "earthquake", "declares state of emergency",
-    "state of emergency", "grid collapses", "nationwide blackout", "resigns", "resignation",
-    "arrested", "arrests former", "attack", "airstrike", "ceasefire", "verdict", "sentenced",
-    "rate cut", "rate hike", "devaluation", "plane crash", "fire destroys", "protests turn violent",
-    "subversion", "coup", "impeach", "assassination", "hostage", "massacre",
+    "breaking", "killed", "kills", "kill", "dead", "dies", "death toll", "shot dead", "shooting",
+    "explosion", "earthquake", "flood", "floods", "flooding", "landslide", "tsunami", "hurricane", "cyclone",
+    "declares state of emergency", "state of emergency", "national emergency", "grid collapses",
+    "grid collapse", "nationwide blackout", "blackout", "resigns", "resignation", "steps down",
+    "arrested", "arrests", "indicted", "convicted", "jailed", "sentenced", "verdict",
+    "supreme court", "appeal court", "court bars", "court stops", "court sacks", "court nullifies",
+    "attack", "attacks", "airstrike", "drone strike", "missile", "blitz", "invasion", "shelling",
+    "ceasefire", "truce collapses", "gunmen", "kidnap", "kidnapped", "abduct", "abducted", "bandits",
+    "terror", "terrorist", "insurgents", "bomb", "blast", "casualties", "fatal", "tragedy",
+    "rate cut", "rate hike", "devaluation", "fuel price", "plane crash", "crash", "derails",
+    "building collapse", "tanker explosion", "fire kills", "fire destroys", "inferno",
+    "protests turn violent", "curfew", "riot", "evacuate", "evacuation", "outbreak", "epidemic",
+    "sacks", "suspends", "bans", "shut down", "shutdown", "subversion", "coup", "impeach",
+    "assassination", "hostage", "massacre",
+    # Yorùbá urgent hard-news signals (specific crisis phrases so everyday words never false-trigger)
+    "ìjàmbá", "ìkọlù", "àjálù", "ìbúgbàù", "ìkún-omi", "ìkún omi", "pàjáwìrì", "ìjínigbé",
+    "ìbọn", "iná jó", "wó lulẹ̀", "kọlù", "bú gbàù", "pa ènìyàn", "wọ́n pa", "tí a pa",
+    "agbófinró mú", "ilé ẹjọ́ gíga", "ilé ẹjọ́ kò jẹ́", "dá ìjọba dúró", "ọ̀fọ̀", "fipá mú",
 )
+
+# Short English single-word signals matched on strict word boundaries (avoids 'skill' matching 'kill', etc.)
+_BREAKING_BOUNDARY_RE = re.compile(
+    r"\b(?:"
+    r"breaking|kills?|killed|dead|dies|shooting|gunmen|kidnapp?(?:ed|ing|s)?|abduct(?:ed|ion|s)?|"
+    r"bandits?|terror(?:ist|ists|ism)?|blitz|missiles?|invasion|bombs?|blasts?|explosions?|"
+    r"earthquakes?|floods?|flooding|landslides?|tsunamis?|hurricanes?|cyclones?|blackouts?|"
+    r"airstrikes?|ceasefire|verdicts?|sentenced|convicted|indicted|jailed|arrest(?:s|ed)?|"
+    r"resigns?|resignation|impeach(?:ed|ment)?|coup|assassination|hostages?|massacre|"
+    r"casualties|curfew|riots?|evacuat(?:e|ed|ion)|outbreak|epidemic|inferno|crash(?:es|ed)?|"
+    r"collapse[sd]?|shutdown|sacks?|suspends?|bans?"
+    r")\b",
+    re.I,
+)
+
+_BREAKING_PHRASES = tuple(
+    w for w in _BREAKING_SIGNAL_WORDS
+    if (" " in w or "-" in w or any(ord(ch) > 127 for ch in w))
+)
+
+
+def _has_breaking_signal(text: str) -> bool:
+    """Return True when a headline carries an unmistakable hard-news urgent crisis signal (English or Yorùbá)."""
+    raw = (text or "").strip()
+    if not raw:
+        return False
+    low = raw.lower()
+    if any(p in low for p in _BREAKING_PHRASES):
+        return True
+    return bool(_BREAKING_BOUNDARY_RE.search(raw))
+
 
 # Headlines & styles that are features, explainers, opinions, or routine recaps — NEVER breaking news
 _NON_BREAKING_HEADLINE_RE = re.compile(
-    r"^(?:why\s+(?:are|is|do|does|did|have|has|the|we|so\s+many)|"
-    r"how\s+(?:to|a|the|did|does|do)|"
+    r"^(?:why\s+(?:are|is|do|does|did|have|has|the|we|so\s+many|not)|"
+    r"how\s+(?:to|a|the|did|does|do)|morning\s+recap|evening\s+recap|daily\s+recap|weekly\s+recap|"
     r"opinion[:\s-]|analysis[:\s-]|explainer[:\s-]|review[:\s-]|watch[:\s-]|podcast[:\s-]|"
     r"feature[:\s-]|profile[:\s-]|guide[:\s-]|what\s+(?:is|are|to\s+know)|in\s+pictures|quiz[:\s-])|"
+    r":\s*why\s+(?:not|are|is|the|we)\b|"
     r"\b(?:university\s+ranking|rankings|handball|roundup|predictions?|match\s+preview|recap|"
     r"highlights|lifestyle|gossip|travel\s+guide|structural\s+problems|top\s+\d+\s+(?:ways|tips|things))\b",
     re.I,
@@ -2751,11 +2803,13 @@ def _resolve_placement(
     has_image: bool = True,
     is_flagship_lead: bool = False,
     consensus_count: int = 1,
+    source_title: str = "",
 ) -> tuple[str, int, bool, bool, bool, datetime | None]:
     """
     Compute final placement tier, score, and Article flags with calibrated BBC newsroom discipline:
-    - Breaking News (86-100): strictly rare, fresh (<12h) urgent crises or multi-wire front-page consensus;
-      never explainers, opinions, features, or sports recaps; capped at 1 per batch and 2 active live.
+    - Breaking News (80-100): fresh (<14h) urgent hard-news crises or cross-wire front-page consensus;
+      checks both translated & original wire headlines (so Yorùbá translations keep breaking urgency);
+      never explainers, opinions, features, or recaps; capped at 1 per batch and 2 active live.
     - Hero Lead & Left Hero Pair (76-85): top 1-2 commanding fresh hard-news dispatches per batch.
     - Only from Imole Media House (content_type='feature'/'article'/'opinion')
     - Must Read & Spotlight (64-75): high-interest dark band
@@ -2768,25 +2822,31 @@ def _resolve_placement(
         score = 58
 
     smart_on = settings.get("ai_smart_placement", "1") == "1"
-    # Respect admin-configured thresholds (default 86 breaking / 76 hero) instead of secretly lowering them
-    brk_thresh = max(75, min(98, int(settings.get("ai_breaking_threshold") or 86)))
+    brk_thresh = max(72, min(98, int(settings.get("ai_breaking_threshold") or 80)))
     hero_thresh = max(66, min(95, int(settings.get("ai_hero_threshold") or 76)))
 
     ctx = site_ctx or {}
     age_hrs = max(0.0, (time.time() - published_ts) / 3600.0) if published_ts > 0 else 4.0
-    is_fresh = age_hrs <= 12.0
+    is_fresh = age_hrs <= 14.0
     title_str = str(ai_doc.get("title") or "")
-    title_low = title_str.lower()
+    src_title_str = str(source_title or "")
     ctype = str(ai_doc.get("content_type") or "news").strip().lower()
-    is_feature_like = (ctype in ("feature", "opinion")) or bool(_NON_BREAKING_HEADLINE_RE.search(title_str))
-    has_urgent_signal = (not is_feature_like) and any(w in title_low for w in _BREAKING_SIGNAL_WORDS)
+    is_feature_like = (
+        (ctype in ("feature", "opinion"))
+        or bool(_NON_BREAKING_HEADLINE_RE.search(title_str))
+        or (bool(src_title_str) and bool(_NON_BREAKING_HEADLINE_RE.search(src_title_str)))
+    )
+    has_urgent_signal = (not is_feature_like) and (
+        _has_breaking_signal(title_str)
+        or (bool(src_title_str) and _has_breaking_signal(src_title_str))
+    )
     active_breaking = int(ctx.get("active_breaking_count", 0))
     hero_in_batch = int(ctx.get("hero_in_batch", 0))
     can_break_now = (
         is_fresh
         and not is_feature_like
         and breaking_already_in_batch < 1
-        and (active_breaking < 2 or (has_urgent_signal and score >= 90))
+        and (active_breaking < 2 or (has_urgent_signal and score >= 88))
     )
 
     if placement_override and placement_override != "auto":
@@ -2800,23 +2860,24 @@ def _resolve_placement(
             can_break_now
             and consensus_count >= 2
             and has_image
-            and (has_urgent_signal or (is_flagship_lead and score >= 78) or (raw_tier == "breaking" and score >= 84))
+            and (has_urgent_signal or (is_flagship_lead and score >= 76) or (raw_tier == "breaking" and score >= brk_thresh - 2))
         ):
             tier = "breaking"
             score = max(score, 90)
-        # 2. Deterministic breaking safeguard: genuinely urgent fresh crises promote cleanly when slots allow
+        # 2. Deterministic breaking safeguard: genuinely urgent fresh crises promote reliably when slots allow
         elif (
             can_break_now
             and has_urgent_signal
             and (
-                (raw_tier == "breaking" and score >= brk_thresh - 2)
-                or (is_flagship_lead and score >= 82)
-                or (score >= 83 and active_breaking < 1)
+                (raw_tier == "breaking" and score >= brk_thresh - 6)
+                or (active_breaking == 0 and score >= 68)
+                or (active_breaking == 1 and score >= 76)
+                or (is_flagship_lead and score >= 74)
             )
         ):
             tier = "breaking"
-            score = max(score, 86)
-        elif can_break_now and raw_tier == "breaking" and score >= brk_thresh and (has_urgent_signal or is_flagship_lead or score >= 90):
+            score = max(score, 84)
+        elif can_break_now and raw_tier == "breaking" and score >= brk_thresh and (has_urgent_signal or is_flagship_lead or score >= 92):
             tier = "breaking"
         # 3. Commanding fresh #1 Flagship Lead (capped at 2 hero leads per batch so standard desks stay healthy)
         elif is_fresh and not is_feature_like and is_flagship_lead and has_image and score >= hero_thresh and hero_in_batch < 2:
@@ -2967,15 +3028,14 @@ def recalibrate_frontpage_placements(max_active_breaking: int = 2, max_active_fe
     kept_breaking = []
     for art in active_breaking:
         title = art.title or ""
-        title_low = title.lower()
-        is_urgent = any(w in title_low for w in _BREAKING_SIGNAL_WORDS)
+        is_urgent = _has_breaking_signal(title)
         is_feature = (art.content_type in ("feature", "opinion")) or bool(_NON_BREAKING_HEADLINE_RE.search(title))
         if art.published_at:
             pub = art.published_at.replace(tzinfo=timezone.utc) if art.published_at.tzinfo is None else art.published_at
             age_hrs = (now - pub).total_seconds() / 3600.0
         else:
             age_hrs = 99.0
-        if is_feature or age_hrs > 12.0 or not is_urgent or len(kept_breaking) >= max_active_breaking:
+        if is_feature or age_hrs > 14.0 or not is_urgent or len(kept_breaking) >= max_active_breaking:
             art.is_breaking = False
             art.breaking_until = None
             if is_feature:
@@ -3131,10 +3191,9 @@ def _build_verbatim_fallback_doc(
     valid_slugs = {c["slug"].lower() for c in (site_ctx.get("categories") or []) if c.get("slug")}
     desk_slug = _infer_desk_slug(headline + " " + " ".join(raw_paras[:4]), fallback_cat_slug, valid_slugs)
 
-    low_head = headline.lower()
     is_feature_head = bool(_NON_BREAKING_HEADLINE_RE.search(headline))
-    if (not is_feature_head) and any(w in low_head for w in _BREAKING_SIGNAL_WORDS):
-        score, placement = 86, "breaking"
+    if (not is_feature_head) and _has_breaking_signal(headline):
+        score, placement = 84, "breaking"
     elif len(raw_paras) >= 6:
         score, placement = 66, "spotlight"
     else:
@@ -3509,7 +3568,7 @@ def _fine_tune_story(
         f"- Current 'Only from Imole Media House' (2 Feature/Analysis cards): {only_imole_list}\n\n"
         "HOW TO ASSIGN HOMEPAGE PLACEMENT & CONTENT TYPE (STRICT EDITORIAL DISCIPLINE — BE SELECTIVE!):\n"
         "  - DISTRIBUTION TARGET: 65–75% of incoming stories MUST be 'standard' (score 42–63) or 'spotlight' (score 64–75). Reserve 'hero_lead' and 'breaking' strictly for genuinely major hard news.\n"
-        "  1. 'breaking' (importance_score 86-100, breaking_hours 4-6, content_type='news'): STRICTLY RARE — use ONLY for sudden, urgent, high-impact breaking emergencies happening right now (mass casualties, explosions, national grid collapse, violent attacks, sudden resignations/arrests of top leaders, major court verdicts, emergency CBN/presidential/governor shocks). NEVER tag explainers, rankings, analysis, opinion, lifestyle, or sports match recaps as 'breaking'!\n"
+        "  1. 'breaking' (importance_score 80-100, breaking_hours 4-6, content_type='news'): Use decisively for genuine urgent hard-news events happening now (mass casualties, floods/disasters, explosions, national grid collapse, violent attacks/kidnappings, sudden resignations/arrests of top leaders, major Supreme/Appeal Court verdicts, war strikes, emergency CBN/fuel/presidential/governor shocks). Especially when Current Active BREAKING TICKER is EMPTY, nominate genuinely urgent crises! NEVER tag explainers, rankings, analysis, opinion, lifestyle, or recaps as 'breaking'.\n"
         "  2. 'hero_lead' (importance_score 76-85, content_type='news'): Reserved ONLY for the 1–2 most commanding Nigerian or major world hard-news leads of the hour (especially when replacing a stale >10h hero).\n"
         "  3. 'only_from_imole' (content_type='feature' or 'article' or 'opinion', placement='spotlight' or 'standard'): In-depth features, explainers, investigations, policy analyses, or profiles (450+ words).\n"
         "  4. 'spotlight' (importance_score 64-75, content_type='news' or 'feature'): Dark Must Read & Spotlight showcase — compelling Nigerian economy, Oyo/Osun affairs, diplomacy, tech, culture, or major sport reporting.\n"
@@ -3576,10 +3635,10 @@ def _fine_tune_story(
         f"{source_text[:9600]}"
     )
 
-    deadline = time.monotonic() + 36
+    deadline = time.monotonic() + 24
     for attempt, cand in enumerate(models_to_try[:2]):
         remaining = deadline - time.monotonic()
-        if remaining < 5:
+        if remaining < 4:
             break
         try:
             payload = json.dumps({
@@ -3603,7 +3662,7 @@ def _fine_tune_story(
                     "Accept": "application/json",
                 },
             )
-            with urllib.request.urlopen(req, timeout=min(22 if attempt == 0 else 14, remaining)) as resp:
+            with urllib.request.urlopen(req, timeout=min(15 if attempt == 0 else 9, remaining)) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
 
             choice = (data.get("choices") or [{}])[0]
@@ -4185,6 +4244,7 @@ def _persist_generated_story(
         has_image=bool(hero_img),
         is_flagship_lead=bool(details.get("is_flagship_lead")),
         consensus_count=int(details.get("consensus_count") or 1),
+        source_title=details.get("title", ""),
     )
 
     base_slug = slugify(headline, max_length=120) or f"news-{int(time.time())}"
@@ -5012,7 +5072,7 @@ def kick_cloud_worker(job_id: int | None = None, site_origin: str | None = None)
     Fire a lightweight signed trigger to the 24/7 cloud worker (when configured) so batches
     continue in the cloud via ctx.waitUntil() even if the admin closes their browser immediately.
     """
-    worker_base = CLOUD_WORKER_URL
+    worker_base = (os.getenv("DESK_AI_WORKER_URL") or CLOUD_WORKER_URL or "").strip().rstrip("/")
     if not worker_base:
         return False
 
@@ -5194,46 +5254,85 @@ def _prepare_story_payload(
     def _mirror_all():
         nonlocal hero_img
         worker_cat = (ai_doc.get("category_slug") or item.get("category_slug") or "news").lower().strip()
-        hero_img, chosen_src = _resolve_and_mirror_hero_image(
-            details, headline_hint, mirror_r2=mirror_r2, referer_url=source_ref_url, category_slug=worker_cat
-        )
-        if chosen_src:
-            details["_resolved_hero_credit"] = (details.get("hero_credit_map") or {}).get(chosen_src) or ""
-        hero_stem = _normalize_image_stem(chosen_src or hero_img)
-        for idx_img, img_meta in enumerate(details.get("extra_images") or []):
-            if len(extra_images_verified) >= 2:
-                break
-            raw_u = (img_meta.get("url") or "").strip()
-            raw_stem = _normalize_image_stem(raw_u)
-            if (
-                not raw_u
-                or raw_u == chosen_src
-                or raw_u == hero_img
-                or (hero_stem and len(hero_stem) >= 6 and raw_stem == hero_stem)
-            ):
-                continue
-            mirrored = _mirror_image_to_r2(
-                raw_u,
-                f"{headline_hint[:40]}-{idx_img+2}",
-                enforce_editorial_dims=True,
-                referer_url=source_ref_url,
+
+        def _do_hero():
+            if flask_app is not None:
+                with flask_app.app_context():
+                    return _resolve_and_mirror_hero_image(
+                        details, headline_hint, mirror_r2=mirror_r2, referer_url=source_ref_url, category_slug=worker_cat
+                    )
+            return _resolve_and_mirror_hero_image(
+                details, headline_hint, mirror_r2=mirror_r2, referer_url=source_ref_url, category_slug=worker_cat
             )
-            if mirrored:
-                extra_images_verified.append({
-                    "url": mirrored,
-                    "alt": (img_meta.get("alt") or headline_hint)[:180],
-                    "caption": (img_meta.get("caption") or "")[:200],
-                    "credit": (img_meta.get("credit") or "")[:80],
-                })
+
+        def _do_extra(idx_img: int, img_meta: dict):
+            raw_u = (img_meta.get("url") or "").strip()
+            if not raw_u:
+                return None
+            if flask_app is not None:
+                with flask_app.app_context():
+                    mirrored = _mirror_image_to_r2(
+                        raw_u,
+                        f"{headline_hint[:40]}-{idx_img+2}",
+                        enforce_editorial_dims=True,
+                        referer_url=source_ref_url,
+                    )
+            else:
+                mirrored = _mirror_image_to_r2(
+                    raw_u,
+                    f"{headline_hint[:40]}-{idx_img+2}",
+                    enforce_editorial_dims=True,
+                    referer_url=source_ref_url,
+                )
+            if not mirrored:
+                return None
+            return {
+                "raw_url": raw_u,
+                "url": mirrored,
+                "alt": (img_meta.get("alt") or headline_hint)[:180],
+                "caption": (img_meta.get("caption") or "")[:200],
+                "credit": (img_meta.get("credit") or "")[:80],
+            }
+
+        extra_candidates = list(details.get("extra_images") or [])[:2]
+        chosen_src = ""
+        ex_img = ThreadPoolExecutor(max_workers=1 + len(extra_candidates))
+        try:
+            hero_fut = ex_img.submit(_do_hero)
+            extra_futs = [ex_img.submit(_do_extra, i, m) for i, m in enumerate(extra_candidates)]
+            try:
+                hero_img, chosen_src = hero_fut.result(timeout=11.0)
+            except Exception:
+                hero_img, chosen_src = "", ""
+            if chosen_src:
+                details["_resolved_hero_credit"] = (details.get("hero_credit_map") or {}).get(chosen_src) or ""
+            hero_stem = _normalize_image_stem(chosen_src or hero_img)
+            for ef in extra_futs:
+                if len(extra_images_verified) >= 2:
+                    break
+                try:
+                    res = ef.result(timeout=2.5)
+                except Exception:
+                    res = None
+                if not res:
+                    continue
+                raw_u = res.pop("raw_url", "")
+                raw_stem = _normalize_image_stem(raw_u)
+                if (
+                    raw_u == chosen_src
+                    or res["url"] == hero_img
+                    or (hero_stem and len(hero_stem) >= 6 and raw_stem == hero_stem)
+                ):
+                    continue
+                extra_images_verified.append(res)
+        finally:
+            ex_img.shutdown(wait=False, cancel_futures=True)
+
         if not hero_img and extra_images_verified:
             promoted = extra_images_verified.pop(0)
             hero_img = promoted["url"]
 
-    if flask_app is not None:
-        with flask_app.app_context():
-            _mirror_all()
-    else:
-        _mirror_all()
+    _mirror_all()
 
     return {
         "item": item,
@@ -5291,11 +5390,12 @@ def _finalize_batch_job(job, settings: dict) -> None:
     db.session.commit()
 
 
-def process_batch_job_step(job_id: int, concurrency: int = 2) -> dict:
+def process_batch_job_step(job_id: int, concurrency: int = 3, step_timeout_sec: float = 34.0) -> dict:
     """
-    Process up to `concurrency` (default 2) stories concurrently for `AIBatchJob`.
-    Each step runs fast (~10-15s for 2 rich English/Yorùbá articles), commits immediately,
-    and returns whether more steps remain so the worker/client can chain cleanly.
+    Process up to `concurrency` (default 3) stories concurrently for `AIBatchJob`.
+    Uses an atomic DB step lease so overlapping browser/worker ticks never double-consume
+    candidates, enforces a hard non-blocking `step_timeout_sec` budget so slow sites never
+    stall or 504 a batch step, commits immediately, and returns cleanly for chaining.
     """
     from flask import current_app
     from app.extensions import db
@@ -5321,6 +5421,45 @@ def process_batch_job_step(job_id: int, concurrency: int = 2) -> dict:
 
     queue = list(job.candidate_queue or [])
     if not queue:
+        _finalize_batch_job(job, settings)
+        return {"ok": True, "done": True, "job": job.to_dict()}
+
+    # Atomic step lease: prevent overlapping browser poll + Cloudflare Worker calls from racing on the queue.
+    now_lease = datetime.now(timezone.utc)
+    lease_stale_cutoff = now_lease - timedelta(seconds=38)
+    locked_rows = (
+        db.session.query(AIBatchJob)
+        .filter(
+            AIBatchJob.id == job_id,
+            AIBatchJob.status == "running",
+            db.or_(
+                ~AIBatchJob.current_step.like("Reading full reports%"),
+                AIBatchJob.updated_at.is_(None),
+                AIBatchJob.updated_at < lease_stale_cutoff,
+            ),
+        )
+        .update(
+            {
+                AIBatchJob.current_step: "Reading full reports & fine-tuning stories...",
+                AIBatchJob.updated_at: now_lease,
+            },
+            synchronize_session=False,
+        )
+    )
+    db.session.commit()
+    if locked_rows == 0:
+        db.session.expire_all()
+        cur_job = db.session.get(AIBatchJob, job_id)
+        if not cur_job:
+            return {"ok": False, "done": True, "error": "Job not found."}
+        if cur_job.status != "running":
+            return {"ok": True, "done": True, "job": cur_job.to_dict()}
+        return {"ok": True, "done": False, "busy": True, "job": cur_job.to_dict()}
+
+    db.session.refresh(job)
+    queue = list(job.candidate_queue or [])
+    remaining_needed = max(0, job.target_count - job.completed_count)
+    if remaining_needed <= 0 or not queue:
         _finalize_batch_job(job, settings)
         return {"ok": True, "done": True, "job": job.to_dict()}
 
@@ -5379,8 +5518,10 @@ def process_batch_job_step(job_id: int, concurrency: int = 2) -> dict:
 
     prepared_results = []
     prep_errors = []
+    completed_futs = set()
 
-    with ThreadPoolExecutor(max_workers=len(batch_items)) as ex:
+    ex = ThreadPoolExecutor(max_workers=len(batch_items))
+    try:
         fut_map = {
             ex.submit(
                 _prepare_story_payload,
@@ -5396,12 +5537,28 @@ def process_batch_job_step(job_id: int, concurrency: int = 2) -> dict:
             ): it
             for idx, it in enumerate(batch_items)
         }
-        for fut in as_completed(fut_map):
-            it = fut_map[fut]
-            try:
-                prepared_results.append(fut.result())
-            except Exception as e:
-                prep_errors.append((it, str(e)[:180]))
+        try:
+            for fut in as_completed(fut_map, timeout=max(0.25, float(step_timeout_sec or 34.0))):
+                completed_futs.add(fut)
+                it = fut_map[fut]
+                try:
+                    prepared_results.append(fut.result())
+                except Exception as e:
+                    prep_errors.append((it, str(e)[:180]))
+        except Exception:
+            # Hard step budget reached — publish finished stories immediately & skip hung sites without waiting
+            for fut, it in fut_map.items():
+                if fut in completed_futs:
+                    continue
+                if fut.done() and not fut.cancelled():
+                    try:
+                        prepared_results.append(fut.result())
+                    except Exception as e:
+                        prep_errors.append((it, str(e)[:180]))
+                else:
+                    prep_errors.append((it, "Source website timed out; moved cleanly to next headline."))
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
 
     # Re-fetch job in case user clicked Stop or another worker finished while LLM ran
     db.session.refresh(job)
@@ -5518,6 +5675,8 @@ def process_batch_job_step(job_id: int, concurrency: int = 2) -> dict:
     if done:
         _finalize_batch_job(job, settings)
     else:
+        if (job.current_step or "").startswith("Reading full reports"):
+            job.current_step = f"Completed {job.completed_count}/{job.target_count} — advancing to next headlines..."
         job.updated_at = datetime.now(timezone.utc)
         db.session.commit()
 
@@ -5675,7 +5834,7 @@ def run_scheduler_tick(force_scheduled: bool = False, site_origin: str | None = 
 
     active = AIBatchJob.query.filter_by(status="running").order_by(AIBatchJob.id.desc()).first()
     if active:
-        res = process_batch_job_step(active.id, concurrency=2)
+        res = process_batch_job_step(active.id, concurrency=3)
         if not res.get("done"):
             kick_cloud_worker(job_id=active.id, site_origin=site_origin)
         return {"ok": True, "action": "pumped_active_job", **res}
@@ -5723,7 +5882,7 @@ def run_scheduler_tick(force_scheduled: bool = False, site_origin: str | None = 
 
     job_id = created["job"]["id"]
     if created["job"]["status"] == "running":
-        step_res = process_batch_job_step(job_id, concurrency=2)
+        step_res = process_batch_job_step(job_id, concurrency=3)
         if not step_res.get("done"):
             kick_cloud_worker(job_id=job_id, site_origin=site_origin)
         return {"ok": True, "action": "started_scheduled_job", **step_res}

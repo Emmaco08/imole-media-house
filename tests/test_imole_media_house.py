@@ -585,4 +585,156 @@ def test_upgraded_bilingual_category_dropdown_topics():
     assert topic_yo['name'] == topic_yo['name_yo']
 
 
+def test_breaking_news_detection_english_and_yoruba_vs_non_breaking():
+    """Genuine urgent English & Yorùbá crises promote to breaking while explainers, recaps, and word-part collisions do not."""
+    import time
+    from app.utils.ai_newsroom import _has_breaking_signal, _resolve_placement
+
+    now_ts = time.time() - 1800
+    settings = {'ai_smart_placement': '1', 'ai_breaking_threshold': '80', 'ai_hero_threshold': '76'}
+
+    # 1. English flood/casualty disaster promotes reliably when breaking bar is empty
+    tier, score, is_feat, _pick, is_brk, until = _resolve_placement(
+        {'title': 'DR Congo floods kill at least 115 in Kinshasa after torrential rain', 'importance_score': 74, 'placement': 'hero_lead', 'content_type': 'news'},
+        settings,
+        site_ctx={'active_breaking_count': 0, 'hero_in_batch': 0},
+        published_ts=now_ts,
+        has_image=True,
+    )
+    assert tier == 'breaking' and is_brk is True and is_feat is True and until is not None and score >= 80
+
+    # 2. Nigerian security attack promotes cleanly
+    tier_ng, _, _, _, is_brk_ng, _ = _resolve_placement(
+        {'title': 'Suspected herders kill two vigilante youths in Benue', 'importance_score': 71, 'placement': 'standard', 'content_type': 'news'},
+        settings,
+        site_ctx={'active_breaking_count': 0, 'hero_in_batch': 0},
+        published_ts=now_ts,
+        has_image=True,
+    )
+    assert tier_ng == 'breaking' and is_brk_ng is True
+
+    # 3. Translated Yorùbá story preserves breaking urgency via both Yorùbá signals and original source_title
+    tier_yo, _, _, _, is_brk_yo, _ = _resolve_placement(
+        {'title': 'Ìjàmbá ìkún-omi pa ènìyàn mẹ́wàá ní Ìbàdàn', 'importance_score': 72, 'placement': 'standard', 'content_type': 'news'},
+        settings,
+        site_ctx={'active_breaking_count': 0, 'hero_in_batch': 0},
+        published_ts=now_ts,
+        has_image=True,
+        source_title='Flooding kills ten residents in Ibadan',
+    )
+    assert tier_yo == 'breaking' and is_brk_yo is True
+
+    # 4. Non-breaking recaps, explainers, and substring collisions ('skill' != 'kill') NEVER trigger breaking
+    assert _has_breaking_signal('Skill acquisition workshop opens for youths in Ibadan') is False
+    for non_brk in (
+        'Morning recap: Tinubu, Akpabio, govs preach peace at Christmas',
+        "Access Bank's $500m Decision: Why not calling a Bond is not the same as failing",
+        'Senate President Akpabio urges Nigerians to embrace unity at Christmas',
+    ):
+        t_nb, _, _, _, b_nb, _ = _resolve_placement(
+            {'title': non_brk, 'importance_score': 88, 'placement': 'breaking', 'content_type': 'news'},
+            settings,
+            site_ctx={'active_breaking_count': 0, 'hero_in_batch': 0},
+            published_ts=now_ts,
+            has_image=True,
+        )
+        assert b_nb is False and t_nb != 'breaking', f'False positive breaking on: {non_brk}'
+
+
+def test_desk_ai_step_overlap_lease_and_timeout(imole_app, monkeypatch):
+    """process_batch_job_step skips overlapping workers cleanly and never hangs past step_timeout_sec."""
+    import time
+    from datetime import datetime, timezone
+    from app.extensions import db
+    from app.models.ai_news import AIBatchJob
+    from app.utils import ai_newsroom as ai
+
+    with imole_app.app_context():
+        job = AIBatchJob(
+            trigger_type='manual',
+            status='running',
+            publish_mode='auto',
+            target_count=3,
+            completed_count=0,
+            current_step='Reading full reports & fine-tuning 2 stories (Channels TV, BBC)...',
+            candidate_queue=[
+                {'url': 'https://example.org/story-1', 'title': 'Story One', 'source_name': 'Wire A'},
+                {'url': 'https://example.org/story-2', 'title': 'Story Two', 'source_name': 'Wire B'},
+            ],
+            created_articles=[],
+            activity_log=[],
+            updated_at=datetime.now(timezone.utc),
+        )
+        db.session.add(job)
+        db.session.commit()
+        jid = job.id
+
+        # 1. Active lease (<38s old) blocks concurrent overlapping step without popping queue
+        res_busy = ai.process_batch_job_step(jid, concurrency=3)
+        assert res_busy['ok'] is True
+        assert res_busy.get('busy') is True
+        assert res_busy['done'] is False
+        reloaded = db.session.get(AIBatchJob, jid)
+        assert len(reloaded.candidate_queue) == 2
+
+        # 2. Once lease is free, a hung source respects step_timeout_sec instead of stalling forever
+        reloaded.current_step = 'Ready for next batch...'
+        db.session.commit()
+
+        def slow_prep(*args, **kwargs):
+            time.sleep(8.0)
+            raise RuntimeError('should time out first')
+
+        monkeypatch.setattr(ai, '_prepare_story_payload', slow_prep)
+        t0 = time.monotonic()
+        res_to = ai.process_batch_job_step(jid, concurrency=2, step_timeout_sec=0.35)
+        elapsed = time.monotonic() - t0
+        assert res_to['ok'] is True
+        assert elapsed < 3.0
+
+
+def test_article_detail_language_switcher_and_bidirectional_translation(imole_app, imole_client):
+    """Drawer & article detail pages render the upgraded sharp language switcher and support YO->EN cached overlay."""
+    from app.extensions import db
+    from app.models.article import Article
+    from app.models.setting import SiteSetting
+    from app.models.translation import ArticleTranslation
+
+    with imole_app.app_context():
+        SiteSetting.set_many({'enable_language_switcher': '1', 'site_language_mode': 'normal'})
+        yo_art = Article.query.filter_by(language='yo').first()
+        assert yo_art is not None
+        yo_slug = yo_art.slug
+        en_tr = ArticleTranslation(
+            article_id=yo_art.id,
+            language='en',
+            title='Oyo State Governor Launches Ogbomoso Agricultural Hub',
+            subtitle='Southwest farmers welcome the new cooperative corridor.',
+            ai_summary='Oyo State has inaugurated a modern agricultural processing center in Ogbomoso.',
+            ai_bullets=['Farmers across Ogbomoso and Ejigbo will access cold storage.'],
+            content_blocks=[
+                {'type': 'paragraph', 'content': 'Oyo State officials formally launched the Ogbomoso agro-industrial hub today.'},
+            ],
+        )
+        db.session.add(en_tr)
+        db.session.commit()
+
+    # Article detail page displays the new sharp article language switcher AND upgraded drawer card
+    art_resp = imole_client.get(f'/article/{yo_slug}')
+    assert art_resp.status_code == 200
+    html_norm = art_resp.get_data(as_text=True)
+    assert 'imole-article-langbar' in html_norm
+    assert 'imole-lang-switch--article' in html_norm
+    assert 'imole-lang-drawer' in html_norm
+    assert 'Edition Language' in html_norm
+    assert 'Read in' in html_norm
+
+    # Switching to English translates the native Yorùbá article via its cached English overlay
+    sw = imole_client.get(f'/set-language/english?next=/article/{yo_slug}', follow_redirects=True)
+    assert sw.status_code == 200
+    html_en = sw.get_data(as_text=True)
+    assert 'Oyo State Governor Launches Ogbomoso Agricultural Hub' in html_en
+    assert 'Oyo State officials formally launched the Ogbomoso agro-industrial hub today.' in html_en
+
+
 

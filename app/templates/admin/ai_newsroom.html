@@ -912,7 +912,8 @@ async function confirmAndLaunchBatch() {
         document.getElementById('mission-console').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
         if (data.job.status === 'running') {
-            if (!data.cloud_worker_kicked) {
+            cloudWorkerActive = Boolean(data.cloud_worker_kicked);
+            if (!cloudWorkerActive) {
                 pumpJobStep(data.job.id);
             }
             startPolling(true);
@@ -1003,27 +1004,51 @@ function renderJobState(job) {
     }).join('');
 }
 
+let nextPumpTimer = null;
+let cloudWorkerActive = false;
+
 async function pumpJobStep(jobId) {
     if (stepInFlight || !jobId) return;
+    if (nextPumpTimer) { clearTimeout(nextPumpTimer); nextPumpTimer = null; }
     stepInFlight = true;
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const abortId = ctrl ? setTimeout(() => ctrl.abort(), 46000) : null;
+    let shouldChain = false;
+    let chainDelayMs = 450;
     try {
         const res = await fetch(`/admin/ai-newsroom/batch/${jobId}/step`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF_TOKEN },
+            signal: ctrl ? ctrl.signal : undefined,
         });
         const data = await res.json();
         if (data.job) {
             renderJobState(data.job);
-            if (data.done) {
+            if (data.done || data.job.status !== 'running') {
                 activeJobId = null;
+                cloudWorkerActive = false;
+                startPolling(false);
                 if (window.nrToast && data.job.completed_count > 0) {
                     window.nrToast(`Desk AI finished ${data.job.completed_count} story(s).`, 'success');
                 }
+            } else if (data.busy) {
+                shouldChain = false;
+            } else if (!cloudWorkerActive) {
+                shouldChain = true;
+                chainDelayMs = 400;
             }
         }
     } catch (e) {
+        if (activeJobId === jobId && !cloudWorkerActive) {
+            shouldChain = true;
+            chainDelayMs = 1800;
+        }
     } finally {
+        if (abortId) clearTimeout(abortId);
         stepInFlight = false;
+        if (shouldChain && activeJobId === jobId) {
+            nextPumpTimer = setTimeout(() => pumpJobStep(jobId), chainDelayMs);
+        }
     }
 }
 
@@ -1042,12 +1067,14 @@ async function pollStatus() {
             activeJobId = data.active_job.id;
             renderJobState(data.active_job);
             const updMs = data.active_job.updated_at ? Date.parse(data.active_job.updated_at) : 0;
-            if (!stepInFlight && updMs && (Date.now() - updMs) > 8000) {
+            const staleThreshold = cloudWorkerActive ? 22000 : 4500;
+            if (!stepInFlight && !nextPumpTimer && updMs && (Date.now() - updMs) > staleThreshold) {
                 pumpJobStep(data.active_job.id);
             }
         } else if (activeJobId && job && job.id === activeJobId) {
             renderJobState(job);
             activeJobId = null;
+            cloudWorkerActive = false;
             if (window.nrToast && job.completed_count > 0) {
                 window.nrToast(`Desk AI completed ${job.completed_count} story(s).`, 'success');
             }
@@ -1059,11 +1086,19 @@ async function pollStatus() {
 
 function startPolling(fast) {
     if (pollTimer) clearInterval(pollTimer);
-    pollTimer = setInterval(pollStatus, fast ? 2600 : 12000);
+    pollTimer = setInterval(pollStatus, fast ? 2400 : 12000);
 }
+
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && activeJobId) {
+        pollStatus();
+    }
+});
 
 async function stopActiveJob() {
     if (!activeJobId) return;
+    if (nextPumpTimer) { clearTimeout(nextPumpTimer); nextPumpTimer = null; }
+    cloudWorkerActive = false;
     try {
         const res = await fetch(`/admin/ai-newsroom/batch/${activeJobId}/stop`, {
             method: 'POST',

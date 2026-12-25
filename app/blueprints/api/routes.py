@@ -510,7 +510,7 @@ def cron_ai_worker():
     if not job_id:
         return jsonify({'ok': False, 'done': True, 'error': 'Missing job_id'}), 400
 
-    res = process_batch_job_step(int(job_id), concurrency=2)
+    res = process_batch_job_step(int(job_id), concurrency=3)
     return jsonify(res), 200 if res.get('ok') else 500
 
 

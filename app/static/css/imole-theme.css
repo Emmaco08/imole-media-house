@@ -274,72 +274,223 @@ body {
   aspect-ratio: 1 / 1 !important;
 }
 
-/* Reader Language Mode Switcher (ALL | EN | YO) — shown when enabled in Admin Settings */
+/* Editorial Language Mode Switcher — Razor-Sharp 0px Broadcast Segmented Control (Header, Drawer & Article Detail) */
 .imole-lang-switch {
   display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  gap: 2px;
-  border-radius: 999px;
-  background: var(--bbc-surface-alt, #f3f0e8);
-  border: 1px solid var(--imole-border, #e5e1d8);
+  align-items: stretch;
+  padding: 0;
+  gap: 0;
+  border-radius: 0 !important;
+  background: var(--im-soft, #f7f4ee);
+  border: 1px solid var(--im-line, #e4ded7);
   flex-shrink: 0;
+  overflow: hidden;
 }
 
 .imole-lang-switch a {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.24rem 0.52rem;
-  border-radius: 999px;
-  font-size: 0.68rem;
-  font-weight: 800;
+  padding: 0.36rem 0.68rem;
+  border-radius: 0 !important;
+  font-family: var(--im-text, 'Inter', system-ui, sans-serif);
+  font-size: 0.7rem;
+  font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   text-decoration: none;
-  color: var(--bbc-ink-muted, #4b4842);
-  transition: background-color 0.18s ease, color 0.18s ease;
-  line-height: 1.1;
+  color: var(--im-muted, #5c5550);
+  background: transparent;
+  transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.imole-lang-switch a + a {
+  border-inline-start: 1px solid var(--im-line, #e4ded7);
 }
 
 .imole-lang-switch a:hover {
-  color: var(--bbc-ink, #111111);
+  background: var(--im-card, #ffffff);
+  color: var(--im-red, #97142b);
 }
 
 .imole-lang-switch a.is-active {
-  background: var(--imole-crimson, #c8102e);
+  background: #97142b;
+  color: #ffffff !important;
+  box-shadow: inset 0 -3px 0 #ffcc45;
+  font-weight: 800;
+}
+
+.imole-lang-switch a.is-active:hover {
+  background: #801024;
+  color: #ffffff !important;
+}
+
+html[data-theme="dark"] .imole-lang-switch,
+[data-theme="dark"] .imole-lang-switch {
+  background: #1d1b1d;
+  border-color: #3f3839;
+}
+
+html[data-theme="dark"] .imole-lang-switch a,
+[data-theme="dark"] .imole-lang-switch a {
+  color: #cbc2bc;
+}
+
+html[data-theme="dark"] .imole-lang-switch a + a,
+[data-theme="dark"] .imole-lang-switch a + a {
+  border-inline-start-color: #3f3839;
+}
+
+html[data-theme="dark"] .imole-lang-switch a:hover,
+[data-theme="dark"] .imole-lang-switch a:hover {
+  background: #292427;
   color: #ffffff;
 }
 
-[data-theme="dark"] .imole-lang-switch {
-  background: #1b1a18;
-  border-color: #2f2d29;
-}
-
-[data-theme="dark"] .imole-lang-switch a {
-  color: #c5bfb5;
-}
-
+html[data-theme="dark"] .imole-lang-switch a.is-active,
 [data-theme="dark"] .imole-lang-switch a.is-active {
-  background: var(--imole-gold, #f4ce14);
-  color: #0d0d0d;
+  background: #a5122c;
+  color: #ffffff !important;
+  box-shadow: inset 0 -3px 0 #ffcc45;
 }
 
+/* 1. Desktop Masthead Compact Control */
 .imole-lang-switch--desktop {
   display: inline-flex;
+  height: 32px;
+}
+
+.imole-lang-switch--desktop a {
+  padding: 0 0.56rem;
+  font-size: 0.67rem;
+}
+
+/* 2. Slide-Out Drawer Editorial Language Card (aligned pixel-for-pixel with 16px search gutter) */
+.imole-lang-drawer {
+  margin: 14px 16px 0;
+  padding: 11px 12px 12px;
+  background: var(--im-soft, #f7f4ee);
+  border: 1px solid var(--im-line, #e4ded7);
+  border-top: 2px solid #97142b;
+  border-radius: 0 !important;
+}
+
+html[data-theme="dark"] .imole-lang-drawer,
+[data-theme="dark"] .imole-lang-drawer {
+  background: #1d1b1d;
+  border-color: #3f3839;
+  border-top-color: #ffcc45;
+}
+
+.imole-lang-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.imole-lang-drawer-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--im-muted, #625b56);
+}
+
+.imole-lang-drawer-label svg {
+  color: var(--im-red, #97142b);
+  flex-shrink: 0;
+}
+
+.imole-lang-drawer-active {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--im-red, #97142b);
+}
+
+html[data-theme="dark"] .imole-lang-drawer-active,
+[data-theme="dark"] .imole-lang-drawer-active {
+  color: #ffcc45;
 }
 
 .imole-lang-switch--drawer {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   width: 100%;
-  justify-content: space-between;
-  margin-bottom: 0.85rem;
-  padding: 3px;
+  background: var(--im-card, #ffffff);
+}
+
+html[data-theme="dark"] .imole-lang-switch--drawer,
+[data-theme="dark"] .imole-lang-switch--drawer {
+  background: #151415;
 }
 
 .imole-lang-switch--drawer a {
-  flex: 1;
-  padding: 0.42rem 0.5rem;
-  font-size: 0.74rem;
+  min-height: 40px;
+  padding: 0.45rem 0.35rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+/* 3. Article Details Topbar & Reading Language Switcher */
+.imole-article-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--im-line, #e4ded7);
+}
+
+.imole-article-topbar .imole-path {
+  margin-bottom: 0;
+}
+
+.imole-article-langbar {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-left: auto;
+}
+
+.imole-article-lang-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--im-muted, #625b56);
+  white-space: nowrap;
+}
+
+.imole-article-lang-label svg {
+  color: var(--im-red, #97142b);
+  flex-shrink: 0;
+}
+
+.imole-lang-switch--article {
+  display: inline-grid;
+  grid-template-columns: repeat(3, auto);
+}
+
+.imole-lang-switch--article a {
+  min-height: 32px;
+  padding: 0.32rem 0.72rem;
+  font-size: 0.69rem;
+  letter-spacing: 0.045em;
 }
 
 @media (max-width: 900px) {
@@ -348,19 +499,48 @@ body {
   }
 }
 
-/* Yorùbá Language Pill Badge on Article Cards & Reader Page */
+@media (max-width: 640px) {
+  .imole-article-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .imole-article-langbar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .imole-lang-switch--article {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .imole-lang-switch--article a {
+    min-height: 38px;
+    padding: 0.4rem 0.35rem;
+    font-size: 0.71rem;
+  }
+}
+
+/* Yorùbá Language Badge on Article Cards & Reader Page — Sharp Broadcast Style */
 .imole-lang-pill {
   display: inline-flex;
   align-items: center;
   gap: 0.28rem;
-  padding: 2px 7px;
+  padding: 3px 8px;
   font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   background: var(--imole-crimson);
   color: var(--imole-gold);
-  border-radius: 2px;
+  border-radius: 0 !important;
   vertical-align: middle;
   line-height: 1.25;
 }

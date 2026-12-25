@@ -101,6 +101,8 @@ _UI_EN = {
     'lang_badge_normal': 'Bilingual',
     'lang_badge_english': 'English',
     'lang_badge_yoruba': 'Yorùbá',
+    'edition_language': 'Edition Language',
+    'read_in': 'Read in',
     'desk_names': {},
     'desk_descriptions': {},
 }
@@ -199,6 +201,8 @@ _UI_YO = {
     'lang_badge_normal': 'Èdè Méjì',
     'lang_badge_english': 'Gẹ̀ẹ́sì',
     'lang_badge_yoruba': 'Yorùbá',
+    'edition_language': 'Èdè Ìròyìn',
+    'read_in': 'Kà ní',
     'desk_names': {
         'news': 'Ìròyìn',
         'yoruba': 'Ìròyìn Yorùbá',

@@ -160,12 +160,37 @@
 
     <!-- Story header -->
     <header class="bbc-article-head">
-        {% if article.category %}
-        <nav class="imole-path" aria-label="Story section">
-            <a href="{{ url_for('main.index') }}">{{ ui_t.home }}</a>
-            <span aria-hidden="true">/</span>
-            <a href="{{ url_for('main.category', slug=article.category.slug) }}">{{ article.category|desk_name }}</a>
-        </nav>
+        {% if article.category or enable_language_switcher %}
+        <div class="imole-article-topbar">
+            {% if article.category %}
+            <nav class="imole-path" aria-label="Story section">
+                <a href="{{ url_for('main.index') }}">{{ ui_t.home }}</a>
+                <span aria-hidden="true">/</span>
+                <a href="{{ url_for('main.category', slug=article.category.slug) }}">{{ article.category|desk_name }}</a>
+            </nav>
+            {% endif %}
+            {% if enable_language_switcher %}
+            {%- set _art_lang_next = request.full_path if request.query_string else request.path -%}
+            <div class="imole-article-langbar" role="region" aria-label="{{ ui_t.edition_language }}">
+                <span class="imole-article-lang-label">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                    <span>{{ ui_t.read_in }}</span>
+                </span>
+                <div class="imole-lang-switch imole-lang-switch--article" role="group" aria-label="{{ ui_t.edition_language }}">
+                    <a href="{{ url_for('main.set_language', mode='normal', next=_art_lang_next) }}"
+                       class="{% if site_language_mode == 'normal' %}is-active{% endif %}"
+                       {% if site_language_mode == 'normal' %}aria-current="true"{% endif %}>{{ ui_t.lang_badge_normal }}</a>
+                    <a href="{{ url_for('main.set_language', mode='english', next=_art_lang_next) }}"
+                       class="{% if site_language_mode == 'english' %}is-active{% endif %}"
+                       {% if site_language_mode == 'english' %}aria-current="true"{% endif %}>{{ ui_t.lang_badge_english }}</a>
+                    <a href="{{ url_for('main.set_language', mode='yoruba', next=_art_lang_next) }}"
+                       class="{% if site_language_mode == 'yoruba' %}is-active{% endif %}"
+                       {% if site_language_mode == 'yoruba' %}aria-current="true"{% endif %}
+                       lang="yo">{{ ui_t.lang_badge_yoruba }}</a>
+                </div>
+            </div>
+            {% endif %}
+        </div>
         {% endif %}
         {% if article.is_active_breaking or article.is_yoruba %}
         <div class="bbc-article-breaking-wrap" style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">

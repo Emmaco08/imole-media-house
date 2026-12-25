@@ -44,16 +44,21 @@
             <!-- Right Controls: Language Switcher (optional) + Dark/Light Toggle + Desktop Auth / Mobile Profile -->
             <div class="bbc-header-right">
                 {% if enable_language_switcher %}
-                <div class="imole-lang-switch imole-lang-switch--desktop" role="group" aria-label="Website language">
-                    <a href="{{ url_for('main.set_language', mode='normal', next=request.full_path if request.query_string else request.path) }}"
+                {%- set _hdr_lang_next = request.full_path if request.query_string else request.path -%}
+                <div class="imole-lang-switch imole-lang-switch--desktop" role="group" aria-label="{{ ui_t.edition_language }}">
+                    <a href="{{ url_for('main.set_language', mode='normal', next=_hdr_lang_next) }}"
                        class="{% if site_language_mode == 'normal' %}is-active{% endif %}"
-                       title="Normal (English &amp; Yorùbá)">ALL</a>
-                    <a href="{{ url_for('main.set_language', mode='english', next=request.full_path if request.query_string else request.path) }}"
+                       {% if site_language_mode == 'normal' %}aria-current="true"{% endif %}
+                       title="Bilingual (English &amp; Yorùbá)">ALL</a>
+                    <a href="{{ url_for('main.set_language', mode='english', next=_hdr_lang_next) }}"
                        class="{% if site_language_mode == 'english' %}is-active{% endif %}"
+                       {% if site_language_mode == 'english' %}aria-current="true"{% endif %}
                        title="All English">EN</a>
-                    <a href="{{ url_for('main.set_language', mode='yoruba', next=request.full_path if request.query_string else request.path) }}"
+                    <a href="{{ url_for('main.set_language', mode='yoruba', next=_hdr_lang_next) }}"
                        class="{% if site_language_mode == 'yoruba' %}is-active{% endif %}"
-                       title="All Yorùbá (Èdè Yorùbá)">YO</a>
+                       {% if site_language_mode == 'yoruba' %}aria-current="true"{% endif %}
+                       title="All Yorùbá (Èdè Yorùbá)"
+                       lang="yo">YO</a>
                 </div>
                 {% endif %}
                 {% if enable_dark_mode %}
@@ -194,13 +199,29 @@
         </div>
         <div class="bbc-drawer-body">
             {% if enable_language_switcher %}
-            <div class="imole-lang-switch imole-lang-switch--drawer" role="group" aria-label="Website language">
-                <a href="{{ url_for('main.set_language', mode='normal', next=request.full_path if request.query_string else request.path) }}"
-                   class="{% if site_language_mode == 'normal' %}is-active{% endif %}">{{ ui_t.lang_badge_normal }}</a>
-                <a href="{{ url_for('main.set_language', mode='english', next=request.full_path if request.query_string else request.path) }}"
-                   class="{% if site_language_mode == 'english' %}is-active{% endif %}">{{ ui_t.lang_badge_english }}</a>
-                <a href="{{ url_for('main.set_language', mode='yoruba', next=request.full_path if request.query_string else request.path) }}"
-                   class="{% if site_language_mode == 'yoruba' %}is-active{% endif %}">{{ ui_t.lang_badge_yoruba }}</a>
+            {%- set _lang_next = request.full_path if request.query_string else request.path -%}
+            <div class="imole-lang-drawer">
+                <div class="imole-lang-drawer-head">
+                    <span class="imole-lang-drawer-label">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                        <span>{{ ui_t.edition_language }}</span>
+                    </span>
+                    <span class="imole-lang-drawer-active">
+                        {% if site_language_mode == 'yoruba' %}{{ ui_t.lang_badge_yoruba }}{% elif site_language_mode == 'english' %}{{ ui_t.lang_badge_english }}{% else %}{{ ui_t.lang_badge_normal }}{% endif %}
+                    </span>
+                </div>
+                <div class="imole-lang-switch imole-lang-switch--drawer" role="group" aria-label="{{ ui_t.edition_language }}">
+                    <a href="{{ url_for('main.set_language', mode='normal', next=_lang_next) }}"
+                       class="{% if site_language_mode == 'normal' %}is-active{% endif %}"
+                       {% if site_language_mode == 'normal' %}aria-current="true"{% endif %}>{{ ui_t.lang_badge_normal }}</a>
+                    <a href="{{ url_for('main.set_language', mode='english', next=_lang_next) }}"
+                       class="{% if site_language_mode == 'english' %}is-active{% endif %}"
+                       {% if site_language_mode == 'english' %}aria-current="true"{% endif %}>{{ ui_t.lang_badge_english }}</a>
+                    <a href="{{ url_for('main.set_language', mode='yoruba', next=_lang_next) }}"
+                       class="{% if site_language_mode == 'yoruba' %}is-active{% endif %}"
+                       {% if site_language_mode == 'yoruba' %}aria-current="true"{% endif %}
+                       lang="yo">{{ ui_t.lang_badge_yoruba }}</a>
+                </div>
             </div>
             {% endif %}
             <!-- Flush 44px BBC Search Bar at Top of Drawer -->

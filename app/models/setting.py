@@ -85,7 +85,7 @@ DEFAULT_SETTINGS = {
     'ai_add_video_credit': '1',
     'ai_include_video': '1',
     'ai_smart_placement': '1',
-    'ai_breaking_threshold': '88',
+    'ai_breaking_threshold': '80',
     'ai_hero_threshold': '76',
     'ai_region_mix': 'nigeria_first',
     'ai_language_mode': 'bilingual',

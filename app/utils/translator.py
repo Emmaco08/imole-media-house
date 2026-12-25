@@ -13,9 +13,9 @@ logger = logging.getLogger(__name__)
 
 
 class TranslatedArticleProxy:
-    """Read-only proxy over an Article ORM object serving its cached Yorùbá translation.
+    """Read-only proxy over an Article ORM object serving its cached Yorùbá or English translation.
 
-    Guarantees that SQLAlchemy never flushes translated fields back over the original English `articles` row.
+    Guarantees that SQLAlchemy never flushes translated fields back over the original `articles` row.
     """
 
     def __init__(self, article, translation: ArticleTranslation):
@@ -27,11 +27,12 @@ class TranslatedArticleProxy:
 
     @property
     def language(self) -> str:
-        return 'yo'
+        tr = object.__getattribute__(self, '_translation')
+        return (getattr(tr, 'language', None) or 'yo').lower()
 
     @property
     def is_yoruba(self) -> bool:
-        return True
+        return self.language == 'yo'
 
     @property
     def is_translated_overlay(self) -> bool:
@@ -130,13 +131,15 @@ class TranslatedArticleProxy:
     def get_reading_time(self) -> str:
         art = object.__getattribute__(self, '_article')
         raw = art.get_reading_time()
+        if not self.is_yoruba:
+            return str(raw or '2 min read')
         m = re.search(r'(\d+)', str(raw or ''))
         mins = int(m.group(1)) if m else 2
         return f'Ìṣẹ́jú {mins}'
 
 
 def _merge_translated_blocks(original_blocks: list, translated_blocks: list) -> list:
-    """Keep all non-text media/video/image blocks from the original article while swapping text blocks to Yorùbá."""
+    """Keep all non-text media/video/image blocks from the original article while swapping text blocks."""
     orig = list(original_blocks or [])
     trans = [b for b in (translated_blocks or []) if isinstance(b, dict)]
     if not trans:
@@ -169,6 +172,136 @@ def _merge_translated_blocks(original_blocks: list, translated_blocks: list) -> 
         merged.append(dict(rem))
         used_any = True
     return merged if used_any else trans
+
+
+def _translate_nmt_yo_to_en(text: str, timeout: int = 8) -> str:
+    """Translate a Yorùbá text block into clear editorial English using fast Google NMT with MyMemory fallback."""
+    import json
+    import urllib.parse
+    import urllib.request
+
+    clean = (text or '').strip()
+    if not clean:
+        return ''
+    try:
+        qs = urllib.parse.urlencode({'client': 'gtx', 'sl': 'yo', 'tl': 'en', 'dt': 't', 'q': clean[:1200]})
+        req = urllib.request.Request(
+            f'https://translate.googleapis.com/translate_a/single?{qs}',
+            headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'},
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            arr = json.loads(resp.read().decode('utf-8'))
+        out = ''.join(str(seg[0]) for seg in (arr[0] or []) if seg and seg[0]).strip()
+        if out:
+            return out
+    except Exception:
+        pass
+    if len(clean) <= 480:
+        try:
+            qs = urllib.parse.urlencode({'q': clean, 'langpair': 'yo|en'})
+            req = urllib.request.Request(
+                f'https://api.mymemory.translated.net/get?{qs}',
+                headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'},
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                data = json.loads(resp.read().decode('utf-8'))
+            out = str((data.get('responseData') or {}).get('translatedText') or '').strip()
+            if out and 'MYMEMORY WARNING' not in out.upper():
+                return out
+        except Exception:
+            pass
+    return ''
+
+
+def translate_article_to_english(article, *, commit: bool = True, force: bool = False) -> ArticleTranslation | None:
+    """Translate a Yorùbá Article into clear English and cache in `article_translations(language='en')`."""
+    from concurrent.futures import ThreadPoolExecutor
+    from html import escape, unescape
+
+    if article is None or (getattr(article, 'language', 'en') or 'en').lower() != 'yo':
+        return None
+    try:
+        existing = ArticleTranslation.query.filter_by(article_id=article.id, language='en').first()
+        if existing and not force and (existing.title or '').strip():
+            return existing
+    except Exception:
+        db.session.rollback()
+        return None
+
+    blocks = [dict(b) for b in (article.content_blocks or []) if isinstance(b, dict)]
+    slots: list[tuple[str, int, str]] = []
+    payloads: list[str] = []
+
+    def _q(kind: str, idx: int, field: str, val: str):
+        v = unescape(re.sub(r'<[^>]+>', '', str(val or ''))).strip()
+        if v:
+            slots.append((kind, idx, field))
+            payloads.append(v)
+
+    _q('meta', 0, 'title', article.title or '')
+    _q('meta', 0, 'subtitle', article.subtitle or '')
+    _q('meta', 0, 'summary', article.ai_summary or '')
+    bullets_in = [str(b).strip() for b in (article.ai_bullets or []) if str(b).strip()][:5]
+    for i, b in enumerate(bullets_in):
+        _q('bullet', i, '', b)
+    for i, blk in enumerate(blocks[:40]):
+        btype = str(blk.get('type') or '').lower()
+        if btype in ('paragraph', 'heading'):
+            _q('block', i, 'content', blk.get('content') or '')
+        elif btype == 'quote':
+            _q('block', i, 'text', blk.get('text') or blk.get('content') or '')
+
+    if not payloads:
+        return existing
+
+    translated = [''] * len(payloads)
+    ex = ThreadPoolExecutor(max_workers=min(5, len(payloads)))
+    try:
+        for idx, res in enumerate(ex.map(_translate_nmt_yo_to_en, payloads)):
+            translated[idx] = res
+    except Exception:
+        pass
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
+
+    out_meta = {'title': article.title or '', 'subtitle': article.subtitle or '', 'summary': article.ai_summary or ''}
+    out_bullets = list(bullets_in)
+    out_blocks = [dict(b) for b in blocks]
+    got_title = False
+    for (kind, idx, field), en_val in zip(slots, translated):
+        if not en_val:
+            continue
+        if kind == 'meta':
+            out_meta[field] = en_val
+            if field == 'title':
+                got_title = True
+        elif kind == 'bullet' and idx < len(out_bullets):
+            out_bullets[idx] = en_val
+        elif kind == 'block' and idx < len(out_blocks):
+            out_blocks[idx][field] = escape(en_val, quote=False) if field == 'content' else en_val
+
+    if not got_title:
+        return existing
+
+    now = datetime.now(timezone.utc)
+    if existing is None:
+        existing = ArticleTranslation(article_id=article.id, language='en', created_at=now)
+        db.session.add(existing)
+
+    existing.title = str(out_meta['title']).strip()[:350]
+    existing.subtitle = str(out_meta['subtitle']).strip()[:500]
+    existing.ai_summary = str(out_meta['summary']).strip()
+    existing.ai_bullets = [b for b in out_bullets if b][:5]
+    existing.content_blocks = _merge_translated_blocks(blocks, out_blocks)
+    existing.updated_at = now
+
+    if commit:
+        try:
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            return None
+    return existing
 
 
 def translate_article_to_yoruba(article, *, commit: bool = True, force: bool = False) -> ArticleTranslation | None:
@@ -260,14 +393,21 @@ def localize_articles_for_mode(articles: list, lang_mode: str) -> list:
 
 
 def localize_article_for_mode(article, lang_mode: str, *, translate_if_missing: bool = False):
-    """Wrap a single Article with its cached Yorùbá translation when mode == 'yoruba'."""
-    if article is None or normalize_site_language_mode(lang_mode) != 'yoruba':
+    """Wrap a single Article with its cached Yorùbá (when mode=='yoruba') or English (when mode=='english') translation."""
+    if article is None:
         return article
-    if (getattr(article, 'language', 'en') or 'en').lower() == 'yo':
+    norm_mode = normalize_site_language_mode(lang_mode)
+    art_lang = (getattr(article, 'language', 'en') or 'en').lower()
+
+    if norm_mode == 'yoruba' and art_lang != 'yo':
+        target_lang = 'yo'
+    elif norm_mode == 'english' and art_lang == 'yo':
+        target_lang = 'en'
+    else:
         return article
 
     try:
-        tr = ArticleTranslation.query.filter_by(article_id=article.id, language='yo').first()
+        tr = ArticleTranslation.query.filter_by(article_id=article.id, language=target_lang).first()
     except Exception:
         try:
             db.session.rollback()
@@ -276,7 +416,7 @@ def localize_article_for_mode(article, lang_mode: str, *, translate_if_missing: 
         return article
 
     if tr is None and translate_if_missing:
-        tr = translate_article_to_yoruba(article, commit=True)
+        tr = translate_article_to_yoruba(article, commit=True) if target_lang == 'yo' else translate_article_to_english(article, commit=True)
 
     return TranslatedArticleProxy(article, tr) if tr is not None else article
 

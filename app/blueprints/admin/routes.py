@@ -2369,7 +2369,7 @@ def ai_newsroom_status():
 def ai_newsroom_batch_step(job_id):
     """Fallback step-pump if the cloud worker hasn't advanced a running job recently."""
     from app.utils.ai_newsroom import process_batch_job_step
-    res = process_batch_job_step(job_id, concurrency=2)
+    res = process_batch_job_step(job_id, concurrency=3)
     return jsonify(res), 200 if res.get('ok') else 500
 
 

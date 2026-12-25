@@ -727,12 +727,13 @@ def article(slug):
     except Exception:
         linked_podcasts = []
 
-    if lang_mode == 'yoruba':
+    if lang_mode in ('yoruba', 'english'):
         article = localize_article_for_mode(
             article,
             lang_mode,
             translate_if_missing=(not current_app.config.get('TESTING')),
         )
+    if lang_mode == 'yoruba':
         batch_rel = list(inline_related) + list(after_related) + list(more_stories) + list(most_read)
         if prev_article is not None:
             batch_rel.append(prev_article)
