@@ -165,7 +165,8 @@
     <link rel="alternate" type="text/plain" title="{{ site_name }} Full AI Digest" href="{{ site_url }}/llms-full.txt">
     <link rel="search" type="application/opensearchdescription+xml" title="Search {{ site_name }}" href="{{ site_url }}/opensearch.xml">
     {% if not private_page %}
-    <link rel="alternate" hreflang="{{ 'yo-NG' if (ui_t is defined and ui_t.html_lang == 'yo') else 'en-NG' }}" href="{{ canonical }}">
+    <link rel="alternate" hreflang="en-NG" href="{{ canonical }}{% if enable_language_switcher and admin_language_mode == 'yoruba' %}?lang=english{% endif %}">
+    <link rel="alternate" hreflang="yo-NG" href="{{ canonical }}{% if enable_language_switcher and admin_language_mode != 'yoruba' %}?lang=yoruba{% endif %}">
     <link rel="alternate" hreflang="x-default" href="{{ canonical }}">
     {% endif %}
     <link rel="canonical" href="{{ canonical }}">

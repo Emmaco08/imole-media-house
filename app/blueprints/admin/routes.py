@@ -357,6 +357,9 @@ def bulk_action():
                 db.session.delete(article)
                 count += 1
         db.session.commit()
+        if count > 0:
+            from app.utils.edge_cache import purge_article_caches
+            purge_article_caches()
         flash(f'{count} story(ies) deleted.', 'info')
 
     elif action == 'category':
@@ -365,6 +368,8 @@ def bulk_action():
             for article in selected:
                 article.category_id = new_category
             db.session.commit()
+            from app.utils.edge_cache import purge_article_caches
+            purge_article_caches()
             flash(f'Category updated for {len(selected)} story(ies).', 'success')
 
     return redirect(_safe_admin_back('admin.articles'))
@@ -444,6 +449,8 @@ def sanitize_existing_articles():
     if cleaned_articles > 0:
         db.session.commit()
         ttl_invalidate()
+        from app.utils.edge_cache import purge_site_settings_caches
+        purge_site_settings_caches()
         log_activity(
             current_user.id,
             'sanitized_articles',
@@ -653,6 +660,10 @@ def edit_article(article_id):
             flash('Story scheduled for publication.', 'success')
             return redirect(url_for('admin.edit_article', article_id=article.id))
 
+        if article.status == 'published' and action not in ('publish', 'unpublish'):
+            from app.utils.edge_cache import purge_article_caches
+            purge_article_caches(article.slug, article.category.slug if article.category else None)
+
         flash('Story updated.', 'success')
         return redirect(url_for('admin.edit_article', article_id=article.id))
 
@@ -700,6 +711,9 @@ def restore_revision(article_id, rev_id):
     article.content_blocks = rev.content_blocks or []
     article.update_searchable_text()
     db.session.commit()
+    if article.status == 'published':
+        from app.utils.edge_cache import purge_article_caches
+        purge_article_caches(article.slug, article.category.slug if article.category else None)
 
     log_activity(current_user.id, 'restored_revision', 'article', article.id, f'Restored rev #{rev.revision_number} of {article.title}')
     flash(f'Restored Revision #{rev.revision_number}.', 'success')
@@ -713,6 +727,10 @@ def delete_article(article_id):
     if not current_user.can_delete(article):
         abort(403)
 
+    del_slug = article.slug
+    del_cat_slug = article.category.slug if article.category else None
+    was_published = article.status == 'published'
+
     ArticleView.query.filter_by(article_id=article.id).delete()
     ArticleLike.query.filter_by(article_id=article.id).delete()
     Bookmark.query.filter_by(article_id=article.id).delete()
@@ -722,6 +740,9 @@ def delete_article(article_id):
     log_activity(current_user.id, 'deleted', 'article', article.id, f'Deleted: {article.title}')
     db.session.delete(article)
     db.session.commit()
+    if was_published:
+        from app.utils.edge_cache import purge_article_caches
+        purge_article_caches(del_slug, del_cat_slug)
     flash('Story deleted permanently.', 'info')
     return redirect(_safe_admin_back('admin.articles'))
 
@@ -979,8 +1000,8 @@ def redact_media_image():
 
         db.session.commit()
         if articles_updated:
-            from app.utils.ttl_cache import ttl_invalidate
-            ttl_invalidate()
+            from app.utils.edge_cache import purge_article_caches
+            purge_article_caches()
         modes_used = ', '.join(sorted({str(r.get('mode') or 'inpaint') for r in regions if isinstance(r, dict)}))
         log_activity(
             current_user.id,
@@ -1167,7 +1188,8 @@ def auto_clean_existing_media():
     if cleaned_count > 0:
         try:
             db.session.commit()
-            ttl_invalidate()
+            from app.utils.edge_cache import purge_article_caches
+            purge_article_caches()
             log_activity(
                 current_user.id,
                 'auto_cleaned_logos',
@@ -1554,8 +1576,8 @@ def add_category():
     )
     db.session.add(category)
     db.session.commit()
-    from app.utils.ttl_cache import ttl_invalidate
-    ttl_invalidate('active_categories')
+    from app.utils.edge_cache import purge_site_settings_caches
+    purge_site_settings_caches()
 
     log_activity(current_user.id, 'created', 'category', category.id, f'Created category: {category.name}')
     flash(f'Category "{category.name}" added!', 'success')
@@ -1582,8 +1604,8 @@ def edit_category(category_id):
     category.sort_order = request.form.get('sort_order', category.sort_order, type=int)
 
     db.session.commit()
-    from app.utils.ttl_cache import ttl_invalidate
-    ttl_invalidate('active_categories')
+    from app.utils.edge_cache import purge_site_settings_caches
+    purge_site_settings_caches()
     log_activity(current_user.id, 'edited', 'category', category.id, f'Edited category: {category.name}')
     flash(f'Category "{category.name}" updated!', 'success')
     return redirect(url_for('admin.manage_categories'))
@@ -1602,8 +1624,8 @@ def delete_category(category_id):
     name = category.name
     db.session.delete(category)
     db.session.commit()
-    from app.utils.ttl_cache import ttl_invalidate
-    ttl_invalidate('active_categories')
+    from app.utils.edge_cache import purge_site_settings_caches
+    purge_site_settings_caches()
     log_activity(current_user.id, 'deleted', 'category', category_id, f'Deleted category: {name}')
     flash(f'Category "{name}" deleted.', 'info')
     return redirect(url_for('admin.manage_categories'))
@@ -1733,6 +1755,8 @@ def add_ad():
         return redirect(url_for('admin.manage_ads'))
     db.session.add(ad)
     db.session.commit()
+    from app.utils.edge_cache import purge_ad_caches
+    purge_ad_caches()
 
     flash(f'Ad campaign "{ad.title}" saved.', 'success')
     return redirect(url_for('admin.manage_ads'))
@@ -1750,6 +1774,8 @@ def edit_ad(ad_id):
         flash(str(error), 'error')
         return redirect(url_for('admin.manage_ads'))
     db.session.commit()
+    from app.utils.edge_cache import purge_ad_caches
+    purge_ad_caches()
     flash(f'Ad campaign "{ad.title}" updated!', 'success')
     return redirect(url_for('admin.manage_ads'))
 
@@ -1761,6 +1787,8 @@ def toggle_ad(ad_id):
     ad = Advertisement.query.get_or_404(ad_id)
     ad.is_active = not ad.is_active
     db.session.commit()
+    from app.utils.edge_cache import purge_ad_caches
+    purge_ad_caches()
     status = 'activated' if ad.is_active else 'paused'
     flash(f'Ad "{ad.title}" {status}.', 'info')
     return redirect(url_for('admin.manage_ads'))
@@ -1772,6 +1800,8 @@ def toggle_ad(ad_id):
 def activate_all_ads():
     count = Advertisement.query.filter_by(is_active=False).update({'is_active': True})
     db.session.commit()
+    from app.utils.edge_cache import purge_ad_caches
+    purge_ad_caches()
     flash(f'{count} ad campaign(s) activated live!', 'success')
     return redirect(url_for('admin.manage_ads'))
 
@@ -1782,6 +1812,8 @@ def activate_all_ads():
 def pause_all_ads():
     count = Advertisement.query.filter_by(is_active=True).update({'is_active': False})
     db.session.commit()
+    from app.utils.edge_cache import purge_ad_caches
+    purge_ad_caches()
     flash(f'{count} ad(s) paused.', 'info')
     return redirect(url_for('admin.manage_ads'))
 
@@ -1794,6 +1826,8 @@ def delete_ad(ad_id):
     title = ad.title
     db.session.delete(ad)
     db.session.commit()
+    from app.utils.edge_cache import purge_ad_caches
+    purge_ad_caches()
     flash(f'Ad "{title}" deleted.', 'info')
     return redirect(url_for('admin.manage_ads'))
 
@@ -1823,7 +1857,8 @@ def site_settings():
 
     if request.method == 'POST':
         text_keys = [
-            'site_name', 'site_tagline', 'site_motto', 'site_description',
+            'site_name', 'site_tagline', 'site_tagline_yo', 'site_motto',
+            'site_description', 'site_description_yo',
             'custom_domain', 'site_url',
             'site_language_mode',
             'phone_primary', 'phone_secondary', 'phone_tertiary', 'email',
@@ -2101,6 +2136,8 @@ def frontpage_toggle(article_id):
         return redirect(url_for('admin.frontpage_curator'))
 
     db.session.commit()
+    from app.utils.edge_cache import purge_article_caches
+    purge_article_caches(article.slug, article.category.slug if article.category else None)
     log_activity(current_user.id, 'curated_frontpage', 'article', article.id, f'{article.title[:60]} — {label}')
     flash(f'"{article.title[:50]}" {label}.', 'success')
     return redirect(request.referrer or url_for('admin.frontpage_curator'))

@@ -280,6 +280,8 @@ def register_podcast_routes(admin_bp):
             ep.published_at = datetime.now(timezone.utc)
 
         db.session.commit()
+        from app.utils.edge_cache import purge_audio_caches
+        purge_audio_caches()
         return jsonify({'ok': True, 'episode': ep.to_dict()})
 
     @admin_bp.route('/podcasts/episodes/<int:episode_id>/toggle', methods=['POST'])
@@ -299,6 +301,8 @@ def register_podcast_routes(admin_bp):
             if ep.status == 'published' and not ep.published_at:
                 ep.published_at = datetime.now(timezone.utc)
         db.session.commit()
+        from app.utils.edge_cache import purge_audio_caches
+        purge_audio_caches()
         return jsonify({'ok': True, 'episode': ep.to_dict()})
 
     @admin_bp.route('/podcasts/episodes/<int:episode_id>/delete', methods=['POST'])
@@ -312,6 +316,8 @@ def register_podcast_routes(admin_bp):
         key = ep.storage_key
         db.session.delete(ep)
         db.session.commit()
+        from app.utils.edge_cache import purge_audio_caches
+        purge_audio_caches()
         if key:
             delete_from_r2(key)
         return jsonify({'ok': True, 'id': episode_id})
@@ -426,7 +432,8 @@ def register_podcast_routes(admin_bp):
         j.updated_at = datetime.now(timezone.utc)
 
         db.session.commit()
-        ttl_invalidate('active_audio_jingles')
+        from app.utils.edge_cache import purge_audio_caches
+        purge_audio_caches()
         return jsonify({'ok': True, 'jingle': j.to_dict()})
 
     @admin_bp.route('/podcasts/jingles/<int:jingle_id>/toggle', methods=['POST'])
@@ -440,7 +447,8 @@ def register_podcast_routes(admin_bp):
         j.is_active = not bool(j.is_active)
         j.updated_at = datetime.now(timezone.utc)
         db.session.commit()
-        ttl_invalidate('active_audio_jingles')
+        from app.utils.edge_cache import purge_audio_caches
+        purge_audio_caches()
         return jsonify({'ok': True, 'jingle': j.to_dict()})
 
     @admin_bp.route('/podcasts/jingles/<int:jingle_id>/delete', methods=['POST'])
@@ -454,7 +462,8 @@ def register_podcast_routes(admin_bp):
         key = j.storage_key
         db.session.delete(j)
         db.session.commit()
-        ttl_invalidate('active_audio_jingles')
+        from app.utils.edge_cache import purge_audio_caches
+        purge_audio_caches()
         if key:
             delete_from_r2(key)
         return jsonify({'ok': True, 'id': jingle_id})

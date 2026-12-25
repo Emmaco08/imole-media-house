@@ -94,11 +94,11 @@ class Config:
 
     # Site Branding
     SITE_NAME = os.getenv('SITE_NAME', 'Imole Media House')
-    SITE_TAGLINE = os.getenv('SITE_TAGLINE', 'Ìròyìn Akékàká · Nigeria, Yorùbá & World News')
+    SITE_TAGLINE = os.getenv('SITE_TAGLINE', 'Nigeria, Oyo, Osun & World Breaking News')
     SITE_MOTTO = os.getenv('SITE_MOTTO', 'Truth · Culture · Nigeria & World')
     SITE_DESCRIPTION = os.getenv(
         'SITE_DESCRIPTION',
-        'Imole Media House (Ìròyìn Akékàká) — Authoritative Nigerian, Oyo & Osun, Yorùbá, and international breaking news, radio, and TV.'
+        'Imole Media House — Authoritative Nigerian, Oyo & Osun, Yorùbá, and international breaking news, radio, and TV.'
     )
     SITE_URL = os.getenv('SITE_URL', 'https://www.imolemediahouse.com.ng')
     SITE_EMAIL = os.getenv('SITE_EMAIL', 'ojasopeproduction@gmail.com')

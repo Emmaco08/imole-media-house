@@ -7,9 +7,11 @@ DEFAULT_SETTINGS = {
     'evening_hour': '18',
     # Brand & Domain (100% Admin-Amendable)
     'site_name': 'Imole Media House',
-    'site_tagline': 'Ìròyìn Akékàká · Nigeria, Yorùbá & World News',
+    'site_tagline': 'Nigeria, Oyo, Osun & World Breaking News',
+    'site_tagline_yo': 'Ìròyìn Akékàká · Nàìjíríà, Ọ̀yọ́, Ọ̀ṣun àti Àgbáyé',
     'site_motto': 'Truth · Culture · Nigeria & World',
-    'site_description': 'Imole Media House (Ìròyìn Akékàká) — Authoritative Nigerian, Oyo & Osun, Yorùbá, and international breaking news, radio, and TV journalism.',
+    'site_description': 'Imole Media House — Authoritative Nigerian, Oyo & Osun, Yorùbá, and international breaking news, radio, and TV journalism.',
+    'site_description_yo': 'Imole Media House (Ìròyìn Akékàká) — Ilé-iṣẹ́ ìròyìn alómìnira fún Nàìjíríà, Ìpínlẹ̀ Ọ̀yọ́, Ọ̀ṣun àti àgbáyé ní èdè Yorùbá àti Gẹ̀ẹ́sì.',
     'custom_domain': 'imolemediahouse.com.ng',
     'site_url': 'https://www.imolemediahouse.com.ng',
 
@@ -112,6 +114,14 @@ DEFAULT_SETTINGS = {
     ),
 }
 
+# Internal AI worker cursor/heartbeat keys that do NOT alter public HTML — skip global Edge purge for these.
+_INTERNAL_NON_PUBLIC_SETTING_KEYS = frozenset({
+    'ai_last_auto_run_at',
+    'ai_logo_backfill_cursor_v2',
+    'ai_logo_backfill_cursor_v3',
+    'ai_placement_recalibrated_v2',
+})
+
 
 class SiteSetting(db.Model):
     __tablename__ = 'site_settings'
@@ -126,7 +136,7 @@ class SiteSetting(db.Model):
 
     @classmethod
     def get_all(cls):
-        """Return merged dict of DEFAULT_SETTINGS overlaid with saved DB settings (60s TTL cached on warm workers)."""
+        """Return merged dict of DEFAULT_SETTINGS overlaid with saved DB settings (short 3s worker TTL so post-purge Edge revalidation is always fresh)."""
         from app.utils.ttl_cache import ttl_get_or_set
 
         def _load():
@@ -139,13 +149,14 @@ class SiteSetting(db.Model):
                 pass
             return merged
 
-        return dict(ttl_get_or_set('site_settings', 15.0, _load))
+        return dict(ttl_get_or_set('site_settings', 3.0, _load))
 
     @classmethod
     def set_many(cls, updates: dict):
-        """Upsert multiple allowed setting keys in a single transaction."""
+        """Upsert multiple allowed setting keys in a single transaction and purge Vercel Edge cache when public settings change."""
         from app.utils.ttl_cache import ttl_invalidate
         now = datetime.now(timezone.utc)
+        public_changed = False
         for key, raw_val in updates.items():
             if key not in DEFAULT_SETTINGS:
                 continue
@@ -156,8 +167,16 @@ class SiteSetting(db.Model):
                 existing.updated_at = now
             else:
                 db.session.add(cls(key=key, value=val, updated_at=now))
+            if key not in _INTERNAL_NON_PUBLIC_SETTING_KEYS:
+                public_changed = True
         db.session.commit()
         ttl_invalidate('site_settings', 'active_ads')
+        if public_changed:
+            try:
+                from app.utils.edge_cache import purge_site_settings_caches
+                purge_site_settings_caches()
+            except Exception:
+                pass
 
     def __repr__(self):
         return f'<SiteSetting {self.key}>'

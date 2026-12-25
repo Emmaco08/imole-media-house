@@ -164,13 +164,13 @@ def create_app(config_name=None):
             release_due_articles(force=request.blueprint == 'admin')
 
     _CDN_CACHE_RULES = {
-        'main.index': ('public, max-age=0, must-revalidate', 'public, s-maxage=120, stale-while-revalidate=900', 'public, s-maxage=120, stale-while-revalidate=900'),
-        'main.category': ('public, max-age=0, must-revalidate', 'public, s-maxage=180, stale-while-revalidate=1800', 'public, s-maxage=180, stale-while-revalidate=1800'),
-        'main.topic': ('public, max-age=0, must-revalidate', 'public, s-maxage=180, stale-while-revalidate=1800', 'public, s-maxage=180, stale-while-revalidate=1800'),
+        'main.index': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=900', 'public, s-maxage=300, stale-while-revalidate=900'),
+        'main.category': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=1800', 'public, s-maxage=300, stale-while-revalidate=1800'),
+        'main.topic': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=1800', 'public, s-maxage=300, stale-while-revalidate=1800'),
         'main.author': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=3600', 'public, s-maxage=300, stale-while-revalidate=3600'),
-        'main.article': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=86400', 'public, s-maxage=300, stale-while-revalidate=86400'),
+        'main.article': ('public, max-age=0, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=86400', 'public, s-maxage=600, stale-while-revalidate=86400'),
         'main.search': ('public, max-age=0, must-revalidate', 'public, s-maxage=120, stale-while-revalidate=600', 'public, s-maxage=120, stale-while-revalidate=600'),
-        'main.audio': ('public, max-age=0, must-revalidate', 'public, s-maxage=180, stale-while-revalidate=1800', 'public, s-maxage=180, stale-while-revalidate=1800'),
+        'main.audio': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=1800', 'public, s-maxage=300, stale-while-revalidate=1800'),
         'api.search_suggest': ('public, max-age=30, must-revalidate', 'public, s-maxage=180, stale-while-revalidate=900', 'public, s-maxage=180, stale-while-revalidate=900'),
         'api.get_comments': ('public, max-age=15, must-revalidate', 'public, s-maxage=60, stale-while-revalidate=300', 'public, s-maxage=60, stale-while-revalidate=300'),
         'api.api_audio_article': ('public, max-age=300, must-revalidate', 'public, s-maxage=1800, stale-while-revalidate=7200', 'public, s-maxage=1800, stale-while-revalidate=7200'),
@@ -243,6 +243,7 @@ def create_app(config_name=None):
             and request.args.get('chunk') is None
             and request.args.get('_nc') != '1'
         ):
+            from app.utils.edge_cache import build_cache_tags_for_request
             cc, cdn_cc, vercel_cc = _CDN_CACHE_RULES[request.endpoint]
             if request.args.get('partial') == '1':
                 cc = 'public, max-age=30, must-revalidate'
@@ -251,6 +252,9 @@ def create_app(config_name=None):
             response.headers['Cache-Control'] = cc
             response.headers['CDN-Cache-Control'] = cdn_cc
             response.headers['Vercel-CDN-Cache-Control'] = vercel_cc
+            cache_tags = build_cache_tags_for_request(request.endpoint, request.view_args)
+            if cache_tags:
+                response.headers['Vercel-Cache-Tag'] = ','.join(cache_tags)
             # Never emit Vary: Cookie on anonymous cacheable responses so Vercel/Cloudflare achieve high HIT rates.
             vary_val = response.headers.get('Vary', '')
             if 'cookie' in vary_val.lower():
@@ -402,7 +406,7 @@ def create_app(config_name=None):
             except Exception:
                 return []
 
-        raw_breaking = ttl_get_or_set('breaking_strip', 45.0, _load_breaking)
+        raw_breaking = ttl_get_or_set('breaking_strip', 5.0, _load_breaking)
         if lang_mode == 'english':
             breaking = [b for b in raw_breaking if (getattr(b, 'language', 'en') or 'en') != 'yo'][:5]
         elif lang_mode == 'yoruba':
@@ -432,7 +436,7 @@ def create_app(config_name=None):
         else:
             breaking = raw_breaking[:5]
 
-        raw_cats = ttl_get_or_set('active_categories', 120.0, _load_categories)
+        raw_cats = ttl_get_or_set('active_categories', 10.0, _load_categories)
         if lang_mode == 'english':
             cats = [c for c in raw_cats if (c.slug or '').lower() != 'yoruba']
         elif lang_mode == 'yoruba':
@@ -495,10 +499,52 @@ def create_app(config_name=None):
                 ) if b['address']
             ]
 
+        # Language-aware homepage <title>, tagline & SEO meta description based on active Admin/reader mode
+        import re as _re
+        raw_en_tagline = (settings.get('site_tagline') or app.config.get('SITE_TAGLINE') or 'Nigeria, Oyo, Osun & World Breaking News').strip()
+        clean_en_tagline = _re.sub(
+            r'^(?:Ìròyìn\s+Akékàká|Iroyin\s+Akekaka)\s*[·•\-—|:]\s*',
+            '',
+            raw_en_tagline,
+            flags=_re.IGNORECASE,
+        ).strip() or 'Nigeria, Oyo, Osun & World Breaking News'
+        raw_yo_tagline = (settings.get('site_tagline_yo') or 'Ìròyìn Akékàká · Nàìjíríà, Ọ̀yọ́, Ọ̀ṣun àti Àgbáyé').strip()
+
+        raw_en_desc = (settings.get('site_description') or app.config['SITE_DESCRIPTION']).strip()
+        clean_en_desc = _re.sub(
+            r'\s*\((?:Ìròyìn\s+Akékàká|Iroyin\s+Akekaka)\)',
+            '',
+            raw_en_desc,
+            flags=_re.IGNORECASE,
+        ).strip() or raw_en_desc
+        raw_yo_desc = (
+            settings.get('site_description_yo')
+            or 'Imole Media House (Ìròyìn Akékàká) — Ilé-iṣẹ́ ìròyìn alómìnira fún Nàìjíríà, Ìpínlẹ̀ Ọ̀yọ́, Ọ̀ṣun àti àgbáyé ní èdè Yorùbá àti Gẹ̀ẹ́sì.'
+        ).strip()
+
+        if lang_mode == 'english':
+            home_title = clean_en_tagline
+            effective_tagline = clean_en_tagline
+            effective_description = clean_en_desc
+        elif lang_mode == 'yoruba':
+            home_title = raw_yo_tagline
+            effective_tagline = raw_yo_tagline
+            effective_description = raw_yo_desc
+        else:
+            # Bilingual (Normal): show both English & Yorùbá clearly in the homepage <title>
+            if 'ìròyìn' in clean_en_tagline.lower() or 'iroyin' in clean_en_tagline.lower():
+                home_title = clean_en_tagline
+            else:
+                home_title = f'{clean_en_tagline} · Ìròyìn Akékàká'
+            effective_tagline = home_title
+            effective_description = raw_en_desc
+
         return {
             'site_settings': settings,
             'site_name': settings.get('site_name') or app.config['SITE_NAME'],
-            'site_tagline': settings.get('site_tagline') or app.config.get('SITE_TAGLINE', 'Ìròyìn Akékàká · Nigeria, Yorùbá & World News'),
+            'home_title': home_title,
+            'site_tagline': effective_tagline,
+            'site_tagline_yo': raw_yo_tagline,
             'site_motto': settings.get('site_motto') or app.config.get('SITE_MOTTO', 'Truth · Culture · Nigeria & World'),
             'site_domain': settings.get('custom_domain') or 'imolemediahouse.com.ng',
             'site_url': site_url,
@@ -515,7 +561,8 @@ def create_app(config_name=None):
             'site_office_2': office_2,
             'site_office_3': office_3,
             'site_bureaus': site_bureaus,
-            'site_description': settings.get('site_description') or app.config['SITE_DESCRIPTION'],
+            'site_description': effective_description,
+            'site_description_yo': raw_yo_desc,
             'social_links': active_socials,
             'enable_audio_briefing': settings.get('enable_audio_briefing', '1') == '1',
             'enable_dark_mode': settings.get('enable_dark_mode', '1') == '1',

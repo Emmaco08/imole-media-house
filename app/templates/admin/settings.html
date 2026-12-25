@@ -32,9 +32,15 @@
                 <label class="nr-label" for="site_motto">Editorial Motto</label>
                 <input type="text" id="site_motto" name="site_motto" class="nr-input" value="{{ settings.site_motto }}">
             </div>
-            <div class="nr-field nr-field--full">
-                <label class="nr-label" for="site_tagline">Primary Tagline</label>
-                <input type="text" id="site_tagline" name="site_tagline" class="nr-input" value="{{ settings.site_tagline }}">
+            <div class="nr-field">
+                <label class="nr-label" for="site_tagline">English Title Tagline</label>
+                <input type="text" id="site_tagline" name="site_tagline" class="nr-input" value="{{ settings.site_tagline }}" placeholder="Nigeria, Oyo, Osun & World Breaking News">
+                <span class="nr-help">Shown in browser title &amp; Google when mode is All English or Normal (Bilingual).</span>
+            </div>
+            <div class="nr-field">
+                <label class="nr-label" for="site_tagline_yo">Yorùbá Title Tagline</label>
+                <input type="text" id="site_tagline_yo" name="site_tagline_yo" class="nr-input" value="{{ settings.site_tagline_yo }}" placeholder="Ìròyìn Akékàká · Nàìjíríà, Ọ̀yọ́, Ọ̀ṣun àti Àgbáyé">
+                <span class="nr-help">Shown in browser title &amp; Google when mode is All Yorùbá.</span>
             </div>
             <div class="nr-field">
                 <label class="nr-label" for="custom_domain">Live Custom Domain</label>
@@ -47,8 +53,12 @@
                 <span class="nr-help">Used in canonical links, OpenGraph, XML sitemaps, and Google News feed.</span>
             </div>
             <div class="nr-field nr-field--full">
-                <label class="nr-label" for="site_description">SEO Meta &amp; OpenGraph Description</label>
+                <label class="nr-label" for="site_description">English SEO Meta &amp; OpenGraph Description</label>
                 <textarea id="site_description" name="site_description" class="nr-textarea" rows="2">{{ settings.site_description }}</textarea>
+            </div>
+            <div class="nr-field nr-field--full">
+                <label class="nr-label" for="site_description_yo">Yorùbá SEO Meta &amp; OpenGraph Description</label>
+                <textarea id="site_description_yo" name="site_description_yo" class="nr-textarea" rows="2">{{ settings.site_description_yo }}</textarea>
             </div>
             <div class="nr-field nr-field--full">
                 <label class="nr-label" for="footer_note">Footer Editorial Statement</label>

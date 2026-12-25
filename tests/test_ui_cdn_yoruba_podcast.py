@@ -362,3 +362,124 @@ def test_chunked_native_yoruba_podcast_assembly(app, client, tmp_path, monkeypat
     assert "data.stage === 'chunk'" in pjs
 
 
+def test_bilingual_homepage_title_and_description_modes(app, client):
+    """Homepage <title>, og:title, and meta description dynamically follow Admin/reader language mode."""
+    import html as _html
+    import re
+    from app.models.setting import SiteSetting
+
+    with app.app_context():
+        # Simulate legacy DB value that started with Yorùbá prefix
+        SiteSetting.set_many({
+            'site_tagline': 'Ìròyìn Akékàká · Nigeria, Yorùbá & World News',
+            'site_tagline_yo': 'Ìròyìn Akékàká · Nàìjíríà, Ọ̀yọ́, Ọ̀ṣun àti Àgbáyé',
+            'site_language_mode': 'english',
+            'enable_language_switcher': '1',
+        })
+
+    # 1. English mode: pure English title (legacy Yorùbá prefix stripped cleanly)
+    r_en = client.get('/')
+    assert r_en.status_code == 200
+    html_en = r_en.get_data(as_text=True)
+    m_en = re.search(r'<title>(.*?)</title>', html_en, re.S)
+    assert m_en is not None
+    title_en = _html.unescape(m_en.group(1)).strip()
+    assert title_en == 'Nigeria, Yorùbá & World News | Imole Media House'
+    assert 'Ìròyìn Akékàká' not in title_en
+    assert 'hreflang="en-NG"' in html_en
+    assert 'hreflang="yo-NG"' in html_en
+    assert 'hreflang="x-default"' in html_en
+
+    # 2. Yorùbá mode: full Yorùbá title + Yorùbá meta description
+    with app.app_context():
+        SiteSetting.set_many({'site_language_mode': 'yoruba'})
+    r_yo = client.get('/')
+    assert r_yo.status_code == 200
+    html_yo = r_yo.get_data(as_text=True)
+    m_yo = re.search(r'<title>(.*?)</title>', html_yo, re.S)
+    assert m_yo is not None
+    title_yo = _html.unescape(m_yo.group(1)).strip()
+    assert title_yo == 'Ìròyìn Akékàká · Nàìjíríà, Ọ̀yọ́, Ọ̀ṣun àti Àgbáyé | Imole Media House'
+    assert 'Ilé-iṣẹ́ ìròyìn alómìnira' in html_yo
+
+    # 3. Normal (Bilingual) mode: English + Yorùbá together in <title>
+    with app.app_context():
+        SiteSetting.set_many({
+            'site_tagline': 'Nigeria, Oyo, Osun & World Breaking News',
+            'site_language_mode': 'normal',
+        })
+    r_bi = client.get('/')
+    assert r_bi.status_code == 200
+    html_bi = r_bi.get_data(as_text=True)
+    m_bi = re.search(r'<title>(.*?)</title>', html_bi, re.S)
+    assert m_bi is not None
+    title_bi = _html.unescape(m_bi.group(1)).strip()
+    assert 'Nigeria, Oyo, Osun & World Breaking News' in title_bi
+    assert 'Ìròyìn Akékàká' in title_bi
+    assert title_bi.endswith('| Imole Media House')
+
+
+def test_vercel_cache_tags_and_instant_purge_hooks(app, client, monkeypatch):
+    """Public pages emit granular Vercel-Cache-Tag headers and admin/publish mutations trigger targeted Edge purges."""
+    import app.utils.edge_cache as ec
+    from app.models.setting import SiteSetting
+    from app.models.article import Article
+    from app.models.user import User
+    from app.services.article_service import publish_article
+
+    _seed_story(app, slug='edge-cache-purge-story', language='en')
+
+    # Verify granular Vercel-Cache-Tag headers on anonymous public endpoints
+    r_home = client.get('/')
+    assert r_home.status_code == 200
+    home_tags = set((r_home.headers.get('Vercel-Cache-Tag') or '').split(','))
+    assert {'site', 'home', 'listings'}.issubset(home_tags)
+
+    r_cat = client.get('/category/yoruba')
+    assert r_cat.status_code == 200
+    cat_tags = set((r_cat.headers.get('Vercel-Cache-Tag') or '').split(','))
+    assert {'site', 'listings', 'cat-yoruba'}.issubset(cat_tags)
+
+    r_art = client.get('/article/edge-cache-purge-story')
+    assert r_art.status_code == 200
+    art_tags = set((r_art.headers.get('Vercel-Cache-Tag') or '').split(','))
+    assert {'site', 'art-edge-cache-purge-story'}.issubset(art_tags)
+
+    r_audio = client.get('/audio')
+    assert r_audio.status_code == 200
+    assert 'audio' in (r_audio.headers.get('Vercel-Cache-Tag') or '').split(',')
+
+    r_sm = client.get('/sitemap.xml')
+    assert r_sm.status_code == 200
+    assert 'feeds' in (r_sm.headers.get('Vercel-Cache-Tag') or '').split(',')
+
+    # Verify mutation hooks invoke purge_edge_tags with the right granular tags
+    purged_calls = []
+
+    def _fake_purge(tags, *, timeout=2.5):
+        purged_calls.append(list(tags))
+        return True
+
+    monkeypatch.setattr(ec, 'purge_edge_tags', _fake_purge)
+
+    with app.app_context():
+        # Internal AI cursor keys must NOT trigger global Edge purge
+        SiteSetting.set_many({'ai_last_auto_run_at': '2026-12-25T17:30:00Z'})
+        assert purged_calls == []
+
+        # Public site setting change MUST trigger global ['site'] Edge purge
+        SiteSetting.set_many({'site_language_mode': 'english'})
+        assert len(purged_calls) == 1
+        assert purged_calls[-1] == ['site']
+
+        # Publishing an article MUST purge home, listings, feeds, audio, category, and article slug tags
+        art = Article.query.filter_by(slug='edge-cache-purge-story').first()
+        author = User.query.first()
+        publish_article(art, author)
+        assert len(purged_calls) == 2
+        pub_tags = set(purged_calls[-1])
+        assert {'home', 'listings', 'feeds', 'audio', 'cat-yoruba', 'art-edge-cache-purge-story'}.issubset(pub_tags)
+
+
+
+

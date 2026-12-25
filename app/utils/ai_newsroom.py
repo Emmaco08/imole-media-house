@@ -3062,8 +3062,8 @@ def recalibrate_frontpage_placements(max_active_breaking: int = 2, max_active_fe
 
     db.session.commit()
     try:
-        from app.utils.ttl_cache import ttl_invalidate
-        ttl_invalidate("breaking_strip", "home_sections", "trending_articles")
+        from app.utils.edge_cache import purge_article_caches
+        purge_article_caches()
     except Exception:
         pass
     return {
@@ -4323,16 +4323,16 @@ def _persist_generated_story(
     ))
     db.session.commit()
     if auto_publish:
-        from app.utils.ttl_cache import ttl_invalidate
+        from app.utils.edge_cache import purge_article_caches
         from app.utils.seo_helper import ping_indexnow_for_article
-        ttl_invalidate("breaking_strip")
-        ping_indexnow_for_article(article.slug)
         if article_lang != "yo" and (settings.get("site_language_mode") or "").strip().lower() == "yoruba":
             try:
                 from app.utils.translator import translate_article_to_yoruba
                 translate_article_to_yoruba(article, commit=True)
             except Exception:
                 pass
+        purge_article_caches(article.slug, cat_obj.slug if cat_obj else None)
+        ping_indexnow_for_article(article.slug)
 
     return {
         "id": article.id,
@@ -4780,8 +4780,8 @@ def ai_recurate_frontpage() -> dict:
     _enforce_breaking_cap(max_active_breaking=2, max_active_featured=6)
     db.session.commit()
     try:
-        from app.utils.ttl_cache import ttl_invalidate
-        ttl_invalidate("breaking_strip", "home_sections", "trending_articles")
+        from app.utils.edge_cache import purge_article_caches
+        purge_article_caches()
     except Exception:
         pass
 

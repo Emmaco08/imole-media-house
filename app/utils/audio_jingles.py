@@ -939,7 +939,7 @@ def pick_midroll_jingle(placement: str = 'article', category_slug: str = '', see
         except Exception:
             return []
 
-    jingles = ttl_get_or_set('active_audio_jingles', 20.0, _load_active_jingles)
+    jingles = ttl_get_or_set('active_audio_jingles', 5.0, _load_active_jingles)
     if not jingles:
         return None
 

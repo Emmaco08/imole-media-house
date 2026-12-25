@@ -16,8 +16,8 @@ def _make_aware(dt):
 
 
 def publish_article(article, user):
-    """Publish an article — set status, timestamps."""
-    from app.utils.ttl_cache import ttl_invalidate
+    """Publish an article — set status, timestamps, and immediately purge Edge caches."""
+    from app.utils.edge_cache import purge_article_caches
     now = datetime.now(timezone.utc)
 
     article.status = 'published'
@@ -28,9 +28,6 @@ def publish_article(article, user):
     revision = article.create_revision(user.id, 'Published')
     db.session.add(revision)
     db.session.commit()
-    ttl_invalidate('breaking_strip')
-    from app.utils.seo_helper import ping_indexnow_for_article
-    ping_indexnow_for_article(article.slug)
 
     try:
         from flask import current_app
@@ -45,37 +42,44 @@ def publish_article(article, user):
     except Exception:
         pass
 
+    cat_slug = article.category.slug if getattr(article, 'category', None) else None
+    purge_article_caches(slug=article.slug, category_slug=cat_slug)
+    from app.utils.seo_helper import ping_indexnow_for_article
+    ping_indexnow_for_article(article.slug)
+
     return article
 
 
 def unpublish_article(article):
-    """Unpublish an article."""
-    from app.utils.ttl_cache import ttl_invalidate
+    """Unpublish an article and immediately purge Edge caches."""
+    from app.utils.edge_cache import purge_article_caches
+    cat_slug = article.category.slug if getattr(article, 'category', None) else None
     article.status = 'draft'
     article.published_at = None
     db.session.commit()
-    ttl_invalidate('breaking_strip')
+    purge_article_caches(slug=article.slug, category_slug=cat_slug)
     return article
 
 
 def schedule_article(article, publish_at):
     """Schedule article for future publishing."""
-    from app.utils.ttl_cache import ttl_invalidate
+    from app.utils.edge_cache import purge_article_caches
+    cat_slug = article.category.slug if getattr(article, 'category', None) else None
     # Keep old 'ready' rows on hold until the editor explicitly reschedules.
     article.status = 'scheduled'
     article.published_at = None
     article.publish_at = _make_aware(publish_at)
     db.session.commit()
-    ttl_invalidate('breaking_strip')
+    purge_article_caches(slug=article.slug, category_slug=cat_slug)
     return article
 
 
 def release_due_articles(force: bool = False):
-    """Promote scheduled stories once due; throttled to once/120s on warm production workers to conserve Neon queries."""
+    """Promote scheduled stories once due; throttled to once/120s on warm production workers to conserve DB queries."""
     global _LAST_RELEASE_CHECK_MONO
     from flask import current_app
     from app.models.article import Article
-    from app.utils.ttl_cache import ttl_invalidate
+    from app.utils.edge_cache import purge_article_caches
 
     testing = bool(current_app.config.get('TESTING')) if current_app else False
     now_mono = time.monotonic()
@@ -89,4 +93,4 @@ def release_due_articles(force: bool = False):
         due.update({Article.status: 'published', Article.published_at: Article.publish_at,
                     Article.publish_at: None, Article.updated_at: now}, synchronize_session=False)
         db.session.commit()
-        ttl_invalidate('breaking_strip')
+        purge_article_caches()
