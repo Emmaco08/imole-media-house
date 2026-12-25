@@ -152,16 +152,20 @@ def test_fluent_yoruba_podcast_normalizer_and_api(app, client):
         prepare_yoruba_tts_text,
         select_podcast_duo,
     )
-    from app.utils.yoruba_tts import prepare_mms_yoruba_text
+    from app.utils.yoruba_tts import (
+        prepare_mms_yoruba_text,
+        restore_yoruba_diacritics,
+        yoruba_to_ipa,
+    )
 
     duo_yo = select_podcast_duo(language='yo')
     assert duo_yo['language'] == 'yo'
     assert duo_yo['engine'] == 'mms_yor'
-    assert duo_yo['hosts_label'] == 'Kúnlé & Táyọ̀'
+    assert duo_yo['hosts_label'] == 'Fúnkẹ́ & Kúnlé'
     assert duo_yo['A']['voice'] == YORUBA_FEMALE_VOICE_ID
     assert duo_yo['B']['voice'] == YORUBA_MALE_VOICE_ID
 
-    # Native MMS-TTS-YOR normalizer MUST preserve Yorùbá tone marks & underdots and convert all digits to toned Yorùbá words
+    # Native Yorùbá broadcast normalizer MUST preserve tone marks & underdots and convert all digits to toned Yorùbá words
     native_spoken = prepare_mms_yoruba_text(
         'Imole Media House ròyìn pé ₦50bn àti ìdá 40% ló wà ní Ògbómọ̀ṣọ́ ní 2026.'
     )
@@ -170,6 +174,20 @@ def test_fluent_yoruba_podcast_normalizer_and_api(app, client):
     assert 'Ògbómọ̀ṣọ́' in native_spoken
     assert 'náírà bílíọ̀nù àádọ́ta' in native_spoken
     assert 'ìdá ọgọ́rùn-ún ogójì' in native_spoken
+
+    # AMI + Authoritative Broadcast Lexicon restores accurate Yorùbá tones on untoned NMT copy
+    untoned_news = (
+        'Gomina Seyi Makinde so pe ijoba ipinle Oyo yoo pari ona Ibadan si Ogbomoso '
+        'pelu awon olopa ati Funke ati Kunle.'
+    )
+    restored = restore_yoruba_diacritics(untoned_news, use_neural=True)
+    for expected_tok in ('Gómìnà', 'Ṣèyí Mákìńdé', 'ìjọba', 'ìpínlẹ̀', 'Ọ̀yọ́', 'Ìbàdàn', 'Ògbómọ̀ṣọ́', 'pẹ̀lú', 'ọlọ́pàá', 'Fúnkẹ́', 'Kúnlé'):
+        assert expected_tok in restored, f'Missing toned token {expected_tok!r} in: {restored}'
+
+    # Tone-aware Yorùbá IPA G2P preserves tones (1/2/3), punctuation, and toned syllabic nasals (ń -> n3)
+    ipa_makinde = yoruba_to_ipa('Ṣèyí Mákìńdé sọ pé, ṣé ẹ rí i?')
+    assert 'n3' in ipa_makinde, f'Syllabic nasal tone dropped in G2P: {ipa_makinde}'
+    assert ',' in ipa_makinde and ipa_makinde.endswith('?')
 
     # Legacy Edge-TTS fallback normalizer remains intact
     spoken = prepare_yoruba_tts_text(
@@ -193,6 +211,7 @@ def test_fluent_yoruba_podcast_normalizer_and_api(app, client):
     assert len(opening) == 2
     assert opening[0]['speaker'] != opening[1]['speaker']
     assert 'Ìmọ́lẹ̀' in opening[0]['text']
+    assert 'Fúnkẹ́' in opening[0]['text'] and 'Kúnlé' in opening[0]['text']
 
     roundup_open = build_yoruba_roundup_opening_exchange([sample], duo_yo)
     assert len(roundup_open) == 2
