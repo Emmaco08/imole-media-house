@@ -101,7 +101,7 @@
 
     <h2>{{ 'Ìpolówó Ọjà àti Ìbáṣepọ̀ Ilé-Iṣẹ́' if ui_t.html_lang == 'yo' else 'Advertising & Media Partnerships' }}</h2>
     {% if ui_t.html_lang == 'yo' %}
-    <p>Láti polówó iṣẹ́ rẹ, ìkéde rédíò/tẹlifíṣọ̀n tàbí ìpolówó orí ayélujára lórí {{ site_name }}, lọ sí <a href="{{ url_for('main.advertise') }}">{{ ui_t.advertise }}</a> tàbí kàn sí ẹ̀ka ìṣòwò wa tààrà.</p>
+    <p>Láti polówó iṣẹ́ rẹ, ìkéde rédíò/tẹlifíṣọ̀n tàbí ìpolówó orí ayélujára lórí {{ site_name }}, lọ sí <a href="{{ url_for('main.advertise') }}">{{ ui_t.advertise_with_us }}</a> tàbí kàn sí ẹ̀ka ìṣòwò wa tààrà.</p>
     {% else %}
     <p>To promote your business, radio/TV spot, or digital campaign on {{ site_name }}, visit <a href="{{ url_for('main.advertise') }}">Advertise With Us</a> or contact our commercial desk directly.</p>
     {% endif %}

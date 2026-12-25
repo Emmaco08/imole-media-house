@@ -533,6 +533,7 @@ def test_yoruba_translation_overlay_lossless_across_site_and_search(imole_app, i
         if path == '/contact':
             assert 'Olóòtú àti Ilé Ìròyìn' in body_txt
             assert 'Ìpolówó Ọjà àti Ìbáṣepọ̀ Ilé-Iṣẹ́' in body_txt
+            assert 'Polówó pẹ̀lú wa' in body_txt
 
     # Switching back to English restores original untouched English DB row losslessly
     with imole_app.app_context():
