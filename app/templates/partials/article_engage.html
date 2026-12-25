@@ -10,17 +10,17 @@
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.06 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4z"/></svg>
         </span>
         <span class="atn-ads-text">
-            <span class="atn-ads-title">Advertise With {{ site_name }}</span>
-            <span class="atn-ads-sub">Put your brand in front of engaged readers across Nigeria and the global diaspora on {{ site_domain }}.</span>
+            <span class="atn-ads-title">{{ ui_t.advertise_title }}</span>
+            <span class="atn-ads-sub">{{ 'Fi ọjà rẹ hàn sí àwọn òǹkàwé káàkiri Nàìjíríà àti àgbáyé lórí ' ~ site_domain ~ '.' if ui_t.html_lang == 'yo' else ('Put your brand in front of engaged readers across Nigeria and the global diaspora on ' ~ site_domain ~ '.') }}</span>
             <span class="atn-ads-phone">{{ site_phone_primary }} &middot; {{ site_phone_secondary }} &middot; {{ site_email }}</span>
         </span>
-        <span class="atn-ads-cta">Partner With Us</span>
+        <span class="atn-ads-cta">{{ ui_t.partner_with_us }}</span>
     </a>
     {% endif %}
 
     {% if _show_follow_card %}
     <div class="atn-follow">
-        <span class="atn-follow-label">Follow {{ site_name }}</span>
+        <span class="atn-follow-label">{{ ui_t.follow_heading }}</span>
         <div class="atn-follow-icons">
             {% for s in social_links %}
             <a href="{{ s.url }}" class="atn-follow-icon" aria-label="{{ s.label }}" title="{{ s.label }}" target="_blank" rel="noopener">

@@ -103,27 +103,29 @@ def search_api():
 def search_suggest():
     """Instant headline suggestions for the BBC Command Search overlay."""
     from flask import url_for
-    from sqlalchemy.orm import defer, joinedload
-    from app.utils.search import format_bbc_search_date
+    from app.models.setting import SiteSetting
+    from app.utils.i18n import (
+        format_timeago_localized,
+        localize_desk_name,
+        resolve_effective_language_mode,
+    )
+    from app.utils.search import (
+        format_bbc_search_date,
+        get_latest_search_slice,
+        search_articles_slice,
+    )
+    from app.utils.translator import localize_articles_for_mode
 
+    lang_mode = resolve_effective_language_mode(SiteSetting.get_all(), request)
     query = request.args.get('q', '').strip()
     if len(query) < 2:
-        items = (
-            Article.query
-            .options(
-                joinedload(Article.category),
-                defer(Article.searchable_text),
-                defer(Article.content_blocks),
-                defer(Article.ai_bullets),
-            )
-            .filter(Article.status == 'published')
-            .order_by(Article.published_at.desc(), Article.id.desc())
-            .limit(6)
-            .all()
-        )
+        items, _ = get_latest_search_slice(limit=6, offset=0, lang_mode=lang_mode)
         total = len(items)
     else:
-        items, total = search_articles(query, limit=7, offset=0)
+        items, _ = search_articles_slice(query, limit=7, offset=0, lang_mode=lang_mode)
+        total = len(items)
+
+    items = localize_articles_for_mode(items, lang_mode)
 
     return jsonify({
         'total': total,
@@ -131,10 +133,10 @@ def search_suggest():
             'title': a.title,
             'slug': a.slug,
             'url': url_for('main.article', slug=a.slug),
-            'category': a.category.name if a.category else 'News',
+            'category': localize_desk_name(a.category.slug, a.category.name, lang_mode) if a.category else localize_desk_name('news', 'News', lang_mode),
             'image': a.featured_image,
-            'published': format_bbc_search_date(a.published_at) if a.published_at else '',
-            'time_ago': time_ago_str(a.published_at) if a.published_at else '',
+            'published': format_bbc_search_date(a.published_at, lang_mode) if a.published_at else '',
+            'time_ago': format_timeago_localized(a.published_at, lang_mode) if a.published_at else '',
             'has_video': bool(a.has_video),
             'is_breaking': bool(a.is_active_breaking),
         } for a in items]
@@ -794,9 +796,17 @@ def api_audio_roundup():
 def api_audio_briefing():
     """Return latest published audio briefing tracks with durations & cover art."""
     from sqlalchemy.orm import defer, joinedload
+    from app.models.setting import SiteSetting
     from app.utils.audio_narrator import DEFAULT_VOICE_ID, VOICE_CATALOG, estimate_audio_duration, format_duration
-    from app.utils.helpers import time_ago
+    from app.utils.i18n import (
+        apply_language_filter,
+        format_timeago_localized,
+        localize_desk_name,
+        resolve_effective_language_mode,
+    )
+    from app.utils.translator import localize_articles_for_mode
 
+    lang_mode = resolve_effective_language_mode(SiteSetting.get_all(), request)
     limit = min(max(request.args.get('limit', 12, type=int), 1), 24)
     category_slug = (request.args.get('category') or '').strip().lower()
     query = (
@@ -816,6 +826,7 @@ def api_audio_briefing():
 
     from datetime import datetime, timezone
     from sqlalchemy import and_, or_
+    query = apply_language_filter(query, Article, lang_mode)
     query = query.filter(Article.published_at <= datetime.now(timezone.utc))
     before = request.args.get('before', type=int)
     if before:
@@ -827,7 +838,7 @@ def api_audio_briefing():
             ))
     articles = query.order_by(Article.published_at.desc(), Article.id.desc()).limit(limit + 1).all()
     more = len(articles) > limit
-    articles = articles[:limit]
+    articles = localize_articles_for_mode(articles[:limit], lang_mode)
     tracks = []
     total_brief_sec = 0
     for art in articles:
@@ -839,10 +850,10 @@ def api_audio_briefing():
             'slug': art.slug,
             'title': art.title,
             'summary': art.get_excerpt(190),
-            'category': art.category.name if art.category else 'News',
+            'category': localize_desk_name(art.category.slug, art.category.name, lang_mode) if art.category else localize_desk_name('news', 'News', lang_mode),
             'category_slug': art.category.slug if art.category else 'news',
             'image': art.featured_image or '',
-            'published_ago': time_ago(art.published_at or art.created_at),
+            'published_ago': format_timeago_localized(art.published_at or art.created_at, lang_mode),
             'duration_seconds': full_sec,
             'duration_label': format_duration(full_sec),
             'brief_seconds': brief_sec,

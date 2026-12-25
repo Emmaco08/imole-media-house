@@ -460,3 +460,120 @@ def test_google_oauth_button_and_https_redirect_uri(imole_app, imole_client):
     assert qs_p['redirect_uri'] == ['https://imole-media-house.vercel.app/auth/google/callback']
 
 
+def test_yoruba_translation_overlay_lossless_across_site_and_search(imole_app, imole_client):
+    """In All Yorùbá mode, English stories with cached ArticleTranslation render in Yorùbá everywhere without mutating English DB rows."""
+    from app.models.translation import ArticleTranslation
+
+    with imole_app.app_context():
+        en_art = Article.query.filter_by(slug='oyo-state-unveils-ogbomoso-ibadan-corridor').first()
+        assert en_art is not None
+        original_en_title = en_art.title
+
+        tr = ArticleTranslation(
+            article_id=en_art.id,
+            language='yo',
+            title='Ìjọba Ọ̀yọ́ Ṣí Ọ̀nà Màrósẹ̀ Ògbómọ̀ṣọ́-Ìbàdàn Tuntun',
+            subtitle='Àwọn arìnrìn-àjò àti oníṣòwò ní Gúúsù Ìwọ̀-Oòrùn Nàìjíríà yọ̀ fún ọ̀nà yìí.',
+            ai_summary='Ìpínlẹ̀ Ọ̀yọ́ ti ṣí ọ̀nà màrósẹ̀ tuntun láti Ògbómọ̀ṣọ́ sí Ìbàdàn.',
+            ai_bullets=[
+                'Ọ̀nà náà yóò dín àkókò ìrìnàjò kù láàárín Ògbómọ̀ṣọ́ àti Ìbàdàn.',
+                'Àwọn àgbẹ̀ àti oníṣòwò ní Sabo àti Bášọ̀run yóò rí ìrọ̀rùn.',
+            ],
+            content_blocks=[
+                {'type': 'paragraph', 'content': 'Ìjọba Ìpínlẹ̀ Ọ̀yọ́ ti ṣí apá tuntun ti ọ̀nà màrósẹ̀ Ògbómọ̀ṣọ́ sí Ìbàdàn.'},
+                {'type': 'paragraph', 'content': 'Àwọn ẹgbẹ́ awakọ̀ àti oníṣòwò ọjà oko ní Sabo àti Bášọ̀run yin iṣẹ́ náà.'},
+            ],
+        )
+        db.session.add(tr)
+        SiteSetting.set_many({'site_language_mode': 'yoruba'})
+        db.session.commit()
+
+    # Homepage shows translated Yorùbá headline & chrome, NOT raw English headline
+    home_html = imole_client.get('/').get_data(as_text=True)
+    assert 'Ìjọba Ọ̀yọ́ Ṣí Ọ̀nà Màrósẹ̀ Ògbómọ̀ṣọ́-Ìbàdàn Tuntun' in home_html
+    assert 'Oyo State Unveils New Ogbomoso-Ibadan Expressway Corridor' not in home_html
+    assert 'Ìròyìn Tuntun' in home_html
+
+    # Category page shows translated Yorùbá headline
+    cat_html = imole_client.get('/category/nigeria').get_data(as_text=True)
+    assert 'Ìjọba Ọ̀yọ́ Ṣí Ọ̀nà Màrósẹ̀ Ògbómọ̀ṣọ́-Ìbàdàn Tuntun' in cat_html
+    assert 'Oyo State Unveils New Ogbomoso-Ibadan Expressway Corridor' not in cat_html
+
+    # Article page renders translated Yorùbá headline, Kókó Ìròyìn, body, and lang="yo"
+    art_html = imole_client.get('/article/oyo-state-unveils-ogbomoso-ibadan-corridor').get_data(as_text=True)
+    assert 'lang="yo"' in art_html
+    assert 'Ìjọba Ọ̀yọ́ Ṣí Ọ̀nà Màrósẹ̀ Ògbómọ̀ṣọ́-Ìbàdàn Tuntun' in art_html
+    assert 'Ìjọba Ìpínlẹ̀ Ọ̀yọ́ ti ṣí apá tuntun' in art_html
+    assert 'Kókó Ìròyìn' in art_html
+    assert 'Oyo State Unveils New Ogbomoso-Ibadan Expressway Corridor' not in art_html
+
+    # Search matches both English keywords (via base row) and Yorùbá diacritic keywords (via ArticleTranslation)
+    sr_en_query = imole_client.get('/search?q=Ogbomoso').get_data(as_text=True)
+    assert 'Ìjọba Ọ̀yọ́ Ṣí Ọ̀nà Màrósẹ̀ Ògbómọ̀ṣọ́-Ìbàdàn Tuntun' in sr_en_query
+
+    sr_yo_query = imole_client.get('/search?q=Màrósẹ̀').get_data(as_text=True)
+    assert 'Ìjọba Ọ̀yọ́ Ṣí Ọ̀nà Màrósẹ̀ Ògbómọ̀ṣọ́-Ìbàdàn Tuntun' in sr_yo_query
+
+    # Suggest API returns translated Yorùbá title
+    sug_resp = imole_client.get('/api/search/suggest?q=Ogbomoso')
+    assert sug_resp.status_code == 200
+    sug_titles = [item['title'] for item in sug_resp.get_json().get('results', [])]
+    assert 'Ìjọba Ọ̀yọ́ Ṣí Ọ̀nà Màrósẹ̀ Ògbómọ̀ṣọ́-Ìbàdàn Tuntun' in sug_titles
+
+    # Audio, Subscribe, Contact, and Auth pages render cleanly in Yorùbá mode
+    for path in ('/audio', '/subscribe', '/contact', '/auth/login'):
+        r = imole_client.get(path)
+        assert r.status_code == 200, f'Expected 200 on {path} in Yorùbá mode, got {r.status_code}'
+        assert 'lang="yo"' in r.get_data(as_text=True)
+
+    # Switching back to English restores original untouched English DB row losslessly
+    with imole_app.app_context():
+        en_check = Article.query.filter_by(slug='oyo-state-unveils-ogbomoso-ibadan-corridor').first()
+        assert en_check.title == original_en_title
+        SiteSetting.set_many({'site_language_mode': 'english'})
+        db.session.commit()
+
+    en_home = imole_client.get('/').get_data(as_text=True)
+    assert original_en_title in en_home
+    assert 'Ìjọba Ọ̀yọ́ Ṣí Ọ̀nà Màrósẹ̀' not in en_home
+
+
+def test_upgraded_bilingual_category_dropdown_topics():
+    """Every desk in SECTION_SUBTOPICS has >=4 rich, deduplicated bilingual topics and Yorùbá localization."""
+    from app.utils.topics import (
+        SECTION_SUBTOPICS,
+        get_homepage_explore_topics,
+        get_subtopics_for_category,
+        get_topic_by_slug,
+    )
+
+    assert len(SECTION_SUBTOPICS) >= 18
+    seen_slugs = set()
+    for desk_slug, items in SECTION_SUBTOPICS.items():
+        if desk_slug == 'Educational':
+            # Intentional legacy DB alias pointing to 'education'
+            assert items is SECTION_SUBTOPICS['education']
+            continue
+        assert len(items) >= 4, f'Desk {desk_slug} has fewer than 4 subtopics ({len(items)})'
+        for item in items:
+            slug = item['slug']
+            assert slug not in seen_slugs, f'Duplicate subtopic slug {slug!r} in desk {desk_slug}'
+            seen_slugs.add(slug)
+            assert item.get('name_yo'), f'Missing name_yo for {desk_slug}/{slug}'
+            assert item.get('desc_yo'), f'Missing desc_yo for {desk_slug}/{slug}'
+
+    news_yo = get_subtopics_for_category('news', 'yoruba')
+    assert len(news_yo) >= 5
+    assert any(t['name'] == t['name_yo'] for t in news_yo)
+    assert any('Ọ̀yọ́' in t['name'] or 'Nàìjíríà' in t['name'] for t in news_yo)
+
+    explore_yo = get_homepage_explore_topics('yoruba')
+    assert len(explore_yo) >= 8
+    assert all(t['name'] == t['name_yo'] for t in explore_yo)
+
+    topic_yo = get_topic_by_slug(news_yo[0]['slug'], 'yoruba')
+    assert topic_yo is not None
+    assert topic_yo['name'] == topic_yo['name_yo']
+
+
+

@@ -12,10 +12,12 @@ from app.models.ad import Advertisement
 from app.models.auth_otp import EmailOTP, NewsletterSubscriber, AdminInviteToken
 from app.models.ai_news import AISource, AIRunLog, AIBatchJob
 from app.models.podcast import AudioJingle, PodcastEpisode
+from app.models.translation import ArticleTranslation
 
 __all__ = [
     'User', 'Category', 'Article', 'Media', 'ArticleRevision',
     'ArticleLike', 'Bookmark', 'Comment', 'ArticleView', 'ActivityLog', 'Advertisement',
     'EmailOTP', 'NewsletterSubscriber', 'AdminInviteToken',
-    'AISource', 'AIRunLog', 'AIBatchJob', 'AudioJingle', 'PodcastEpisode'
+    'AISource', 'AIRunLog', 'AIBatchJob', 'AudioJingle', 'PodcastEpisode',
+    'ArticleTranslation',
 ]

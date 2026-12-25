@@ -32,6 +32,19 @@ def publish_article(article, user):
     from app.utils.seo_helper import ping_indexnow_for_article
     ping_indexnow_for_article(article.slug)
 
+    try:
+        from flask import current_app
+        from app.models.setting import SiteSetting
+        if (
+            not (current_app and current_app.config.get('TESTING'))
+            and (article.language or 'en').lower() != 'yo'
+            and SiteSetting.get_all().get('site_language_mode') == 'yoruba'
+        ):
+            from app.utils.translator import translate_article_to_yoruba
+            translate_article_to_yoruba(article, commit=True)
+    except Exception:
+        pass
+
     return article
 
 

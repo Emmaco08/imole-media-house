@@ -50,15 +50,15 @@
                     <div class="bbc-audio-kicker" style="display:inline-flex;align-items:center;gap:8px;">
                         <img src="{{ url_for('static', filename='images/imole-emblem.webp') }}" alt="" width="26" height="26" style="border-radius:50%;background:#0d0d0d;border:1.5px solid #F4CE14;object-fit:cover;display:block;">
                         <span style="font-weight:900;letter-spacing:0.06em;color:#fff;font-size:0.9rem;">IMOLE</span>
-                        <span class="bbc-audio-brand-tag" style="background:#C8102E;color:#F4CE14;padding:2px 7px;font-weight:800;">AUDIO</span>
+                        <span class="bbc-audio-brand-tag" style="background:#C8102E;color:#F4CE14;padding:2px 7px;font-weight:800;">{{ ui_t.audio_hero_kicker }}</span>
                     </div>
-                    <h1>The listening room</h1>
-                    <p>Listen to the daily roundup or choose a story below.</p>
+                    <h1>{{ ui_t.audio_hero_title }}</h1>
+                    <p>{{ ui_t.audio_hero_sub }}</p>
                 </div>
                 {% if audio_briefing %}
                 <button type="button" class="bbc-audio-playall" id="audio-play-all-btn" hidden>
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
-                    <span>Play Daily Show</span>
+                    <span>{{ ui_t.daily_roundup }}</span>
                 </button>
                 {% endif %}
             </div>
@@ -76,9 +76,9 @@
     <!-- BBC Desk Filter Strip -->
     <nav class="bbc-audio-desks" aria-label="Filter audio by news desk">
         <div class="psg-container bbc-audio-desks-inner">
-            <a href="{{ url_for('main.audio') }}" class="bbc-audio-desk-link{% if not active_desk %} is-active{% endif %}">All</a>
+            <a href="{{ url_for('main.audio') }}" class="bbc-audio-desk-link{% if not active_desk %} is-active{% endif %}">{{ ui_t.all_prefix }}</a>
             {% for desk in audio_desks %}
-            <a href="{{ url_for('main.audio', desk=desk.slug) }}" class="bbc-audio-desk-link{% if active_desk == desk.slug %} is-active{% endif %}">{{ desk.name }}</a>
+            <a href="{{ url_for('main.audio', desk=desk.slug) }}" class="bbc-audio-desk-link{% if active_desk == desk.slug %} is-active{% endif %}">{{ desk|desk_name }}</a>
             {% endfor %}
         </div>
     </nav>
@@ -93,9 +93,9 @@
                 <h2>Original Audio &amp; Video Podcasts</h2>
             </div>
             <div class="orig-pods-filters" role="group" aria-label="Filter original podcasts">
-                <button type="button" class="orig-pod-filter is-active" onclick="filterOrigPods('all', this)">All</button>
-                <button type="button" class="orig-pod-filter" onclick="filterOrigPods('audio', this)">Audio</button>
-                <button type="button" class="orig-pod-filter" onclick="filterOrigPods('video', this)">Video</button>
+                <button type="button" class="orig-pod-filter is-active" onclick="filterOrigPods('all', this)">{{ ui_t.all_prefix }}</button>
+                <button type="button" class="orig-pod-filter" onclick="filterOrigPods('audio', this)">{{ ui_t.audio }}</button>
+                <button type="button" class="orig-pod-filter" onclick="filterOrigPods('video', this)">{{ 'Fídíò' if ui_t.html_lang == 'yo' else 'Video' }}</button>
             </div>
         </div>
 
@@ -129,7 +129,7 @@
                         <span class="orig-pod-show">{{ ep.show_name or 'Imole Originals' }}</span>
                         {% if ep.category %}
                         <span aria-hidden="true">&middot;</span>
-                        <span>{{ ep.category.name }}</span>
+                        <span>{{ ep.category|desk_name }}</span>
                         {% endif %}
                     </div>
                     <h3>
@@ -155,7 +155,7 @@
                                 aria-pressed="false">
                             <svg class="ep-ico-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
                             <svg class="ep-ico-pause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4.5" height="16" rx="1"/><rect x="13.5" y="4" width="4.5" height="16" rx="1"/></svg>
-                            <span class="orig-btn-label">Listen</span>
+                            <span class="orig-btn-label">{{ ui_t.listen_btn }}</span>
                         </button>
                         <a href="{{ url_for('main.podcast_detail', slug=ep.slug) }}" class="orig-pod-detail-link">Episode &rarr;</a>
                         {% else %}
@@ -187,10 +187,10 @@
     </script>
     {% endif %}
 
-    <section class="psg-container bbc-audio-queue" aria-label="Story deep-dive podcasts">
+    <section class="psg-container bbc-audio-queue" aria-label="{{ ui_t.audio_episodes_heading }}">
         <div class="bbc-audio-queue-head">
-            <label class="queue-option"><input type="checkbox" id="auto-next" checked> Continuous play</label>
-            <h2>{% if active_desk %}{{ active_desk|title }} Episodes{% else %}Latest AI Newsroom Episodes{% endif %}</h2>
+            <label class="queue-option"><input type="checkbox" id="auto-next" checked> {{ ui_t.continuous_play }}</label>
+            <h2>{% if active_desk %}{{ active_desk|desk_name }} · {{ ui_t.audio }}{% else %}{{ ui_t.audio_episodes_heading }}{% endif %}</h2>
         </div>
 
         <ol class="audio-ep-list">
@@ -228,7 +228,7 @@
                                 aria-describedby="headline-{{ loop.index }}">
                             <svg class="ep-ico-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.2L20 12 7 19.8Z"/></svg>
                             <svg class="ep-ico-pause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4.5" height="16" rx="1"/><rect x="13.5" y="4" width="4.5" height="16" rx="1"/></svg>
-                            <span class="ep-btn-label">Listen</span>
+                            <span class="ep-btn-label">{{ ui_t.listen_btn }}</span>
                         </button>
                     </div>
                 </div>
@@ -239,12 +239,12 @@
             </li>
             {% else %}
             <li class="audio-ep-empty">
-                <p>No episodes available in this section yet.</p>
+                <p>{{ 'Kò sí ìgbóhùnsáfẹ́fẹ́ ní ẹ̀ka yìí síbẹ̀.' if ui_t.html_lang == 'yo' else 'No episodes available in this section yet.' }}</p>
             </li>
             {% endfor %}
         </ol>
         {% if audio_briefing %}
-        <button type="button" id="more-episodes" class="queue-more">More episodes</button>
+        <button type="button" id="more-episodes" class="queue-more">{{ 'Àwọn ìgbóhùnsáfẹ́fẹ́ mìíràn' if ui_t.html_lang == 'yo' else 'More episodes' }}</button>
         <p id="queue-state" role="status"></p>
         {% endif %}
     </section>

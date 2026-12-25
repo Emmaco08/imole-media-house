@@ -134,7 +134,7 @@
     <!-- Stylesheets -->
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/site-fixes.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/psg-theme.css', v='imole-v4') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/psg-theme.css', v='imole-v5') }}">
 
     {% if google_analytics_id and not private_page %}
     <script async src="https://www.googletagmanager.com/gtag/js?id={{ google_analytics_id }}"></script>
@@ -150,7 +150,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/edition.css', v='imole-v4') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/reader.css', v='12') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-theme.css', v='imole-v4') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-edition.css', v='1') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-edition.css', v='2') }}">
     <script defer src="{{ url_for('static', filename='js/reader.js', v='4') }}"></script>
 </head>
 <body data-reader-page="{{ request.endpoint.split('.')[-1] if request.blueprint == 'main' else '' }}" id="top" class="antialiased min-h-screen flex flex-col">
@@ -192,21 +192,21 @@
     {% if not auth_screen %}{% include 'partials/footer.html' %}{% endif %}
 
     <!-- Instant BBC Command Search Overlay (Press / or Ctrl+K) -->
-    <div class="bbc-cmd-overlay" id="psg-cmd-search" inert aria-hidden="true" role="dialog" aria-modal="true" aria-label="Instant search">
+    <div class="bbc-cmd-overlay" id="psg-cmd-search" inert aria-hidden="true" role="dialog" aria-modal="true" aria-label="{{ ui_t.search }}">
         <div class="bbc-cmd-backdrop" data-cmd-close></div>
         <div class="bbc-cmd-dialog">
             <form action="{{ url_for('main.search') }}" method="GET" class="bbc-cmd-form" role="search">
                 <svg class="bbc-cmd-icon" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input type="search" name="q" id="psg-cmd-input" class="bbc-cmd-input" placeholder="Search news, topics and more" autocomplete="off" aria-label="Search news, topics and more">
+                <input type="search" name="q" id="psg-cmd-input" class="bbc-cmd-input" placeholder="{{ ui_t.search_placeholder }}" autocomplete="off" aria-label="{{ ui_t.search_placeholder }}">
                 <kbd class="bbc-cmd-kbd">ESC</kbd>
                 <button type="button" class="bbc-cmd-close" data-cmd-close aria-label="Close search">&times;</button>
             </form>
             <div class="bbc-cmd-results" id="psg-cmd-results">
                 <div class="bbc-cmd-hint">
-                    <span>Type at least 2 characters for instant headlines &middot; Press <kbd>Enter</kbd> for full archive search</span>
+                    <span>{{ 'Tẹ lẹ́tà méjì tàbí jù bẹ́ẹ̀ lọ fún ìwárí kíákíá' if ui_t.html_lang == 'yo' else 'Type at least 2 characters for instant headlines · Press Enter for full archive search' }}</span>
                 </div>
                 <div class="bbc-cmd-quick">
-                    <span class="bbc-cmd-quick-label">Browse Desks</span>
+                    <span class="bbc-cmd-quick-label">{{ 'Àwọn Ẹ̀ka Ìròyìn' if ui_t.html_lang == 'yo' else 'Browse Desks' }}</span>
                     <div class="bbc-cmd-quick-links">
                         {% for cat in categories[:8] %}
                         <a href="{{ url_for('main.category', slug=cat.slug) }}" class="bbc-cmd-chip">{{ cat.name }}</a>
@@ -242,7 +242,7 @@
     {% endif %}
 
     <!-- Core Scripts -->
-    <script src="{{ url_for('static', filename='js/main.js', v='imole-6') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js', v='imole-7') }}"></script>
     <script defer src="{{ url_for('static', filename='js/edition.js', v='bbc-v12') }}"></script>
     {% if request.endpoint in ('main.article','main.audio','main.podcast_detail') or (enable_audio_briefing and request.endpoint == 'main.index') %}
     <script defer src="{{ url_for('static', filename='js/player.js', v='studio-16') }}"></script>

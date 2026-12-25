@@ -1898,6 +1898,12 @@ def site_settings():
         SiteSetting.set_many(updates)
         from app.utils.ttl_cache import ttl_invalidate
         ttl_invalidate('site_settings', 'breaking_strip', 'active_categories')
+        if updates.get('site_language_mode') == 'yoruba' and not current_app.config.get('TESTING'):
+            try:
+                from app.utils.translator import ensure_yoruba_translations_for_recent
+                ensure_yoruba_translations_for_recent(limit=4)
+            except Exception:
+                pass
         log_activity(current_user.id, 'updated_settings', 'settings', 0, 'Updated site settings, language mode, SEO & auth channels')
         flash('Site settings updated live across the entire website!', 'success')
         return redirect(url_for('admin.site_settings'))
@@ -1942,12 +1948,20 @@ def set_site_language_mode():
 
     SiteSetting.set_many(updates)
     ttl_invalidate('site_settings', 'breaking_strip', 'active_categories')
+    translated_now = 0
+    if updates.get('site_language_mode') == 'yoruba' and not current_app.config.get('TESTING'):
+        try:
+            from app.utils.translator import ensure_yoruba_translations_for_recent
+            translated_now = ensure_yoruba_translations_for_recent(limit=4)
+        except Exception:
+            translated_now = 0
     log_activity(current_user.id, 'updated_language_mode', 'settings', 0, f"Language mode updated: {updates}")
     st = SiteSetting.get_all()
     return jsonify({
         'ok': True,
         'site_language_mode': st.get('site_language_mode', 'normal'),
         'enable_language_switcher': st.get('enable_language_switcher', '0') == '1',
+        'translated_now': translated_now,
     })
 
 

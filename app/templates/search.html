@@ -14,8 +14,8 @@
                    id="bbc-sr-input"
                    name="q"
                    value="{{ query }}"
-                   placeholder="Search news, topics and more"
-                   aria-label="Search news, topics and more"
+                   placeholder="{{ ui_t.search_placeholder }}"
+                   aria-label="{{ ui_t.search_placeholder }}"
                    autocomplete="off"
                    {% if not query %}autofocus{% endif %}>
             <button type="button"
@@ -27,7 +27,7 @@
                     <path d="M18 6L6 18M6 6l12 12"/>
                 </svg>
             </button>
-            <button type="submit" class="bbc-sr-submit" aria-label="Search">
+            <button type="submit" class="bbc-sr-submit" aria-label="{{ ui_t.search }}">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
                     <circle cx="11" cy="11" r="7"/>
                     <line x1="21" y1="21" x2="16.65" y2="16.65"/>
@@ -38,7 +38,7 @@
         {% if articles %}
         <!-- Exact BBC Single-Column Left-Thumbnail Search Results (Auto-loading seamless feed) -->
         {{ bbc_ad_slot('search_results', 'ad-search-results') }}
-        <div class="bbc-sr-list" id="search-results-feed" role="region" aria-label="{% if query %}Search results for {{ query }}{% else %}Latest stories{% endif %}">
+        <div class="bbc-sr-list" id="search-results-feed" role="region" aria-label="{% if query %}{{ ui_t.search }}: {{ query }}{% else %}{{ ui_t.latest_stories }}{% endif %}">
             {% set is_initial = true %}
             {% include 'partials/search_result_items.html' with context %}
         </div>
@@ -50,7 +50,7 @@
              data-next-url="{{ next_partial_url }}">
             <div class="bbc-infinite-loader" hidden aria-hidden="true"><span></span><span></span></div>
             <noscript>
-                <a class="bbc-noscript-next" href="{{ next_page_url }}">Next page &rsaquo;</a>
+                <a class="bbc-noscript-next" href="{{ next_page_url }}">{{ ui_t.next_story }} &rsaquo;</a>
             </noscript>
         </div>
         {% endif %}
@@ -58,12 +58,12 @@
         {% else %}
         <!-- BBC Monochrome Zero-Results State + Latest Stories Fallback -->
         <div class="bbc-sr-empty">
-            <h2 class="bbc-sr-empty-title">Sorry, there are no results for &ldquo;{{ query }}&rdquo;</h2>
-            <p class="bbc-sr-empty-desc">Check your spelling, try fewer or broader keywords, or browse our latest coverage below.</p>
+            <h2 class="bbc-sr-empty-title">{{ ui_t.no_search_results }} &ldquo;{{ query }}&rdquo;</h2>
+            <p class="bbc-sr-empty-desc">{{ ui_t.search_tip }}</p>
         </div>
 
         {% if fallback_articles %}
-        <div class="bbc-sr-fallback-head">Latest stories</div>
+        <div class="bbc-sr-fallback-head">{{ ui_t.latest_stories }}</div>
         <div class="bbc-sr-list">
             {% for article in fallback_articles %}
             <article class="bbc-sr-item">
@@ -85,7 +85,7 @@
                     </div>
                     <div class="bbc-sr-copy">
                         {% if article.is_active_breaking %}
-                        <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+                        <span class="bbc-breaking-badge bbc-breaking-badge--sm">{{ ui_t.breaking }}</span>
                         {% endif %}
                         <h2 class="bbc-sr-headline">{{ article.title }}</h2>
                         {% set _excerpt = article.get_excerpt(165) %}

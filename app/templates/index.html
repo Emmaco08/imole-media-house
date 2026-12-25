@@ -33,7 +33,7 @@
                             </div>
                             <div class="ed-lead-body">
                                 {% if lead.is_active_breaking %}
-                                <span class="bbc-breaking-badge">Breaking</span>
+                                <span class="bbc-breaking-badge">{{ ui_t.breaking }}</span>
                                 {% endif %}
                                 <h1 class="ed-lead-headline">{{ lead.title }}</h1>
                                 <p class="ed-lead-excerpt">{{ lead.get_excerpt(215) | safe }}</p>
@@ -41,10 +41,10 @@
                                     <span>{{ lead.published_at|timeago }}</span>
                                     {% if lead.category %}
                                     <span class="ed-meta-sep">|</span>
-                                    <span class="ed-meta-desk">{{ lead.category.name }}</span>
+                                    <span class="ed-meta-desk">{{ lead.category|desk_name }}</span>
                                     {% endif %}
                                     <span class="ed-meta-sep">|</span>
-                                    <span>{{ lead.get_reading_time() }}</span>
+                                    <span>{{ lead.get_reading_time()|reading_time_loc }}</span>
                                 </div>
                             </div>
                         </a>
@@ -95,7 +95,7 @@
                                     <span>{{ story.published_at|timeago }}</span>
                                     {% if story.category %}
                                     <span class="ed-meta-sep">|</span>
-                                    <span class="ed-meta-desk">{{ story.category.name }}</span>
+                                    <span class="ed-meta-desk">{{ story.category|desk_name }}</span>
                                     {% endif %}
                                 </div>
                             </div>
@@ -132,7 +132,7 @@
                                             <span class="ed-meta-time">{{ story.published_at|timeago }}</span>
                                             {% if story.category %}
                                             <span class="ed-meta-sep">|</span>
-                                            <span class="ed-meta-desk">{{ story.category.name }}</span>
+                                            <span class="ed-meta-desk">{{ story.category|desk_name }}</span>
                                             {% endif %}
                                         </div>
                                     </div>
@@ -162,7 +162,7 @@
                                         <h3 lang="{{ story.language or 'en' }}" class="ed-wire-headline">{{ story.title }}</h3>
                                         <div class="ed-wire-meta">
                                             {% if story.category %}
-                                            <span class="ed-meta-desk">{{ story.category.name }}</span>
+                                            <span class="ed-meta-desk">{{ story.category|desk_name }}</span>
                                             <span class="ed-meta-sep">|</span>
                                             {% endif %}
                                             <span class="ed-meta-time">{{ story.published_at|timeago }}</span>
@@ -244,7 +244,7 @@
                         <div class="imole-yoruba-card-meta">
                             <span>{{ ystory.published_at|timeago }}</span>
                             <span>&middot;</span>
-                            <span>{{ ystory.get_reading_time() }}</span>
+                            <span>{{ ystory.get_reading_time()|reading_time_loc }}</span>
                         </div>
                     </div>
                 </a>
@@ -279,10 +279,10 @@
                                 <span>{{ story.published_at|timeago }}</span>
                                 {% if story.category %}
                                 <span class="ed-meta-sep">|</span>
-                                <span class="ed-meta-desk">{{ story.category.name }}</span>
+                                <span class="ed-meta-desk">{{ story.category|desk_name }}</span>
                                 {% endif %}
                                 <span class="ed-meta-sep">|</span>
-                                <span>{{ story.get_reading_time() }}</span>
+                                <span>{{ story.get_reading_time()|reading_time_loc }}</span>
                             </div>
                         </div>
                     </a>
@@ -326,7 +326,7 @@
                                 <span>{{ article.published_at|timeago }}</span>
                                 {% if article.category %}
                                 <span class="ed-meta-sep">|</span>
-                                <span class="ed-meta-desk">{{ article.category.name }}</span>
+                                <span class="ed-meta-desk">{{ article.category|desk_name }}</span>
                                 {% endif %}
                             </div>
                         </div>
@@ -370,7 +370,7 @@
                                 <span>{{ spot_lead.published_at|timeago }}</span>
                                 {% if spot_lead.category %}
                                 <span class="ed-meta-sep">|</span>
-                                <span>{{ spot_lead.category.name }}</span>
+                                <span>{{ spot_lead.category|desk_name }}</span>
                                 {% endif %}
                             </div>
                         </div>
@@ -395,7 +395,7 @@
                                     <span>{{ article.published_at|timeago }}</span>
                                     {% if article.category %}
                                     <span class="ed-meta-sep">|</span>
-                                    <span>{{ article.category.name }}</span>
+                                    <span>{{ article.category|desk_name }}</span>
                                     {% endif %}
                                 </div>
                             </div>
@@ -417,7 +417,7 @@
                 <h2 class="ed-band-title">
                     <a href="{{ url_for('main.category', slug='videos') }}">{{ ui_t.video_section }} <span class="ed-chevron" aria-hidden="true">&rsaquo;</span></a>
                 </h2>
-                <a href="{{ url_for('main.category', slug='videos') }}" class="ed-watch-all-link">All Videos &rsaquo;</a>
+                <a href="{{ url_for('main.category', slug='videos') }}" class="ed-watch-all-link">{{ ui_t.all_videos }} &rsaquo;</a>
             </div>
             <div class="ed-grid-4" data-stagger>
                 {% for vid in video_stories %}
@@ -433,14 +433,14 @@
                         </div>
                         <div class="ed-card-body">
                             {% if vid.is_active_breaking %}
-                            <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+                            <span class="bbc-breaking-badge bbc-breaking-badge--sm">{{ ui_t.breaking }}</span>
                             {% endif %}
                             <h3 class="ed-card-headline">{{ vid.title }}</h3>
                             <div class="ed-meta-line">
                                 <span>{{ vid.published_at|timeago }}</span>
                                 {% if vid.category %}
                                 <span class="ed-meta-sep">|</span>
-                                <span class="ed-meta-desk">{{ vid.category.name }}</span>
+                                <span class="ed-meta-desk">{{ vid.category|desk_name }}</span>
                                 {% endif %}
                             </div>
                         </div>
@@ -465,7 +465,7 @@
                     <div class="ed-band-head ed-band-head--matrix">
                         <h2 class="ed-matrix-title">
                             <a href="{{ url_for('main.category', slug=section.category.slug) }}">
-                                {{ section.category.name }}
+                                {{ section.category|desk_name }}
                                 <span class="ed-chevron" aria-hidden="true">&rsaquo;</span>
                             </a>
                         </h2>
@@ -521,11 +521,11 @@
     <!-- ==================== ASYMMETRIC FEATURE DESKS ==================== -->
     {% for section in feature_sections[:2] %}
     {% if section.articles %}
-    <section class="ed-band {% if loop.index is odd %}ed-band--tint{% endif %}" aria-label="{{ section.category.name }}" data-reveal>
+    <section class="ed-band {% if loop.index is odd %}ed-band--tint{% endif %}" aria-label="{{ section.category|desk_name }}" data-reveal>
         <div class="psg-container">
             <div class="ed-band-head">
                 <h2 class="ed-band-title">
-                    <a href="{{ url_for('main.category', slug=section.category.slug) }}">{{ section.category.name }} <span class="ed-chevron" aria-hidden="true">&rsaquo;</span></a>
+                    <a href="{{ url_for('main.category', slug=section.category.slug) }}">{{ section.category|desk_name }} <span class="ed-chevron" aria-hidden="true">&rsaquo;</span></a>
                 </h2>
             </div>
 
@@ -547,7 +547,7 @@
                             <div class="ed-meta-line">
                                 <span>{{ desk_lead.published_at|timeago }}</span>
                                 <span class="ed-meta-sep">|</span>
-                                <span>{{ desk_lead.get_reading_time() }}</span>
+                                <span>{{ desk_lead.get_reading_time()|reading_time_loc }}</span>
                             </div>
                         </div>
                     </a>
@@ -569,7 +569,7 @@
                                 <div class="ed-meta-line">
                                     <span>{{ article.published_at|timeago }}</span>
                                     <span class="ed-meta-sep">|</span>
-                                    <span>{{ article.get_reading_time() }}</span>
+                                    <span>{{ article.get_reading_time()|reading_time_loc }}</span>
                                 </div>
                             </div>
                         </a>
@@ -594,7 +594,7 @@
                         <div class="ed-meta-line">
                             <span>{{ desk_lead.published_at|timeago }}</span>
                             <span class="ed-meta-sep">|</span>
-                            <span>{{ desk_lead.get_reading_time() }}</span>
+                            <span>{{ desk_lead.get_reading_time()|reading_time_loc }}</span>
                         </div>
                     </div>
                 </a>
@@ -615,7 +615,7 @@
                     <div class="ed-band-head ed-band-head--matrix">
                         <h2 class="ed-matrix-title">
                             <a href="{{ url_for('main.category', slug=section.category.slug) }}">
-                                {{ section.category.name }}
+                                {{ section.category|desk_name }}
                                 <span class="ed-chevron" aria-hidden="true">&rsaquo;</span>
                             </a>
                         </h2>

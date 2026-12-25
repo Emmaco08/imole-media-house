@@ -34,26 +34,26 @@
 {% endblock %}
 {% block content %}
 <div class="page-prose">
-    <h1>Contact {{ site_name }}</h1>
-    <p>We welcome news tips, community reports in English or Yorùbá, press releases, reader feedback, corrections, and commercial partnerships for <strong>{{ site_domain }}</strong>.</p>
+    <h1>{{ (ui_t.contact_us ~ ' — ' ~ site_name) if ui_t.html_lang == 'yo' else ('Contact ' ~ site_name) }}</h1>
+    <p>{{ 'A ń gba àwọn ìròyìn agbègbè ní èdè Yorùbá tàbí Gẹ̀ẹ́sì, ìkéde àti ìbáṣepọ̀ ìpolówó fún ' if ui_t.html_lang == 'yo' else 'We welcome news tips, community reports in English or Yorùbá, press releases, reader feedback, corrections, and commercial partnerships for ' }}<strong>{{ site_domain }}</strong>.</p>
 
     <div class="psg-contact-cards">
         {% for phone in site_phones %}
         {%- set _tel = phone | replace(' ', '') | replace('-', '') -%}
         <a href="tel:{{ _tel }}" class="psg-contact-card">
-            <span class="psg-contact-card-label">{{ 'Primary Hotline' if loop.first else ('Editorial Line' if loop.index == 2 else 'Broadcast Desk') }}</span>
+            <span class="psg-contact-card-label">{{ ui_t.hotline if loop.first else (ui_t.newsroom if loop.index == 2 else ui_t.desk) }}</span>
             <span class="psg-contact-card-val">{{ phone }}</span>
         </a>
         {% endfor %}
         <a href="mailto:{{ site_email }}" class="psg-contact-card">
-            <span class="psg-contact-card-label">Official Email</span>
+            <span class="psg-contact-card-label">{{ ui_t.email }}</span>
             <span class="psg-contact-card-val">{{ site_email }}</span>
         </a>
     </div>
 
     {% if site_bureaus %}
-    <h2>Our Newsroom Bureaus</h2>
-    <p>{{ site_name }} operates across Oyo and Osun States, covering Nigeria and the world via <a href="{{ site_url }}">{{ site_domain }}</a>.</p>
+    <h2>{{ ui_t.bureaus }}</h2>
+    <p>{{ site_name }} {{ 'ń ṣiṣẹ́ káàkiri Ìpínlẹ̀ Ọ̀yọ́ àti Ọ̀ṣun, ó sì ń gbé ìròyìn Nàìjíríà àti àgbáyé jáde lórí ' if ui_t.html_lang == 'yo' else 'operates across Oyo and Osun States, covering Nigeria and the world via ' }}<a href="{{ site_url }}">{{ site_domain }}</a>.</p>
     <div class="imole-bureaus-grid">
         {% for bureau in site_bureaus %}
         <div class="imole-bureau-card">

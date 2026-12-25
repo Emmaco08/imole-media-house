@@ -18,7 +18,7 @@
         </div>
         <div class="bbc-sr-copy">
             {% if article.is_active_breaking %}
-            <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+            <span class="bbc-breaking-badge bbc-breaking-badge--sm">{{ ui_t.breaking }}</span>
             {% endif %}
             <h2 class="bbc-sr-headline">{{ article.title }}</h2>
             {% set _excerpt = article.get_excerpt(165) %}

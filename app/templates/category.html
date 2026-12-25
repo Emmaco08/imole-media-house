@@ -76,28 +76,29 @@
             {% if _is_topic and parent_category %}
             <div class="bbc-topic-eyebrow">
                 <a href="{{ url_for('main.category', slug=parent_category.slug) }}" class="bbc-topic-parent-link">
-                    {{ parent_category.name }}
+                    {{ parent_category|desk_name }}
                 </a>
                 <span class="bbc-topic-sep" aria-hidden="true">&rsaquo;</span>
-                <span class="bbc-topic-tag">Topic</span>
+                <span class="bbc-topic-tag">{{ 'Kókó' if ui_t.html_lang == 'yo' else 'Topic' }}</span>
             </div>
             {% endif %}
             <h1 class="bbc-sec-title {% if not _is_topic and category.slug|lower == 'news' %}bbc-sec-title--news{% endif %}">
-                {% if not _is_topic and category.slug|lower == 'news' %}NEWS{% else %}{{ category.name }}{% endif %}
+                {% if not _is_topic and category.slug|lower == 'news' %}{{ (category|desk_name)|upper }}{% else %}{{ category.name if _is_topic else (category|desk_name) }}{% endif %}
             </h1>
-            {% if category.description %}
-            <p class="bbc-topic-desc">{{ category.description }}</p>
+            {% set _display_desc = category.description if _is_topic else (category|desk_desc) %}
+            {% if _display_desc %}
+            <p class="bbc-topic-desc">{{ _display_desc }}</p>
             {% endif %}
         </div>
 
         {% if _subtopics %}
-        <nav class="bbc-sec-subnav" aria-label="{{ _parent.name }} topics">
+        <nav class="bbc-sec-subnav" aria-label="{{ _parent|desk_name }} topics">
             <div class="bbc-sec-subnav-inner">
                 {% if _parent %}
                 <a href="{{ url_for('main.category', slug=_parent.slug) }}"
                    class="bbc-sec-subnav-link {% if not _is_topic %}is-active{% if _parent.slug|lower == 'news' %} is-active--news{% endif %}{% endif %}"
                    {% if not _is_topic %}aria-current="page"{% endif %}>
-                    All {{ _parent.name }}
+                    {{ ui_t.all_prefix }} {{ _parent|desk_name }}
                 </a>
                 {% endif %}
                 {% for sub in _subtopics %}
@@ -118,13 +119,13 @@
 
         <!-- 2. EXACT BBC ASYMMETRIC 1:2:1 CATEGORY HERO (Page 1, Borderless Editorial Grid) -->
         {% if lead %}
-        <section class="bbc-cat-hero" aria-label="Top {{ category.name }} stories">
+        <section class="bbc-cat-hero" aria-label="Top {{ category|desk_name }} stories">
 
             <!-- Left Column (1fr): Lead Headline, Summary & Timestamp | Desk -->
             <div class="bbc-cat-hero-text">
                 <a href="{{ url_for('main.article', slug=lead.slug) }}" class="bbc-cat-lead-link">
                     {% if lead.is_active_breaking %}
-                    <span class="bbc-breaking-badge">Breaking</span>
+                    <span class="bbc-breaking-badge">{{ ui_t.breaking }}</span>
                     {% endif %}
                     <h2 class="bbc-cat-lead-title">
                         {{ lead.title }}
@@ -133,7 +134,7 @@
                     <div class="bbc-meta-line">
                         <time>{{ lead.published_at|timeago }}</time>
                         <span class="bbc-meta-pipe" aria-hidden="true">|</span>
-                        <span>{{ lead.category.name if lead.category else category.name }}</span>
+                        <span>{{ (lead.category|desk_name) if lead.category else (category.name if _is_topic else (category|desk_name)) }}</span>
                     </div>
                 </a>
             </div>
@@ -170,7 +171,7 @@
                         </div>
                         <div class="bbc-cat-side-copy">
                             {% if art.is_active_breaking %}
-                            <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+                            <span class="bbc-breaking-badge bbc-breaking-badge--sm">{{ ui_t.breaking }}</span>
                             {% endif %}
                             <h3 class="bbc-cat-side-title">{{ art.title }}</h3>
                             {% if loop.first %}
@@ -179,7 +180,7 @@
                             <div class="bbc-meta-line">
                                 <time>{{ art.published_at|timeago }}</time>
                                 <span class="bbc-meta-pipe" aria-hidden="true">|</span>
-                                <span>{{ art.category.name if art.category else category.name }}</span>
+                                <span>{{ (art.category|desk_name) if art.category else (category.name if _is_topic else (category|desk_name)) }}</span>
                             </div>
                         </div>
                     </a>
@@ -192,7 +193,7 @@
 
         <!-- 3. EXACT BBC 4-COLUMN BORDERLESS STORY GRID (Page 1) -->
         {% if grid_four %}
-        <section class="bbc-cat-grid4-wrap" aria-label="Featured {{ category.name }} reports">
+        <section class="bbc-cat-grid4-wrap" aria-label="Featured {{ category|desk_name }} reports">
             <div class="bbc-cat-grid4">
                 {% for art in grid_four %}
                 <article class="bbc-cat-card">
@@ -209,14 +210,14 @@
                         </div>
                         <div class="bbc-cat-card-body">
                             {% if art.is_active_breaking %}
-                            <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+                            <span class="bbc-breaking-badge bbc-breaking-badge--sm">{{ ui_t.breaking }}</span>
                             {% endif %}
                             <h3 class="bbc-cat-card-title">{{ art.title }}</h3>
                             <p class="bbc-cat-card-summary">{{ art.get_excerpt(120) | safe }}</p>
                             <div class="bbc-meta-line">
                                 <time>{{ art.published_at|timeago }}</time>
                                 <span class="bbc-meta-pipe" aria-hidden="true">|</span>
-                                <span>{{ art.category.name if art.category else category.name }}</span>
+                                <span>{{ (art.category|desk_name) if art.category else (category.name if _is_topic else (category|desk_name)) }}</span>
                             </div>
                         </div>
                     </a>
@@ -233,9 +234,9 @@
 
         <!-- 4. EXACT BBC HORIZONTAL "LATEST" FEED (Left Timestamp | Middle Headline & Summary | Right 16:9 Photo) -->
         {% if latest_feed %}
-        <section class="bbc-cat-latest" aria-label="Latest {{ category.name }} stories">
+        <section class="bbc-cat-latest" aria-label="{{ ui_t.latest }} {{ category|desk_name }}">
             <div class="bbc-sec-rule-head">
-                <h2 class="bbc-sec-rule-title">Latest in {{ category.name }}</h2>
+                <h2 class="bbc-sec-rule-title">{{ ui_t.latest }} · {{ category.name if _is_topic else (category|desk_name) }}</h2>
             </div>
             <div class="bbc-feed-list" id="category-grid">
                 {% include 'partials/category_grid_items.html' with context %}
@@ -253,7 +254,7 @@
              data-next-url="{{ next_partial_url }}">
             <div class="bbc-infinite-loader" hidden aria-hidden="true"><span></span><span></span></div>
             <noscript>
-                <a class="bbc-noscript-next" href="{{ next_page_url }}">Next page &rsaquo;</a>
+                <a class="bbc-noscript-next" href="{{ next_page_url }}">{{ ui_t.next_story }} &rsaquo;</a>
             </noscript>
         </div>
         {% endif %}
@@ -261,9 +262,9 @@
         <!-- Empty State -->
         {% if not lead and not latest_feed %}
         <div class="bbc-empty-desk">
-            <h2>No stories in {{ category.name }} yet</h2>
-            <p>Check back shortly for fresh {{ category.name.lower() }} coverage from {{ site_name }}.</p>
-            <a href="{{ url_for('main.index') }}" class="bbc-btn-solid">Return to Home</a>
+            <h2>{{ 'Kò sí ìròyìn ní ' ~ (category|desk_name) ~ ' síbẹ̀' if ui_t.html_lang == 'yo' else ('No stories in ' ~ category.name ~ ' yet') }}</h2>
+            <p>{{ 'Padà wá láìpẹ́ fún àwọn ìròyìn tuntun láti ' ~ site_name ~ '.' if ui_t.html_lang == 'yo' else ('Check back shortly for fresh ' ~ category.name.lower() ~ ' coverage from ' ~ site_name ~ '.') }}</p>
+            <a href="{{ url_for('main.index') }}" class="bbc-btn-solid">{{ ui_t.home }}</a>
         </div>
         {% endif %}
 

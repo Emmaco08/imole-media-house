@@ -21,10 +21,13 @@ def _card_load_opts():
     )
 
 
-def format_bbc_search_date(dt) -> str:
-    """Format timestamp to match BBC Search ('12 mins ago', '4 hrs ago', '2 days ago', '10 Dec 2026')."""
+def format_bbc_search_date(dt, lang_mode: str = 'normal') -> str:
+    """Format timestamp to match BBC Search ('12 mins ago', '4 hrs ago', '2 days ago', '10 Dec 2026') with Yorùbá support."""
     if dt is None:
         return ''
+    from app.utils.i18n import format_timeago_localized, normalize_site_language_mode
+    if normalize_site_language_mode(lang_mode) == 'yoruba':
+        return format_timeago_localized(dt, 'yoruba')
     now = datetime.now(timezone.utc)
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=timezone.utc)
@@ -83,19 +86,26 @@ def get_latest_search_slice(limit: int = 9, offset: int = 0, lang_mode: str = 'n
     return rows[:limit], has_more
 
 
-def _token_match_clause(token: str):
+def _token_match_clause(token: str, translation_model=None):
     pat = f'%{token}%'
-    return or_(
+    clauses = [
         Article.title.ilike(pat),
         Article.subtitle.ilike(pat),
         Article.searchable_text.ilike(pat),
         Article.ai_summary.ilike(pat),
         cast(Article.ai_tags, String).ilike(pat),
         Category.name.ilike(pat),
-    )
+    ]
+    if translation_model is not None:
+        clauses.extend([
+            translation_model.title.ilike(pat),
+            translation_model.subtitle.ilike(pat),
+            translation_model.ai_summary.ilike(pat),
+        ])
+    return or_(*clauses)
 
 
-def _build_search_relevance(cleaned: str, tokens: list[str]):
+def _build_search_relevance(cleaned: str, tokens: list[str], translation_model=None):
     phrase_pat = f'%{cleaned}%'
     score_terms = [
         case((Article.title.ilike(phrase_pat), 100), else_=0),
@@ -103,12 +113,20 @@ def _build_search_relevance(cleaned: str, tokens: list[str]):
         case((Article.ai_summary.ilike(phrase_pat), 20), else_=0),
         case((Category.name.ilike(phrase_pat), 18), else_=0),
     ]
+    if translation_model is not None:
+        score_terms.extend([
+            case((translation_model.title.ilike(phrase_pat), 100), else_=0),
+            case((translation_model.subtitle.ilike(phrase_pat), 30), else_=0),
+            case((translation_model.ai_summary.ilike(phrase_pat), 20), else_=0),
+        ])
     if len(tokens) > 1:
         score_terms.append(
             case((and_(*[Article.title.ilike(f'%{tok}%') for tok in tokens]), 55), else_=0)
         )
         for tok in tokens:
             score_terms.append(case((Article.title.ilike(f'%{tok}%'), 12), else_=0))
+            if translation_model is not None:
+                score_terms.append(case((translation_model.title.ilike(f'%{tok}%'), 12), else_=0))
 
     relevance = score_terms[0]
     for expr in score_terms[1:]:
@@ -118,7 +136,7 @@ def _build_search_relevance(cleaned: str, tokens: list[str]):
 
 def _prepare_search_tokens(query: str):
     cleaned = re.sub(r'\s+', ' ', query.strip())
-    raw_tokens = re.findall(r"[A-Za-z0-9']{2,}", cleaned)
+    raw_tokens = re.findall(r"[^\W_]{2,}", cleaned, flags=re.UNICODE)
     meaningful = [t for t in raw_tokens if t.lower() not in _SEARCH_STOPWORDS]
     tokens = (meaningful or raw_tokens)[:6]
     return cleaned, tokens
@@ -127,26 +145,38 @@ def _prepare_search_tokens(query: str):
 def search_articles_slice(query: str, limit: int = 9, offset: int = 0, lang_mode: str = 'normal') -> tuple[list, bool]:
     """
     Zero-COUNT(*) BBC-grade multi-word search slice using LIMIT+1 for fast infinite scroll
-    with minimal PostgreSQL load.
+    with minimal PostgreSQL load (searches both English originals and cached Yorùbá translations).
     """
-    from app.utils.i18n import apply_language_filter
+    from app.utils.i18n import apply_language_filter, normalize_site_language_mode
 
     if not query or len(query.strip()) < 2:
         return [], False
 
     cleaned, tokens = _prepare_search_tokens(query)
+    mode = normalize_site_language_mode(lang_mode)
+    tr_model = None
     base = (
         Article.query
         .outerjoin(Category, Article.category_id == Category.id)
         .filter(Article.status == 'published')
         .filter(Article.published_at.isnot(None))
     )
-    base = apply_language_filter(base, Article, lang_mode)
+    if mode == 'yoruba':
+        try:
+            from app.models.translation import ArticleTranslation
+            base = base.outerjoin(
+                ArticleTranslation,
+                and_(ArticleTranslation.article_id == Article.id, ArticleTranslation.language == 'yo'),
+            )
+            tr_model = ArticleTranslation
+        except Exception:
+            tr_model = None
+    base = apply_language_filter(base, Article, mode)
 
     if len(tokens) > 1:
-        strict_q = base.filter(and_(*[_token_match_clause(tok) for tok in tokens]))
+        strict_q = base.filter(and_(*[_token_match_clause(tok, tr_model) for tok in tokens]))
         if offset == 0:
-            relevance = _build_search_relevance(cleaned, tokens)
+            relevance = _build_search_relevance(cleaned, tokens, tr_model)
             rows = (
                 strict_q.options(*_card_load_opts())
                 .order_by(relevance.desc(), Article.published_at.desc(), Article.id.desc())
@@ -155,24 +185,15 @@ def search_articles_slice(query: str, limit: int = 9, offset: int = 0, lang_mode
             )
             if rows:
                 return rows[:limit], len(rows) > limit
-            filtered = base.filter(or_(*[_token_match_clause(tok) for tok in tokens]))
+            filtered = base.filter(or_(*[_token_match_clause(tok, tr_model) for tok in tokens]))
         else:
             has_strict = strict_q.with_entities(Article.id).limit(1).first() is not None
-            filtered = strict_q if has_strict else base.filter(or_(*[_token_match_clause(tok) for tok in tokens]))
+            filtered = strict_q if has_strict else base.filter(or_(*[_token_match_clause(tok, tr_model) for tok in tokens]))
     else:
-        single_pat = f'%{tokens[0] if tokens else cleaned}%'
-        filtered = base.filter(
-            or_(
-                Article.title.ilike(single_pat),
-                Article.subtitle.ilike(single_pat),
-                Article.searchable_text.ilike(single_pat),
-                Article.ai_summary.ilike(single_pat),
-                cast(Article.ai_tags, String).ilike(single_pat),
-                Category.name.ilike(single_pat),
-            )
-        )
+        tok = tokens[0] if tokens else cleaned
+        filtered = base.filter(_token_match_clause(tok, tr_model))
 
-    relevance = _build_search_relevance(cleaned, tokens)
+    relevance = _build_search_relevance(cleaned, tokens, tr_model)
     rows = (
         filtered
         .options(*_card_load_opts())

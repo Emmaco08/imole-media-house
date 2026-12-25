@@ -5870,21 +5870,42 @@ html[data-theme="dark"] .bbc-success-ring { background: #FFFFFF; border-color: #
     max-width: 66px;
 }
 
-/* Compact Side / Wire / Ranked Thumbnails — subtle micro circular logo */
+/* Compact Side / Wire / Ranked / Category-Side / Feed / Search Thumbnails — crisp micro circular logo */
 :is(
     .ed-wire-thumb,
     .ed-ranked-thumb,
     .ed-mini-thumb,
     .ed-matrix-mini-thumb,
     .bbc-inline-related-thumb,
-    .bbc-liverpool-thumb
+    .bbc-liverpool-thumb,
+    .bbc-cat-side-item--compact .bbc-cat-side-thumb,
+    .bbc-feed-thumb,
+    .bbc-sr-thumb,
+    .ed-compact-media
 ):has(img):not(:has(img[data-psg-cover="embedded"]))::after {
-    left: 3px;
-    bottom: 3px;
-    width: 18px;
-    min-width: 16px;
-    max-width: 18px;
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(244, 206, 20, 0.6);
+    left: 5px;
+    bottom: 5px;
+    width: 20px;
+    min-width: 18px;
+    max-width: 22px;
+    box-shadow: 0 1px 5px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(244, 206, 20, 0.65);
+}
+
+@media (max-width: 719px) {
+    :is(
+        .ed-bbc-side-media,
+        .bbc-cat-side-thumb,
+        .imole-yoruba-card-media,
+        .ed-card-media,
+        .bbc-cat-card-thumb
+    ):has(img):not(:has(img[data-psg-cover="embedded"]))::after {
+        left: 6px;
+        bottom: 6px;
+        width: 22px;
+        min-width: 20px;
+        max-width: 24px;
+        box-shadow: 0 1px 6px rgba(0, 0, 0, 0.48), 0 0 0 1.2px rgba(244, 206, 20, 0.68);
+    }
 }
 
 /* ==========================================================================

@@ -3645,6 +3645,8 @@ def translate_draft_to_yoruba(
     title: str,
     subtitle: str = "",
     blocks: list | None = None,
+    summary: str = "",
+    bullets: list | None = None,
     api_key: str = "",
     model_id: str = "",
 ) -> dict:
@@ -3653,7 +3655,7 @@ def translate_draft_to_yoruba(
     if not (title or "").strip() and not clean_blocks:
         return {"ok": False, "error": "Enter a headline or story body before translating to Yorùbá."}
 
-    # Build a quick executive summary & 3 bullets from the draft before translating so Kókó Ìròyìn is populated too
+    # Build a quick executive summary & 3 bullets from the draft if not already supplied
     draft_glance = build_clean_at_a_glance(
         headline=title,
         subtitle=subtitle,
@@ -3662,8 +3664,8 @@ def translate_draft_to_yoruba(
     en_doc = {
         "title": (title or "").strip(),
         "subtitle": (subtitle or "").strip(),
-        "summary": draft_glance.get("summary") or "",
-        "bullets": draft_glance.get("bullets") or [],
+        "summary": (summary or "").strip() or (draft_glance.get("summary") or ""),
+        "bullets": [str(x).strip() for x in (bullets or []) if str(x).strip()] or (draft_glance.get("bullets") or []),
         "blocks": clean_blocks[:40],
         "tags": [],
     }
@@ -4265,6 +4267,12 @@ def _persist_generated_story(
         from app.utils.seo_helper import ping_indexnow_for_article
         ttl_invalidate("breaking_strip")
         ping_indexnow_for_article(article.slug)
+        if article_lang != "yo" and (settings.get("site_language_mode") or "").strip().lower() == "yoruba":
+            try:
+                from app.utils.translator import translate_article_to_yoruba
+                translate_article_to_yoruba(article, commit=True)
+            except Exception:
+                pass
 
     return {
         "id": article.id,

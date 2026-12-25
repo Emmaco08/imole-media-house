@@ -139,7 +139,7 @@ class SiteSetting(db.Model):
                 pass
             return merged
 
-        return dict(ttl_get_or_set('site_settings', 180.0, _load))
+        return dict(ttl_get_or_set('site_settings', 15.0, _load))
 
     @classmethod
     def set_many(cls, updates: dict):

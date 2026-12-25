@@ -89,7 +89,7 @@ def create_app(config_name=None):
     # Skip expensive DDL / pg_catalog schema inspection on Vercel serverless cold starts
     # (production Supabase schema is already initialized; still runs in local dev and tests).
     with app.app_context():
-        from app.models import user, article, category, media, revision, ad, comment, like, bookmark, view, activity, setting, ai_news, auth_otp, studio
+        from app.models import user, article, category, media, revision, ad, comment, like, bookmark, view, activity, setting, ai_news, auth_otp, studio, translation
         from sqlalchemy.orm import configure_mappers
         try:
             configure_mappers()
@@ -164,13 +164,13 @@ def create_app(config_name=None):
             release_due_articles(force=request.blueprint == 'admin')
 
     _CDN_CACHE_RULES = {
-        'main.index': ('public, max-age=0, must-revalidate', 'public, s-maxage=180, stale-while-revalidate=900', 'public, s-maxage=180, stale-while-revalidate=900'),
-        'main.category': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=1800', 'public, s-maxage=300, stale-while-revalidate=1800'),
-        'main.topic': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=1800', 'public, s-maxage=300, stale-while-revalidate=1800'),
-        'main.author': ('public, max-age=0, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=3600', 'public, s-maxage=600, stale-while-revalidate=3600'),
-        'main.article': ('public, max-age=0, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=3600', 'public, s-maxage=600, stale-while-revalidate=3600'),
-        'main.search': ('public, max-age=0, must-revalidate', 'public, s-maxage=120, stale-while-revalidate=600', 'public, s-maxage=120, stale-while-revalidate=600'),
-        'main.audio': ('public, max-age=0, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=1800', 'public, s-maxage=300, stale-while-revalidate=1800'),
+        'main.index': ('public, max-age=0, must-revalidate', 'public, s-maxage=30, stale-while-revalidate=30', 'public, s-maxage=30, stale-while-revalidate=30'),
+        'main.category': ('public, max-age=0, must-revalidate', 'public, s-maxage=30, stale-while-revalidate=30', 'public, s-maxage=30, stale-while-revalidate=30'),
+        'main.topic': ('public, max-age=0, must-revalidate', 'public, s-maxage=30, stale-while-revalidate=30', 'public, s-maxage=30, stale-while-revalidate=30'),
+        'main.author': ('public, max-age=0, must-revalidate', 'public, s-maxage=45, stale-while-revalidate=45', 'public, s-maxage=45, stale-while-revalidate=45'),
+        'main.article': ('public, max-age=0, must-revalidate', 'public, s-maxage=45, stale-while-revalidate=45', 'public, s-maxage=45, stale-while-revalidate=45'),
+        'main.search': ('public, max-age=0, must-revalidate', 'public, s-maxage=30, stale-while-revalidate=30', 'public, s-maxage=30, stale-while-revalidate=30'),
+        'main.audio': ('public, max-age=0, must-revalidate', 'public, s-maxage=30, stale-while-revalidate=30', 'public, s-maxage=30, stale-while-revalidate=30'),
         'api.search_suggest': ('public, max-age=30, must-revalidate', 'public, s-maxage=120, stale-while-revalidate=600', 'public, s-maxage=120, stale-while-revalidate=600'),
         'api.get_comments': ('public, max-age=15, must-revalidate', 'public, s-maxage=60, stale-while-revalidate=300', 'public, s-maxage=60, stale-while-revalidate=300'),
         'api.api_audio_article': ('public, max-age=300, must-revalidate', 'public, s-maxage=1800, stale-while-revalidate=7200', 'public, s-maxage=1800, stale-while-revalidate=7200'),
@@ -319,20 +319,26 @@ def create_app(config_name=None):
         from app.utils.r2_helper import is_r2_configured
         from app.utils.ttl_cache import ttl_get_or_set
 
-        # Lightweight ?partial=1 infinite-scroll fragment renders need zero global shell DB queries!
+        # Lightweight ?partial=1 infinite-scroll fragment renders need zero heavy global shell DB queries!
         if request.args.get('partial') == '1':
+            from flask import g
+            p_settings = SiteSetting.get_all()
+            p_lang = resolve_effective_language_mode(p_settings, request)
+            g.imole_lang_mode = p_lang
             return {
                 'site_name': app.config['SITE_NAME'],
                 'categories': [],
                 'breaking': [],
-                'site_language_mode': 'normal',
-                'ui_t': get_ui_strings('normal'),
+                'site_language_mode': p_lang,
+                'ui_t': get_ui_strings(p_lang),
             }
 
+        from flask import g
         now = datetime.now(timezone.utc)
         settings = SiteSetting.get_all()
         admin_lang_mode = normalize_site_language_mode(settings.get('site_language_mode', 'normal'))
         lang_mode = resolve_effective_language_mode(settings, request)
+        g.imole_lang_mode = lang_mode
         ui_t = get_ui_strings(lang_mode)
 
         def _load_breaking():
@@ -379,8 +385,29 @@ def create_app(config_name=None):
         if lang_mode == 'english':
             breaking = [b for b in raw_breaking if (getattr(b, 'language', 'en') or 'en') != 'yo'][:5]
         elif lang_mode == 'yoruba':
-            yo_b = [b for b in raw_breaking if (getattr(b, 'language', 'en') or 'en') == 'yo']
-            breaking = (yo_b or raw_breaking)[:5]
+            localized_breaking = []
+            en_ids = [b.id for b in raw_breaking if (getattr(b, 'language', 'en') or 'en') != 'yo']
+            tr_map = {}
+            if en_ids:
+                try:
+                    from app.models.translation import ArticleTranslation
+                    tr_rows = (
+                        ArticleTranslation.query
+                        .with_entities(ArticleTranslation.article_id, ArticleTranslation.title)
+                        .filter(ArticleTranslation.language == 'yo', ArticleTranslation.article_id.in_(en_ids))
+                        .all()
+                    )
+                    tr_map = {aid: t for aid, t in tr_rows if t}
+                except Exception:
+                    tr_map = {}
+            for b in raw_breaking:
+                if (getattr(b, 'language', 'en') or 'en') == 'yo':
+                    localized_breaking.append(b)
+                elif b.id in tr_map:
+                    localized_breaking.append(SimpleNamespace(
+                        id=b.id, slug=b.slug, title=tr_map[b.id], featured_image=b.featured_image, language='yo'
+                    ))
+            breaking = (localized_breaking or raw_breaking)[:5]
         else:
             breaking = raw_breaking[:5]
 
@@ -388,13 +415,14 @@ def create_app(config_name=None):
         if lang_mode == 'english':
             cats = [c for c in raw_cats if (c.slug or '').lower() != 'yoruba']
         elif lang_mode == 'yoruba':
+            from app.utils.i18n import localize_desk_description
             cats = [
                 SimpleNamespace(
                     id=c.id,
                     name=localize_desk_name(c.slug, c.name, 'yoruba'),
                     slug=c.slug,
                     sort_order=c.sort_order,
-                    description=c.description,
+                    description=localize_desk_description(c.slug, c.description or '', 'yoruba'),
                 )
                 for c in raw_cats
             ]
@@ -429,13 +457,22 @@ def create_app(config_name=None):
         office_1 = (settings.get('office_address') or 'IMOLE MEDIA HOUSE, Tanimola, Sabo Area, Okeanu Road, Ogbomoso, Oyo State').strip()
         office_2 = (settings.get('office_address_2') or 'Sacred C&S Secretariat, Ashi Road, Orita Basorun, Ibadan, Oyo State').strip()
         office_3 = (settings.get('office_address_3') or 'Adjacent Idiape Baptist Church, Ejigbo, Osun State').strip()
-        site_bureaus = [
-            b for b in (
-                {'label': 'Ogbomoso Headquarters (Oyo State)', 'short': 'Ogbomoso HQ', 'address': office_1},
-                {'label': 'Ibadan Bureau (Oyo State)', 'short': 'Ibadan Bureau', 'address': office_2},
-                {'label': 'Ejigbo Bureau (Osun State)', 'short': 'Ejigbo Bureau', 'address': office_3},
-            ) if b['address']
-        ]
+        if lang_mode == 'yoruba':
+            site_bureaus = [
+                b for b in (
+                    {'label': 'Olú-Ilé Ìròyìn Ògbómọ̀ṣọ́ (Ìpínlẹ̀ Ọ̀yọ́)', 'short': 'Olú-Ilé Ògbómọ̀ṣọ́', 'address': office_1},
+                    {'label': 'Ọ́fíìsì Ìbàdàn (Ìpínlẹ̀ Ọ̀yọ́)', 'short': 'Ọ́fíìsì Ìbàdàn', 'address': office_2},
+                    {'label': 'Ọ́fíìsì Èjìgbò (Ìpínlẹ̀ Ọ̀ṣun)', 'short': 'Ọ́fíìsì Èjìgbò', 'address': office_3},
+                ) if b['address']
+            ]
+        else:
+            site_bureaus = [
+                b for b in (
+                    {'label': 'Ogbomoso Headquarters (Oyo State)', 'short': 'Ogbomoso HQ', 'address': office_1},
+                    {'label': 'Ibadan Bureau (Oyo State)', 'short': 'Ibadan Bureau', 'address': office_2},
+                    {'label': 'Ejigbo Bureau (Osun State)', 'short': 'Ejigbo Bureau', 'address': office_3},
+                ) if b['address']
+            ]
 
         return {
             'site_settings': settings,
@@ -486,12 +523,19 @@ def create_app(config_name=None):
             'subscribe_popup_enabled': settings.get('subscribe_popup_enabled', '1') == '1',
             'audio_voices': VOICE_CATALOG,
             'audio_default_voice': DEFAULT_VOICE_ID,
-            'section_subtopics_fn': _get_subtopics_for_category,
-            'homepage_topics': _HOMEPAGE_EXPLORE_TOPICS,
+            'section_subtopics_fn': lambda slug: _get_subtopics_for_category(slug, lang_mode),
+            'homepage_topics': _get_homepage_explore_topics(lang_mode),
         }
 
     # Template filters
+    from flask import g as _flask_g
     from app.utils.helpers import format_datetime, time_ago, make_excerpt, strip_html, reading_time
+    from app.utils.i18n import (
+        format_reading_time_localized,
+        format_timeago_localized,
+        localize_desk_description,
+        localize_desk_name,
+    )
     from app.utils.seo_helper import format_iso_utc
     from app.utils.audio_narrator import (
         VOICE_CATALOG,
@@ -501,10 +545,29 @@ def create_app(config_name=None):
     )
     from app.utils.topics import (
         get_subtopics_for_category as _get_subtopics_for_category,
-        HOMEPAGE_EXPLORE_TOPICS as _HOMEPAGE_EXPLORE_TOPICS,
+        get_homepage_explore_topics as _get_homepage_explore_topics,
     )
+
+    def _active_lang():
+        return getattr(_flask_g, 'imole_lang_mode', 'normal')
+
+    def _desk_name_filter(val, slug=None):
+        if val is None:
+            return ''
+        if hasattr(val, 'slug') and hasattr(val, 'name'):
+            return localize_desk_name(val.slug, val.name, _active_lang())
+        return localize_desk_name(slug or str(val), str(val), _active_lang())
+
+    def _desk_desc_filter(cat):
+        if cat is None:
+            return ''
+        return localize_desk_description(getattr(cat, 'slug', ''), getattr(cat, 'description', '') or '', _active_lang())
+
     app.template_filter('datetime')(format_datetime)
-    app.template_filter('timeago')(time_ago)
+    app.template_filter('timeago')(lambda dt: format_timeago_localized(dt, _active_lang()))
+    app.template_filter('desk_name')(_desk_name_filter)
+    app.template_filter('desk_desc')(_desk_desc_filter)
+    app.template_filter('reading_time_loc')(lambda val: format_reading_time_localized(val, _active_lang()))
     app.template_filter('excerpt')(make_excerpt)
     app.template_filter('striptags')(strip_html)
     app.template_filter('reading_time')(reading_time)

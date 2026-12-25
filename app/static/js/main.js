@@ -12,10 +12,25 @@ document.addEventListener('DOMContentLoaded', function () {
     const date = document.querySelector('[data-edition-date]');
     if (date) {
         const now = new Date();
-        const zone = {timeZone:'Africa/Lagos'};
         date.dateTime = now.toISOString();
-        date.textContent = new Intl.DateTimeFormat(document.documentElement.lang === 'yo' ? 'yo-NG' : 'en-NG',
-            {...zone, weekday:'short', day:'numeric', month:'short', year:'numeric'}).format(now);
+        if (document.documentElement.lang === 'yo') {
+            const parts = new Intl.DateTimeFormat('en-US', {
+                timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'numeric', year: 'numeric'
+            }).formatToParts(now);
+            const map = {};
+            parts.forEach(p => { map[p.type] = p.value; });
+            const yoDays = { Sun: 'Àìkú', Mon: 'Ajé', Tue: 'Ìṣẹ́gun', Wed: 'Ọjọ́rú', Thu: 'Ọjọ́bọ̀', Fri: 'Ẹtì', Sat: 'Àbámẹ́ta' };
+            const yoMonths = {
+                1: 'Ṣẹ́rẹ́', 2: 'Èrèlé', 3: 'Ẹrẹ̀nà', 4: 'Ìgbé', 5: 'Ẹ̀bibi', 6: 'Òkúdu',
+                7: 'Agẹmọ', 8: 'Ògún', 9: 'Ọwẹ́wẹ̀', 10: 'Ọ̀wàrà', 11: 'Bélú', 12: 'Ọ̀pẹ'
+            };
+            const wd = yoDays[map.weekday] || map.weekday || '';
+            const mo = yoMonths[Number(map.month)] || '';
+            date.textContent = `${wd}, ${map.day || ''} ${mo} ${map.year || ''}`.trim();
+        } else {
+            date.textContent = new Intl.DateTimeFormat('en-NG',
+                { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(now);
+        }
     }
     const strip = document.querySelector('.imole-sections');
     const selected = strip?.querySelector('[aria-current]');

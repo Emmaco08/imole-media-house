@@ -234,7 +234,7 @@
                         <div class="bbc-drawer-sublist" {% if not is_cur %}hidden{% endif %}>
                             <a href="{{ url_for('main.category', slug=cat.slug) }}"
                                class="bbc-drawer-sublink bbc-drawer-sublink--all {% if is_cur and not _active_topic_slug %}is-active{% endif %}">
-                                All {{ cat.name }}
+                                {{ ui_t.all_prefix }} {{ cat.name }}
                             </a>
                             {% for sub in sub_list %}
                             <a href="{{ url_for('main.topic', topic_slug=sub.slug) }}"
@@ -258,9 +258,9 @@
 
             <!-- BBC Bottom Utility Links -->
             <div class="bbc-drawer-utilities">
-                <a href="{{ url_for('main.subscribe') }}" class="bbc-drawer-util">Newsletters &amp; Briefings</a>
-                <a href="{{ url_for('main.about_us') }}" class="bbc-drawer-util">About {{ site_name }}</a>
-                <a href="{{ url_for('main.advertise') }}" class="bbc-drawer-util">Advertise With Us</a>
+                <a href="{{ url_for('main.subscribe') }}" class="bbc-drawer-util">{{ ui_t.newsletters_briefings }}</a>
+                <a href="{{ url_for('main.about_us') }}" class="bbc-drawer-util">{{ ui_t.about_us }}</a>
+                <a href="{{ url_for('main.advertise') }}" class="bbc-drawer-util">{{ ui_t.advertise_with_us }}</a>
                 <a href="{{ url_for('main.contact') }}" class="bbc-drawer-util">{{ ui_t.contact_us }}</a>
             </div>
 
@@ -270,7 +270,7 @@
                     {% if current_user.is_staff %}
                     <a href="{{ url_for('admin.dashboard') }}" class="bbc-btn-solid bbc-btn-block">{{ ui_t.newsroom }}</a>
                     {% endif %}
-                    <a href="{{ url_for('account.dashboard') }}" class="bbc-btn-outline bbc-btn-block">My Account</a>
+                    <a href="{{ url_for('account.dashboard') }}" class="bbc-btn-outline bbc-btn-block">{{ ui_t.my_account }}</a>
                     <a href="{{ url_for('auth.logout') }}" class="bbc-btn-outline bbc-btn-block">{{ ui_t.sign_out }}</a>
                 {% else %}
                     <a href="{{ url_for('auth.register') }}" class="bbc-btn-solid bbc-btn-block">{{ ui_t.register }}</a>

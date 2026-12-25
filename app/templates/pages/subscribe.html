@@ -4,58 +4,58 @@
 {% block content %}
 <div class="psg-container briefing-page">
     <header class="briefing-header">
-        <p>{{ site_name }} newsletters &middot; Ìròyìn Akékàká</p>
+        <p>{{ ui_t.sub_page_kicker }}</p>
         {% if subscribed_success %}
-        <h1>You’re subscribed</h1>
+        <h1>{{ 'O ti forúkọsílẹ̀!' if ui_t.html_lang == 'yo' else 'You’re subscribed' }}</h1>
         <script>try { localStorage.setItem('psg_sub_popup_v1', JSON.stringify({subscribed:true, subscribedAt:Date.now()})) } catch {}</script>
-        <p>Briefings for your selected topics will go to <strong>{{ submitted_email }}</strong>.</p>
-        <a class="briefing-submit" href="{{ url_for('main.index') }}">Back to the front page</a>
+        <p>{{ 'Àwọn àkójọpọ̀ ìròyìn yóò máa dé sí ' if ui_t.html_lang == 'yo' else 'Briefings for your selected topics will go to ' }}<strong>{{ submitted_email }}</strong>.</p>
+        <a class="briefing-submit" href="{{ url_for('main.index') }}">{{ ui_t.home }}</a>
         {% else %}
-        <h1>Subscribe to our news briefings</h1>
-        <p>Get the latest Nigerian, Oyo &amp; Osun, Yorùbá, and global reporting delivered free to your inbox.</p>
+        <h1>{{ ui_t.sub_page_title }}</h1>
+        <p>{{ ui_t.sub_page_sub }}</p>
         {% endif %}
     </header>
 
     {% if not subscribed_success %}
     <div class="briefing-layout">
-        <form action="{{ url_for('main.subscribe') }}" method="post" class="briefing-form" aria-label="Subscribe to news briefings">
+        <form action="{{ url_for('main.subscribe') }}" method="post" class="briefing-form" aria-label="{{ ui_t.sub_page_title }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="briefing-fields">
-                <label for="page-sub-email">Email address
+                <label for="page-sub-email">{{ ui_t.auth_email_placeholder }}
                     <input id="page-sub-email" type="email" name="email" autocomplete="email" required maxlength="254"
                            value="{{ submitted_email or (current_user.email if current_user.is_authenticated else '') }}">
                 </label>
-                <label for="page-sub-name">First name <span>(optional)</span>
+                <label for="page-sub-name">{{ ui_t.auth_first_name }} <span>{{ ui_t.auth_optional }}</span>
                     <input id="page-sub-name" name="first_name" autocomplete="given-name" maxlength="80" value="{{ submitted_name }}">
                 </label>
             </div>
 
             <fieldset>
-                <legend>Choose your topics</legend>
+                <legend>{{ 'Yan àwọn kókó ìròyìn rẹ' if ui_t.html_lang == 'yo' else 'Choose your topics' }}</legend>
                 <div class="briefing-topics">
                     {% for slug, label in topic_labels.items() %}
                     <label>
                         <input type="checkbox" name="topics" value="{{ slug }}" {% if slug in selected_topics %}checked{% endif %}>
-                        <span>{{ label }}</span>
+                        <span>{{ slug|desk_name if ui_t.html_lang == 'yo' else label }}</span>
                     </label>
                     {% endfor %}
                 </div>
             </fieldset>
 
-            <button type="submit" class="briefing-submit">Subscribe for free</button>
-            <p class="briefing-privacy">Unsubscribe any time using the link in each email. <a href="{{ url_for('main.privacy_policy') }}">Privacy policy</a></p>
+            <button type="submit" class="briefing-submit">{{ ui_t.subscribe_free }}</button>
+            <p class="briefing-privacy">{{ 'O lè dáwọ́ dúró nígbàkígbà nínú ímeèlì kọ̀ọ̀kan.' if ui_t.html_lang == 'yo' else 'Unsubscribe any time using the link in each email.' }} <a href="{{ url_for('main.privacy_policy') }}">{{ ui_t.privacy_policy }}</a></p>
         </form>
 
         {% if top_preview %}
         <aside class="briefing-preview" aria-labelledby="briefing-preview-title">
-            <h2 id="briefing-preview-title">From the newsroom</h2>
+            <h2 id="briefing-preview-title">{{ ui_t.sub_from_newsroom }}</h2>
             {% if top_preview[0].featured_image %}
             <img src="{{ top_preview[0].featured_image }}" alt="{{ top_preview[0].featured_image_alt or '' }}" width="480" height="270" loading="lazy">
             {% endif %}
             <ul>
                 {% for story in top_preview %}
                 <li>
-                    <span>{{ story.category.name if story.category else 'News' }}</span>
+                    <span>{{ (story.category|desk_name) if story.category else ui_t.latest }}</span>
                     <a href="{{ url_for('main.article', slug=story.slug) }}">{{ story.title }}</a>
                 </li>
                 {% endfor %}

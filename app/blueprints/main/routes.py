@@ -128,23 +128,27 @@ def _get_most_read_articles(limit=6, exclude_ids=None, days=30, lang_mode='norma
     return ranked[:limit]
 
 
-def _briefing(articles):
+def _briefing(articles, lang_mode: str = 'normal'):
     from app.utils.audio_narrator import estimate_audio_duration, format_duration
-    from app.utils.helpers import time_ago
+    from app.utils.i18n import format_timeago_localized, localize_desk_name
 
     items = []
     for a in articles:
         full_sec = estimate_audio_duration(a, mode='full')
         brief_sec = estimate_audio_duration(a, mode='brief')
+        cat_label = (
+            localize_desk_name(a.category.slug, a.category.name, lang_mode)
+            if a.category else localize_desk_name('news', 'News', lang_mode)
+        )
         items.append({
             'id': a.id,
             'title': a.title,
             'summary': a.get_excerpt(190),
-            'category': a.category.name if a.category else 'News',
+            'category': cat_label,
             'category_slug': a.category.slug if a.category else 'news',
             'slug': a.slug,
             'image': a.featured_image or '',
-            'published_ago': time_ago(a.published_at or a.created_at),
+            'published_ago': format_timeago_localized(a.published_at or a.created_at, lang_mode),
             'duration_seconds': full_sec,
             'duration_label': format_duration(full_sec),
             'brief_seconds': brief_sec,
@@ -158,6 +162,7 @@ def audio():
     from app.models.setting import SiteSetting
     from app.utils.audio_narrator import format_duration
     from app.utils.i18n import apply_language_filter
+    from app.utils.translator import localize_articles_for_mode
 
     settings = SiteSetting.get_all()
     if settings.get('enable_audio_briefing', '1') != '1':
@@ -179,7 +184,8 @@ def audio():
     if not articles and lang_mode == 'yoruba':
         articles = (query.filter(Article.published_at <= datetime.now(timezone.utc))
                     .order_by(Article.published_at.desc(), Article.id.desc()).limit(18).all())
-    briefing_items = _briefing(articles)
+    articles = localize_articles_for_mode(articles, lang_mode)
+    briefing_items = _briefing(articles, lang_mode=lang_mode)
     total_full_sec = sum(it['duration_seconds'] for it in briefing_items)
     total_brief_sec = sum(it['brief_seconds'] for it in briefing_items)
 
@@ -249,24 +255,19 @@ def index():
     from app.utils.i18n import apply_language_filter, get_ui_strings
     from app.utils.search import get_smart_related_stories
     from app.utils.topics import CATEGORY_FALLBACK_KEYWORDS
+    from app.utils.translator import localize_articles_for_mode
 
     lang_mode = _current_lang_mode()
     ui_t = get_ui_strings(lang_mode)
 
-    def _base_q():
-        return apply_language_filter(
-            Article.query.options(*_card_opts()).filter(Article.status == 'published'),
-            Article,
-            lang_mode,
-        )
-
-    # Graceful safety: if admin switches to 'yoruba' on a fresh DB with 0 Yorùbá stories,
+    # Graceful safety: if admin switches to 'yoruba' on a fresh DB with 0 Yorùbá stories or translations,
     # fall back to unfiltered feed rather than rendering an empty front page.
     effective_filter_mode = lang_mode
     if lang_mode == 'yoruba':
-        has_yo = Article.query.with_entities(Article.id).filter(
-            Article.status == 'published',
-            Article.language == 'yo',
+        has_yo = apply_language_filter(
+            Article.query.with_entities(Article.id).filter(Article.status == 'published'),
+            Article,
+            'yoruba',
         ).limit(1).first() is not None
         if not has_yo:
             effective_filter_mode = 'normal'
@@ -343,7 +344,8 @@ def index():
         if effective_filter_mode == 'english':
             lead_related = [r for r in raw_related if (r.language or 'en') != 'yo'][:3]
         elif effective_filter_mode == 'yoruba':
-            lead_related = [r for r in raw_related if (r.language or 'en') == 'yo'][:3]
+            loc_rel = localize_articles_for_mode(raw_related, lang_mode)
+            lead_related = [r for r in loc_rel if (getattr(r, 'language', 'en') or 'en') == 'yo'][:3]
         else:
             lead_related = raw_related[:3]
         exclude.extend([a.id for a in lead_related])
@@ -421,10 +423,6 @@ def index():
         .all()
     )
     exclude.extend([a.id for a in latest_news])
-
-    # 7. Homepage Daily Podcast Show metadata (top 5 freshest/biggest stories for multi-story roundup podcast)
-    top_for_audio = (hero_top + wire_stories)[:5]
-    audio_briefing = _briefing(top_for_audio)
 
     # 8. "MUST READ & SPOTLIGHT" — Full-bleed dark #141414 BBC band (4 distinct Editor's Picks / high-interest stories)
     editors_picks = (
@@ -538,6 +536,41 @@ def index():
         if arts:
             category_sections.append({'category': cat, 'articles': arts})
 
+    # Batch-overlay cached Yorùbá translations in a single DB query when All Yorùbá mode is active
+    if lang_mode == 'yoruba':
+        all_home_refs = (
+            list(hero_top) + list(lead_related) + list(wire_stories) + list(most_read)
+            + list(only_from_psg) + list(latest_news) + list(editors_picks)
+            + list(spotlight_stories) + list(video_stories)
+            + [a for sec in category_sections for a in sec['articles']]
+        )
+        localized_map = {a.id: a for a in localize_articles_for_mode(all_home_refs, lang_mode)}
+
+        def _loc_seq(seq):
+            return [localized_map.get(a.id, a) for a in seq]
+
+        hero_top = _loc_seq(hero_top)
+        lead = hero_top[0] if hero_top else None
+        left_stories = hero_top[1:3] if len(hero_top) > 1 else []
+        lead_related = _loc_seq(lead_related)
+        wire_stories = _loc_seq(wire_stories)
+        most_read = _loc_seq(most_read)
+        hero_articles = list(hero_top) + list(wire_stories)
+        trending_stories = wire_stories[:4] if len(wire_stories) >= 4 else hero_top[:4]
+        only_from_psg = _loc_seq(only_from_psg)
+        latest_news = _loc_seq(latest_news)
+        editors_picks = _loc_seq(editors_picks)
+        spotlight_stories = _loc_seq(spotlight_stories)
+        video_stories = _loc_seq(video_stories)
+        for _vs in video_stories:
+            _vs._has_video_hint = True
+        for sec in category_sections:
+            sec['articles'] = _loc_seq(sec['articles'])
+
+    # 7. Homepage Daily Podcast Show metadata (top 5 freshest/biggest localized stories)
+    top_for_audio = (hero_top + wire_stories)[:5]
+    audio_briefing = _briefing(top_for_audio, lang_mode=lang_mode)
+
     matrix_sections = category_sections[:4]
     rest_sections = category_sections[4:]
     rich_rest = [s for s in rest_sections if len(s['articles']) >= 2]
@@ -572,8 +605,11 @@ def index():
 @main_bp.route('/article/<slug>')
 def article(slug):
     """Single article page (100% read-only & CDN-cacheable; human views tracked via async beacon)."""
+    from app.utils.i18n import apply_language_filter
     from app.utils.search import get_smart_related_stories
+    from app.utils.translator import localize_article_for_mode, localize_articles_for_mode
 
+    lang_mode = _current_lang_mode()
     article = (
         Article.query
         .options(joinedload(Article.category), joinedload(Article.author))
@@ -586,52 +622,60 @@ def article(slug):
         if not current_user.is_authenticated or not current_user.is_staff:
             abort(404)
 
-    # Smart topical matching — zero overlap between Mid-Story Related, After-Story Related, and More From PSG!
+    # Smart topical matching — zero overlap between Mid-Story Related, After-Story Related, and More From Imole!
     smart_related = get_smart_related_stories(article, limit=5, exclude_ids=[article.id])
     inline_related = smart_related[:2]
     after_related = smart_related[2:5]
     if len(after_related) < 3:
         used_rel = [article.id] + [a.id for a in inline_related] + [a.id for a in after_related]
-        after_related.extend(
-            Article.query
-            .options(*_card_opts())
+        after_q = apply_language_filter(
+            Article.query.options(*_card_opts())
             .filter(Article.status == 'published')
-            .filter(~Article.id.in_(used_rel))
-            .order_by(Article.published_at.desc(), Article.id.desc())
+            .filter(~Article.id.in_(used_rel)),
+            Article,
+            lang_mode,
+        )
+        after_related.extend(
+            after_q.order_by(Article.published_at.desc(), Article.id.desc())
             .limit(3 - len(after_related))
             .all()
         )
 
     used_below = [article.id] + [a.id for a in inline_related] + [a.id for a in after_related]
-    more_stories = (
-        Article.query
-        .options(*_card_opts())
+    more_q = apply_language_filter(
+        Article.query.options(*_card_opts())
         .filter(Article.status == 'published')
-        .filter(~Article.id.in_(used_below))
-        .order_by(Article.published_at.desc(), Article.id.desc())
-        .limit(5)
-        .all()
+        .filter(~Article.id.in_(used_below)),
+        Article,
+        lang_mode,
     )
-    most_read = _get_most_read_articles(limit=5, exclude_ids=[article.id])
+    more_stories = more_q.order_by(Article.published_at.desc(), Article.id.desc()).limit(5).all()
+    most_read = _get_most_read_articles(limit=5, exclude_ids=[article.id], lang_mode=lang_mode)
 
     prev_article = None
     next_article = None
     if article.published_at:
         prev_article = (
-            Article.query
-            .options(*_card_opts())
-            .filter(Article.status == 'published')
-            .filter(Article.published_at.isnot(None))
-            .filter(Article.published_at < article.published_at)
+            apply_language_filter(
+                Article.query.options(*_card_opts())
+                .filter(Article.status == 'published')
+                .filter(Article.published_at.isnot(None))
+                .filter(Article.published_at < article.published_at),
+                Article,
+                lang_mode,
+            )
             .order_by(Article.published_at.desc(), Article.id.desc())
             .first()
         )
         next_article = (
-            Article.query
-            .options(*_card_opts())
-            .filter(Article.status == 'published')
-            .filter(Article.published_at.isnot(None))
-            .filter(Article.published_at > article.published_at)
+            apply_language_filter(
+                Article.query.options(*_card_opts())
+                .filter(Article.status == 'published')
+                .filter(Article.published_at.isnot(None))
+                .filter(Article.published_at > article.published_at),
+                Article,
+                lang_mode,
+            )
             .order_by(Article.published_at.asc())
             .first()
         )
@@ -667,6 +711,27 @@ def article(slug):
     except Exception:
         linked_podcasts = []
 
+    if lang_mode == 'yoruba':
+        article = localize_article_for_mode(
+            article,
+            lang_mode,
+            translate_if_missing=(not current_app.config.get('TESTING')),
+        )
+        batch_rel = list(inline_related) + list(after_related) + list(more_stories) + list(most_read)
+        if prev_article is not None:
+            batch_rel.append(prev_article)
+        if next_article is not None:
+            batch_rel.append(next_article)
+        loc_map = {a.id: a for a in localize_articles_for_mode(batch_rel, lang_mode)}
+        inline_related = [loc_map.get(a.id, a) for a in inline_related]
+        after_related = [loc_map.get(a.id, a) for a in after_related]
+        more_stories = [loc_map.get(a.id, a) for a in more_stories]
+        most_read = [loc_map.get(a.id, a) for a in most_read]
+        if prev_article is not None:
+            prev_article = loc_map.get(prev_article.id, prev_article)
+        if next_article is not None:
+            next_article = loc_map.get(next_article.id, next_article)
+
     return render_template(
         'article.html',
         photo_credit_url=photo_credit_url,
@@ -684,9 +749,10 @@ def article(slug):
 @main_bp.route('/category/<slug>')
 def category(slug):
     """BBC-exact Category / Section page: 1:2:1 hero, 4-col grid, seamless zero-COUNT infinite feed."""
-    from sqlalchemy import cast, or_, Text
+    from sqlalchemy import case, cast, or_, Text
     from app.utils.i18n import apply_language_filter
     from app.utils.topics import CATEGORY_FALLBACK_KEYWORDS, get_subtopics_for_category
+    from app.utils.translator import localize_articles_for_mode
 
     category = Category.query.filter(Category.slug.ilike(slug)).first()
     if category is None and (slug or '').lower() == 'education':
@@ -713,12 +779,26 @@ def category(slug):
             .order_by(Article.published_at.desc(), Article.id.desc())
         )
     elif slug_l == 'yoruba':
-        articles_query = (
-            Article.query
-            .filter(Article.status == 'published')
-            .filter(or_(Article.category_id == category.id, Article.language == 'yo'))
-            .order_by(Article.published_at.desc(), Article.id.desc())
-        )
+        if lang_mode == 'yoruba':
+            articles_query = (
+                apply_language_filter(
+                    Article.query.filter(Article.status == 'published'),
+                    Article,
+                    'yoruba',
+                )
+                .order_by(
+                    case((Article.language == 'yo', 1), else_=0).desc(),
+                    Article.published_at.desc(),
+                    Article.id.desc(),
+                )
+            )
+        else:
+            articles_query = (
+                Article.query
+                .filter(Article.status == 'published')
+                .filter(or_(Article.category_id == category.id, Article.language == 'yo'))
+                .order_by(Article.published_at.desc(), Article.id.desc())
+            )
     else:
         articles_query = (
             Article.query
@@ -766,15 +846,17 @@ def category(slug):
     # Graceful fallback on empty Yorùbá sub-desk so no category page ever renders blank
     if not rows and page == 1 and lang_mode == 'yoruba' and slug_l != 'yoruba':
         rows = (
-            Article.query
-            .options(*_card_opts())
-            .filter(Article.status == 'published', Article.language == 'yo')
+            apply_language_filter(
+                Article.query.options(*_card_opts()).filter(Article.status == 'published'),
+                Article,
+                'yoruba',
+            )
             .order_by(Article.published_at.desc(), Article.id.desc())
             .limit(per_page + 1)
             .all()
         )
     has_more = len(rows) > per_page
-    articles = rows[:per_page]
+    articles = localize_articles_for_mode(rows[:per_page], lang_mode)
     next_partial_url = url_for('main.category', slug=category.slug, page=page + 1, partial=1) if has_more else ''
     next_page_url = url_for('main.category', slug=category.slug, page=page + 1) if has_more else ''
 
@@ -805,7 +887,7 @@ def category(slug):
         latest_feed = articles
         grid_articles = articles
 
-    section_subtopics = get_subtopics_for_category(category.slug)
+    section_subtopics = get_subtopics_for_category(category.slug, lang_mode)
 
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return render_template('partials/category_grid_items.html', articles=articles, category=category)
@@ -839,12 +921,13 @@ def topic(topic_slug):
         get_topic_by_slug,
         query_topic_slice,
     )
+    from app.utils.translator import localize_articles_for_mode
 
-    topic_obj = get_topic_by_slug(topic_slug)
+    lang_mode = _current_lang_mode()
+    topic_obj = get_topic_by_slug(topic_slug, lang_mode)
     if not topic_obj:
         abort(404)
 
-    lang_mode = _current_lang_mode()
     parent_cat = Category.query.filter(Category.slug.ilike(topic_obj['parent'])).first()
     page = max(1, request.args.get('page', 1, type=int))
     per_page = 14
@@ -864,6 +947,7 @@ def topic(topic_slug):
             per_page=per_page,
             lang_mode='normal',
         )
+    articles = localize_articles_for_mode(articles, lang_mode)
 
     topic_as_category = SimpleNamespace(
         name=topic_obj['name'],
@@ -896,7 +980,7 @@ def topic(topic_slug):
         grid_articles = articles
 
     parent_slug = parent_cat.slug if parent_cat else topic_obj['parent']
-    section_subtopics = get_subtopics_for_category(parent_slug)
+    section_subtopics = get_subtopics_for_category(parent_slug, lang_mode)
 
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return render_template('partials/category_grid_items.html', articles=articles, category=topic_as_category)
@@ -1113,6 +1197,7 @@ def sitemap():
 def search():
     """BBC-exact Search page (9 results/batch, live latest feed on empty query, seamless zero-COUNT infinite scroll)."""
     from app.utils.search import format_bbc_search_date, get_latest_search_slice, search_articles_slice
+    from app.utils.translator import localize_articles_for_mode
 
     lang_mode = _current_lang_mode()
     query = request.args.get('q', '').strip()
@@ -1132,6 +1217,10 @@ def search():
             if not fallback_articles and lang_mode == 'yoruba':
                 fallback_articles, _ = get_latest_search_slice(limit=6, offset=0, lang_mode='normal')
 
+    articles = localize_articles_for_mode(articles, lang_mode)
+    fallback_articles = localize_articles_for_mode(fallback_articles, lang_mode)
+    loc_search_date = lambda dt: format_bbc_search_date(dt, lang_mode)
+
     next_partial_url = (
         (url_for('main.search', q=query, page=page + 1, partial=1) if query else url_for('main.search', page=page + 1, partial=1))
         if has_more else ''
@@ -1145,7 +1234,7 @@ def search():
         html = render_template(
             'partials/search_result_items.html',
             articles=articles,
-            bbc_search_date=format_bbc_search_date,
+            bbc_search_date=loc_search_date,
         )
         return jsonify({
             'html': html,
@@ -1164,7 +1253,7 @@ def search():
         has_more=has_more,
         next_partial_url=next_partial_url,
         next_page_url=next_page_url,
-        bbc_search_date=format_bbc_search_date,
+        bbc_search_date=loc_search_date,
     )
 
 
@@ -1247,6 +1336,8 @@ def corrections():
 def author(user_id):
     """Public author page: identity + their published stories with seamless infinite scroll."""
     from app.models.user import User
+    from app.utils.translator import localize_articles_for_mode
+    lang_mode = _current_lang_mode()
     author = User.query.get_or_404(user_id)
     page = max(1, request.args.get('page', 1, type=int))
     per_page = current_app.config['ITEMS_PER_PAGE']
@@ -1265,7 +1356,7 @@ def author(user_id):
         .all()
     )
     has_more = len(rows) > per_page
-    articles = rows[:per_page]
+    articles = localize_articles_for_mode(rows[:per_page], lang_mode)
     next_partial_url = url_for('main.author', user_id=author.id, page=page + 1, partial=1) if has_more else ''
     next_page_url = url_for('main.author', user_id=author.id, page=page + 1) if has_more else ''
 
@@ -1534,12 +1625,20 @@ def subscribe():
                 'success',
             )
 
+    from app.utils.i18n import apply_language_filter
+    from app.utils.translator import localize_articles_for_mode
+    lang_mode = _current_lang_mode()
     top_preview = (
-        Article.query.filter_by(status='published')
+        apply_language_filter(
+            Article.query.options(*_card_opts()).filter_by(status='published'),
+            Article,
+            lang_mode,
+        )
         .order_by(Article.is_featured.desc(), Article.published_at.desc())
         .limit(3)
         .all()
     )
+    top_preview = localize_articles_for_mode(top_preview, lang_mode)
     return render_template(
         'pages/subscribe.html',
         topic_labels=TOPIC_LABELS,
@@ -1768,11 +1867,13 @@ def _latest_reports(limit, lang_mode: str = 'normal'):
 def news_feed():
     from email.utils import format_datetime
     from flask import Response
+    from app.utils.translator import localize_articles_for_mode
 
     def rss_date(value):
         return format_datetime(value if value.tzinfo else value.replace(tzinfo=timezone.utc))
 
-    stories = _latest_reports(30, lang_mode=_current_lang_mode())
+    lang_mode = _current_lang_mode()
+    stories = localize_articles_for_mode(_latest_reports(30, lang_mode=lang_mode), lang_mode)
     last_build_date = rss_date(stories[0].published_at) if stories and stories[0].published_at else rss_date(datetime.now(timezone.utc))
     xml = render_template('rss.xml', stories=stories, rss_date=rss_date, last_build_date=last_build_date)
     return Response(xml, mimetype='application/rss+xml; charset=utf-8', headers={'Cache-Control': 'public, max-age=180'})

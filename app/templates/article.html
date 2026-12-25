@@ -141,7 +141,7 @@
         <nav class="imole-path" aria-label="Story section">
             <a href="{{ url_for('main.index') }}">{{ ui_t.home }}</a>
             <span aria-hidden="true">/</span>
-            <a href="{{ url_for('main.category', slug=article.category.slug) }}">{{ article.category.name }}</a>
+            <a href="{{ url_for('main.category', slug=article.category.slug) }}">{{ article.category|desk_name }}</a>
         </nav>
         {% endif %}
         {% if article.is_active_breaking or article.is_yoruba %}
@@ -175,19 +175,19 @@
                     </span>
                     <div class="bbc-article-byline">
                         <a href="{{ url_for('main.author', user_id=article.author.id) }}" class="bbc-article-author">{{ article.author.name }}</a>
-                        <span class="bbc-article-role">{{ site_name }}{% if article.category %} · <a href="{{ url_for('main.category', slug=article.category.slug) }}">{{ article.category.name }}</a>{% endif %}</span>
+                        <span class="bbc-article-role">{{ site_name }}{% if article.category %} · <a href="{{ url_for('main.category', slug=article.category.slug) }}">{{ article.category|desk_name }}</a>{% endif %}</span>
                     </div>
                 </div>
             </div>
 
             <div class="bbc-article-meta-actions">
-                <button type="button" class="bbc-meta-btn" onclick="shareStory('copy')" title="Share / Copy link">
+                <button type="button" class="bbc-meta-btn" onclick="shareStory('copy')" title="{{ ui_t.share }}">
                     <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/></svg>
-                    <span>Share</span>
+                    <span>{{ ui_t.share }}</span>
                 </button>
                 <button type="button" class="bbc-meta-btn {% if bookmarked %}is-active{% endif %}" id="bookmark-btn" onclick="toggleBookmark()">
                     <svg width="15" height="15" viewBox="0 0 24 24" fill="{% if bookmarked %}currentColor{% else %}none{% endif %}" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z"/></svg>
-                    <span>{% if bookmarked %}Saved{% else %}Save{% endif %}</span>
+                    <span>{% if bookmarked %}{{ ui_t.saved }}{% else %}{{ ui_t.save }}{% endif %}</span>
                 </button>
                 {{ like_button() }}
                 <div class="story-font-controls" role="group" aria-label="Text size">
@@ -228,7 +228,7 @@
         <figcaption class="bbc-article-caption">
             {% if photo_caption %}<span>{{ photo_caption }}</span>{% endif %}
             {% if photo_credit %}
-            <span class="bbc-photo-credit">Photo via {% if photo_credit_url %}<a href="{{ photo_credit_url }}">{{ photo_credit }}</a>{% else %}{{ photo_credit }}{% endif %}</span>
+            <span class="bbc-photo-credit">{{ ui_t.photo_via }} {% if photo_credit_url %}<a href="{{ photo_credit_url }}">{{ photo_credit }}</a>{% else %}{{ photo_credit }}{% endif %}</span>
             {% endif %}
         </figcaption>
         {% endif %}
@@ -238,12 +238,16 @@
     <!-- 3. Centered 640px Editorial Body Prose -->
     <div class="bbc-article-body" id="story-body">
 
+        {% set story_blocks = article.public_content_blocks %}
+        {% set _first_para_text = (story_blocks|selectattr('type','equalto','paragraph')|map(attribute='content')|first|default('')|striptags|trim) %}
         {% set glance = article.clean_at_a_glance %}
-        {% if glance.summary or (glance.bullets and glance.bullets|length > 0) %}
+        {% set _glance_sum = (glance.summary or '')|trim %}
+        {% set _show_glance_sum = _glance_sum and (_glance_sum[:70]|lower != _first_para_text[:70]|lower) %}
+        {% if _show_glance_sum or (glance.bullets and glance.bullets|length > 0) %}
         <div class="bbc-highlights">
-            <span class="bbc-highlights-label">{{ 'Kókó Ìròyìn' if article.is_yoruba else ui_t.at_a_glance }}</span>
-            {% if glance.summary %}
-            <p class="bbc-highlights-lead">{{ glance.summary }}</p>
+            <span class="bbc-highlights-label">{{ 'Kókó Ìròyìn' if article.is_yoruba or ui_t.html_lang == 'yo' else ui_t.at_a_glance }}</span>
+            {% if _show_glance_sum %}
+            <p class="bbc-highlights-lead">{{ _glance_sum }}</p>
             {% endif %}
             {% if glance.bullets %}
             <ul class="bbc-highlights-list">
@@ -257,7 +261,6 @@
 
         {% set ns = namespace(para_count=0, related_inserted=false) %}
 
-        {% set story_blocks = article.public_content_blocks %}
         {% set paragraph_total = story_blocks|selectattr('type','equalto','paragraph')|list|length %}
         {% for block in story_blocks %}
             {% if block.type == 'paragraph' %}
@@ -270,7 +273,7 @@
             {% elif block.type == 'image' and block.url %}
             {% set _img_cap = (block.caption or '')|trim|lower %}
             {% if 'place your ads' in _img_cap %}
-            {# Legacy promo flyer replaced by unified PSG Global Media monochrome advertise strip below #}
+            {# Legacy promo flyer replaced by unified Imole Media House monochrome advertise strip below #}
             {% elif _img_cap.startswith('advertisement') or _img_cap == 'ad' %}
             <div class="bbc-ad-band bbc-ad-band--embedded" role="region" aria-label="Advertisement">
                 <div class="bbc-ad-inner">
@@ -348,9 +351,9 @@
             {# Upgraded BBC Mid-Story "More on this story" Box — inserted cleanly after 4th paragraph (never after a heading) #}
             {% if block.type == 'paragraph' and ns.para_count == 4 and not ns.related_inserted and related %}
             {% set ns.related_inserted = true %}
-            <aside class="bbc-inline-related bbc-inline-related--rich" aria-label="More on this story">
+            <aside class="bbc-inline-related bbc-inline-related--rich" aria-label="{{ ui_t.more_on_story }}">
                 <div class="bbc-inline-related-head">
-                    <span class="bbc-inline-related-label">More on this story</span>
+                    <span class="bbc-inline-related-label">{{ ui_t.more_on_story }}</span>
                 </div>
                 <div class="bbc-inline-related-grid">
                     {% for rel in related[:2] %}
@@ -364,7 +367,7 @@
                         </span>
                         <span class="bbc-inline-rel-body">
                             <span class="bbc-inline-rel-title">{{ rel.title }}</span>
-                            <span class="bbc-inline-rel-meta">{{ rel.published_at|timeago }}{% if rel.category %} &middot; {{ rel.category.name }}{% endif %}</span>
+                            <span class="bbc-inline-rel-meta">{{ rel.published_at|timeago }}{% if rel.category %} &middot; {{ rel.category|desk_name }}{% endif %}</span>
                         </span>
                     </a>
                     {% endfor %}
@@ -388,7 +391,7 @@
             {{ like_button(true) }}
 
             <div class="bbc-share-group">
-                <span class="bbc-share-label">Share</span>
+                <span class="bbc-share-label">{{ ui_t.share }}</span>
                 <button type="button" class="bbc-share-icon" onclick="shareStory('whatsapp')" title="WhatsApp" aria-label="Share on WhatsApp">
                     <svg fill="currentColor" viewBox="0 0 24 24" width="15" height="15"><path d="M12.031 2C6.508 2 2.012 6.494 2.01 12.018c0 1.766.461 3.49 1.337 5.008L2 22l5.106-1.339a9.985 9.985 0 004.922 1.255h.004c5.522 0 10.017-4.494 10.019-10.018C22.052 6.377 17.554 2 12.031 2zm5.826 14.185c-.246.693-1.43 1.326-1.995 1.41-.513.077-1.178.109-1.901-.12-.441-.141-1.006-.328-1.727-.64-3.038-1.312-5.022-4.38-5.174-4.582-.152-.202-1.236-1.644-1.236-3.136 0-1.492.782-2.226 1.06-2.53.277-.303.605-.379.807-.379.202 0 .404.002.58.01.186.009.436-.071.682.521.253.606.858 2.097.934 2.248.076.152.126.329.025.53-.101.202-.152.329-.303.506-.152.177-.319.395-.455.53-.151.151-.309.316-.133.619.177.303.786 1.296 1.688 2.1 1.159 1.033 2.136 1.354 2.439 1.505.303.152.48.126.656-.076.177-.202.757-.884.959-1.187.202-.303.404-.253.682-.152.277.101 1.767.834 2.07.985.303.152.505.228.58.354.076.126.076.732-.17 1.425z"/></svg>
                 </button>
@@ -414,17 +417,17 @@
         {% if enable_comments %}
         <!-- Comments Section -->
         <section class="story-comments" id="comments-section">
-            <h3 class="story-comments-title">Comments <span id="comment-count">(0)</span></h3>
+            <h3 class="story-comments-title">{{ ui_t.comments }} <span id="comment-count">(0)</span></h3>
             <div class="story-comment-form">
                 {% if current_user.is_authenticated %}
-                <textarea aria-label="Your comment" id="comment-input" placeholder="Share your thoughts..." rows="3"></textarea>
-                <button type="button" onclick="postComment()" class="story-comment-submit">Post Comment</button>
+                <textarea aria-label="{{ ui_t.comments }}" id="comment-input" placeholder="{{ 'Pín èrò rẹ...' if ui_t.html_lang == 'yo' else 'Share your thoughts...' }}" rows="3"></textarea>
+                <button type="button" onclick="postComment()" class="story-comment-submit">{{ 'Fi Àsọyé Ránṣẹ́' if ui_t.html_lang == 'yo' else 'Post Comment' }}</button>
                 {% else %}
                 <div class="story-comment-login-prompt">
-                    <p>Want to join the discussion?</p>
-                    <button type="button" onclick="startAccount('register')" class="story-comment-register-btn">Register</button>
-                    <span>or</span>
-                    <button type="button" onclick="startAccount('login')" class="story-comment-login-btn">Sign In</button>
+                    <p>{{ ui_t.join_discussion }}</p>
+                    <button type="button" onclick="startAccount('register')" class="story-comment-register-btn">{{ ui_t.register }}</button>
+                    <span>{{ ui_t.auth_or }}</span>
+                    <button type="button" onclick="startAccount('login')" class="story-comment-login-btn">{{ ui_t.sign_in }}</button>
                 </div>
                 {% endif %}
             </div>
@@ -436,13 +439,13 @@
         <nav class="story-nav">
             {% if prev_article %}
             <a href="{{ url_for('main.article', slug=prev_article.slug) }}" class="story-nav-link story-nav-prev">
-                <span class="story-nav-label">&larr; Previous Story</span>
+                <span class="story-nav-label">&larr; {{ ui_t.previous_story }}</span>
                 <span class="story-nav-title">{{ prev_article.title }}</span>
             </a>
             {% else %}<div></div>{% endif %}
             {% if next_article %}
             <a href="{{ url_for('main.article', slug=next_article.slug) }}" class="story-nav-link story-nav-next">
-                <span class="story-nav-label">Next Story &rarr;</span>
+                <span class="story-nav-label">{{ ui_t.next_story }} &rarr;</span>
                 <span class="story-nav-title">{{ next_article.title }}</span>
             </a>
             {% endif %}
@@ -454,13 +457,13 @@
     {{ bbc_ad_slot('article_bottom', 'ad-bottom') }}
 
     <!-- 4. Full-Width "RELATED STORIES" 3-Column Cards + Zero-Duplicate "MORE FROM IMOLE MEDIA HOUSE" Feed -->
-    <aside class="bbc-article-below" aria-label="Related and more stories">
+    <aside class="bbc-article-below" aria-label="{{ ui_t.related_stories }}">
         <div class="psg-container">
 
             {% if desk_latest %}
             <section class="bbc-below-block">
                 <div class="ed-band-head">
-                    <h2 class="ed-band-title">Related Stories</h2>
+                    <h2 class="ed-band-title">{{ ui_t.related_stories }}</h2>
                 </div>
                 <div class="bbc-related-3">
                     {% for item in desk_latest[:3] %}
@@ -473,10 +476,10 @@
                             {% endif %}
                         </div>
                         <div class="bbc-related-card-body">
-                            {% if item.category %}<span class="bbc-related-card-desk">{{ item.category.name }}</span>{% endif %}
+                            {% if item.category %}<span class="bbc-related-card-desk">{{ item.category|desk_name }}</span>{% endif %}
                             <h3 class="bbc-related-card-title">{{ item.title }}</h3>
                             <p class="bbc-related-card-excerpt">{{ item.get_excerpt(110) | safe }}</p>
-                            <span class="ed-meta-time">{{ item.published_at|timeago }} &middot; {{ item.get_reading_time() }}</span>
+                            <span class="ed-meta-time">{{ item.published_at|timeago }} &middot; {{ item.get_reading_time()|reading_time_loc }}</span>
                         </div>
                     </a>
                     {% endfor %}
@@ -488,7 +491,7 @@
             {% if below_list or most_read %}
             <section class="bbc-below-block">
                 <div class="ed-band-head">
-                    <h2 class="ed-band-title">More from {{ site_name }}</h2>
+                    <h2 class="ed-band-title">{{ ui_t.more_from }}</h2>
                 </div>
                 <div class="bbc-liverpool-list">
                     {% for story in (below_list[:5] if below_list else most_read[:5]) %}
@@ -504,7 +507,7 @@
                         <div class="bbc-liverpool-text">
                             <h3>{{ story.title }}</h3>
                             <p>{{ story.get_excerpt(140) | safe }}</p>
-                            <span class="ed-meta-time">{% if story.category %}{{ story.category.name }} &middot; {% endif %}{{ story.get_reading_time() }}</span>
+                            <span class="ed-meta-time">{% if story.category %}{{ story.category|desk_name }} &middot; {% endif %}{{ story.get_reading_time()|reading_time_loc }}</span>
                         </div>
                     </a>
                     {% endfor %}
