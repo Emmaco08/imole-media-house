@@ -697,10 +697,16 @@ def api_audio_article(slug):
 
     try:
         options = {'language': audio_lang}
+        chunk_idx = request.args.get('chunk', type=int)
+        chunked = (request.args.get('chunked') == '1') or (chunk_idx is not None)
         if cache_only:
             options['cache_only'] = True
         elif request.args.get('stage') == 'intro':
             options['intro_only'] = True
+        elif chunked:
+            options['chunked'] = True
+            if chunk_idx is not None:
+                options['chunk_idx'] = chunk_idx
         if not cache_only and not check_memory_headroom():
             options['cache_only'] = True
         result = get_or_generate_article_audio(article, voice_id=voice_id, mode=mode, **options)
@@ -720,7 +726,7 @@ def api_audio_article(slug):
         'language': audio_lang,
     })
     resp = jsonify(result)
-    if result.get('stage') == 'intro':
+    if result.get('stage') in ('intro', 'chunk'):
         resp.headers['Cache-Control'] = 'no-store'
     else:
         resp.headers['Cache-Control'] = 'public, max-age=60, must-revalidate'
@@ -814,10 +820,16 @@ def api_audio_roundup():
 
     try:
         options = {'language': audio_lang}
+        chunk_idx = request.args.get('chunk', type=int)
+        chunked = (request.args.get('chunked') == '1') or (chunk_idx is not None)
         if cache_only:
             options['cache_only'] = True
         elif request.args.get('stage') == 'intro':
             options['intro_only'] = True
+        elif chunked:
+            options['chunked'] = True
+            if chunk_idx is not None:
+                options['chunk_idx'] = chunk_idx
         if not cache_only and not check_memory_headroom():
             options['cache_only'] = True
         result = get_or_generate_daily_roundup_audio(articles, desk_slug=desk_slug, desk_name=desk_name, **options)
@@ -831,7 +843,7 @@ def api_audio_roundup():
 
     result['language'] = audio_lang
     resp = jsonify(result)
-    if result.get('stage') == 'intro':
+    if result.get('stage') in ('intro', 'chunk'):
         resp.headers['Cache-Control'] = 'no-store'
     else:
         resp.headers['Cache-Control'] = 'public, max-age=60, must-revalidate'

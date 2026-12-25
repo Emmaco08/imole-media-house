@@ -224,7 +224,8 @@ def create_app(config_name=None):
                 canon_origin = (app.config.get('SITE_URL') or 'https://www.imolemediahouse.com.ng').rstrip('/')
                 response.headers.add('Link', f'<{canon_origin}/llms.txt>; rel="describedby"; type="text/plain"')
         _explicit_lang = (request.args.get('lang') or '').strip().lower() in ('normal', 'english', 'yoruba', 'en', 'yo')
-        if request.blueprint in ('admin', 'account', 'auth') or (
+        _route_no_store = 'no-store' in (response.headers.get('Cache-Control') or '').lower()
+        if request.blueprint in ('admin', 'account', 'auth') or _route_no_store or (
             request.blueprint in ('main', 'api') and (is_logged_in or request.args.get('_nc') == '1')
         ):
             response.headers['Cache-Control'] = 'no-store, private'
@@ -239,6 +240,7 @@ def create_app(config_name=None):
             and (_explicit_lang or not request.cookies.get('imole_lang'))
             and request.args.get('stage') != 'intro'
             and request.args.get('cached') != '1'
+            and request.args.get('chunk') is None
             and request.args.get('_nc') != '1'
         ):
             cc, cdn_cc, vercel_cc = _CDN_CACHE_RULES[request.endpoint]

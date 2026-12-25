@@ -2143,7 +2143,7 @@ async def _synthesize_podcast_async(
     """
     is_intro_only = len(turns) <= 2
     is_yo_duo = duo.get('language') == 'yo'
-    intro_boundary_idx = 1 if len(turns) >= 2 else 0
+    intro_boundary_idx = 0 if (is_yo_duo and duo.get('engine') == 'mms_yor') else (1 if len(turns) >= 2 else 0)
 
     # Primary genuine native Yorùbá synthesis path (Meta AI MMS-TTS-YOR ONNX)
     if is_yo_duo and duo.get('engine') == 'mms_yor':
@@ -2420,6 +2420,422 @@ def _build_inline_intro_payload(
     }
 
 
+def _encode_mono_pcm_mp3(pcm_24k: bytes) -> bytes:
+    """Encode 24 kHz 16-bit mono PCM into a compact 96 kbps mono MP3 for resumable chunk assembly."""
+    if not pcm_24k:
+        return b''
+    import lameenc
+    usable = len(pcm_24k) - (len(pcm_24k) % 2)
+    if usable <= 0:
+        return b''
+    enc = lameenc.Encoder()
+    enc.set_bit_rate(96)
+    enc.set_in_sample_rate(_STUDIO_SR)
+    enc.set_channels(1)
+    enc.set_quality(7)
+    out = bytes(enc.encode(pcm_24k[:usable])) + bytes(enc.flush())
+    return out
+
+
+def _read_part_bytes(part_key: str, use_cloud: bool, upload_root: str) -> bytes:
+    if use_cloud:
+        from app.utils.r2_helper import read_bytes_from_r2
+        try:
+            return read_bytes_from_r2(part_key) or b''
+        except Exception:
+            return b''
+    path = os.path.join(upload_root, part_key)
+    if os.path.isfile(path):
+        try:
+            with open(path, 'rb') as fh:
+                return fh.read()
+        except OSError:
+            return b''
+    return b''
+
+
+def _write_part_bytes(part_key: str, data: bytes, content_type: str, use_cloud: bool, upload_root: str) -> bool:
+    if not data:
+        return False
+    if use_cloud:
+        from app.utils.r2_helper import put_object_to_cloud
+        try:
+            put_object_to_cloud(
+                part_key,
+                data,
+                content_type=content_type,
+                cache_control='public, max-age=86400',
+            )
+            return True
+        except Exception:
+            return False
+    import tempfile
+    path = os.path.join(upload_root, part_key)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(path), delete=False) as fh:
+            fh.write(data)
+        os.replace(fh.name, path)
+        return True
+    except OSError:
+        return False
+
+
+def _load_midroll_jingle_pcm(midroll_jingle: dict[str, Any] | None) -> bytes:
+    """Fetch and decode any active mid-roll sponsor jingle to 24 kHz stereo studio PCM."""
+    if not midroll_jingle:
+        return b''
+    from app.utils.audio_jingles import fetch_jingle_pcm_cached
+    try:
+        upload_folder = current_app.config.get('UPLOAD_FOLDER', 'uploads')
+    except Exception:
+        upload_folder = 'uploads'
+
+    raw_override = b''
+    try:
+        from app.utils.r2_helper import is_r2_configured, read_bytes_from_r2
+        if is_r2_configured():
+            r2_ref = (midroll_jingle.get('storage_key') or '').strip() or (midroll_jingle.get('audio_url') or '').strip()
+            if r2_ref:
+                raw_override = read_bytes_from_r2(r2_ref) or b''
+    except Exception:
+        raw_override = b''
+
+    try:
+        return fetch_jingle_pcm_cached(midroll_jingle, upload_folder, raw_override or None) or b''
+    except Exception:
+        return b''
+
+
+def _build_mms_yoruba_intro_payload(
+    intro_turns: dict[str, str] | list[dict[str, str]],
+    duo: dict[str, Any],
+    mode_label: str,
+    est_seconds: int,
+    extras: dict[str, Any],
+    parts_prefix: str,
+    use_cloud: bool,
+    upload_root: str,
+) -> dict[str, Any]:
+    """
+    Fast single-turn native Yorùbá intro for Meta MMS-TTS-YOR:
+    Synthesizes ONLY Turn 0 (~6–9s native speech -> ~14–18s warm on Vercel Hobby 1-vCPU),
+    persists t0.mp3 to the episode's parts prefix so chunked assembly reuses it with ZERO
+    duplicate CPU work, and returns inline base64 stereo MP3 for immediate playback.
+    """
+    import base64
+    from app.utils.memory_guard import reclaim_memory
+    from app.utils.yoruba_tts import is_native_yoruba_tts_available, synthesize_yoruba_turn_pcm
+
+    turn_list = [intro_turns] if isinstance(intro_turns, dict) else list(intro_turns or [])
+    if not turn_list or not is_native_yoruba_tts_available():
+        return _build_inline_intro_payload(intro_turns, duo, mode_label, est_seconds, extras)
+
+    t0 = turn_list[0]
+    t0_key = f'{parts_prefix}/t0.mp3'
+    existing_t0 = _read_part_bytes(t0_key, use_cloud, upload_root)
+
+    if len(existing_t0) > 500:
+        mastered = _master_podcast_stereo_mp3([existing_t0], [t0], intro_boundary_idx=0, raw_pcm_turns=False)
+    else:
+        pcm_0 = synthesize_yoruba_turn_pcm(t0.get('text') or '', t0.get('speaker', 'A'))
+        try:
+            t0_mono = _encode_mono_pcm_mp3(pcm_0)
+            if len(t0_mono) > 500:
+                _write_part_bytes(t0_key, t0_mono, 'audio/mpeg', use_cloud, upload_root)
+        except Exception:
+            pass
+        mastered = _master_podcast_stereo_mp3([pcm_0], [t0], intro_boundary_idx=0, raw_pcm_turns=True)
+        del pcm_0
+
+    if mastered is None:
+        return _build_inline_intro_payload([t0], duo, mode_label, est_seconds, extras)
+
+    mp3_bytes, raw_dur, _ = mastered
+    intro_dur = raw_dur if raw_dur and raw_dur > 0.5 else _audio_profile(mp3_bytes, raw_dur)[0]
+    b64 = base64.b64encode(mp3_bytes).decode('ascii')
+    del mp3_bytes
+    reclaim_memory(aggressive=False, min_interval=0.5)
+    return {
+        'ok': True,
+        'stage': 'intro',
+        'audio_url': f'data:audio/mpeg;base64,{b64}',
+        'intro_duration_seconds': round(float(intro_dur), 2),
+        'duration_seconds': round(float(est_seconds), 1),
+        'duration_label': format_duration(est_seconds),
+        'waveform': [],
+        'hosts': duo['hosts_label'],
+        'format': 'podcast',
+        'mode': mode_label,
+        'cached': False,
+        'storage': 'stream',
+        **extras,
+    }
+
+
+def _serve_or_store_mms_yoruba_chunked(
+    object_key: str,
+    duo: dict[str, Any],
+    mode_label: str,
+    turns_builder,
+    extras: dict[str, Any],
+    site_name: str,
+    midroll_jingle: dict[str, Any] | None,
+    use_cloud: bool,
+    upload_root: str,
+    local_abs: str,
+    chunk_idx: int | None = None,
+) -> dict[str, Any]:
+    """
+    Resumable 1-turn-per-HTTP-request native Yorùbá podcast assembler for Meta MMS-TTS-YOR.
+    Each HTTP request runs ~12–25s on 1-vCPU serverless (safely 4x–8x under Cloudflare's 100s timeout),
+    persists its turn MP3 to `{parts_prefix}/t{N}.mp3`, and on the final turn downloads all turns in
+    parallel, runs full 3D stereo broadcast studio mastering, and caches the permanent final MP3 on CDN.
+    """
+    import base64
+    import tempfile
+    from concurrent.futures import ThreadPoolExecutor
+    from app.utils.audio_jingles import build_midroll_break_turns, record_jingle_play
+    from app.utils.memory_guard import reclaim_memory
+    from app.utils.r2_helper import put_object_to_cloud
+    from app.utils.yoruba_tts import synthesize_yoruba_turn_pcm
+
+    parts_prefix = (object_key[:-4] if object_key.endswith('.mp3') else object_key) + '.parts'
+    script_key = f'{parts_prefix}/script.json'
+
+    turns: list[dict[str, Any]] = []
+    jingle_after_idx: int | None = None
+    raw_script = _read_part_bytes(script_key, use_cloud, upload_root)
+    if raw_script:
+        try:
+            loaded = json.loads(raw_script.decode('utf-8'))
+            if isinstance(loaded, dict) and isinstance(loaded.get('turns'), list) and loaded['turns']:
+                turns = [t for t in loaded['turns'] if isinstance(t, dict) and t.get('text')]
+                raw_jai = loaded.get('jingle_after_idx')
+                jingle_after_idx = int(raw_jai) if isinstance(raw_jai, int) else None
+        except Exception:
+            turns = []
+
+    if not turns:
+        built = turns_builder() or []
+        turns = [
+            {
+                'speaker': 'B' if t.get('speaker') == 'B' else 'A',
+                'text': str(t.get('text') or '').strip(),
+            }
+            for t in built
+            if isinstance(t, dict) and str(t.get('text') or '').strip()
+        ]
+        if not turns:
+            raise RuntimeError('Yorùbá podcast script produced no dialogue turns.')
+        if midroll_jingle and len(turns) >= 4:
+            jingle_pcm_probe = _load_midroll_jingle_pcm(midroll_jingle)
+            if jingle_pcm_probe and len(jingle_pcm_probe) > 4000:
+                mid_pos = 3 if len(turns) >= 5 else 2
+                prev_spk = turns[mid_pos - 1].get('speaker', 'A') if mid_pos > 0 else 'A'
+                break_spk = 'B' if prev_spk == 'A' else 'A'
+                lead_turn, ret_turn = build_midroll_break_turns(
+                    midroll_jingle, duo, site_name=site_name, break_speaker=break_spk, seed_key=object_key
+                )
+                turns = list(turns[:mid_pos]) + [lead_turn, ret_turn] + list(turns[mid_pos:])
+                jingle_after_idx = mid_pos
+        script_payload = json.dumps(
+            {'turns': turns, 'jingle_after_idx': jingle_after_idx},
+            ensure_ascii=False,
+            separators=(',', ':'),
+        ).encode('utf-8')
+        _write_part_bytes(script_key, script_payload, 'application/json', use_cloud, upload_root)
+
+    total_chunks = len(turns)
+    if chunk_idx is not None:
+        target_idx = max(0, min(int(chunk_idx), total_chunks - 1))
+    else:
+        # Skip Turn 0 if stage=intro already synthesized & cached t0.mp3!
+        t0_existing = _read_part_bytes(f'{parts_prefix}/t0.mp3', use_cloud, upload_root) if total_chunks > 1 else b''
+        target_idx = 1 if len(t0_existing) > 500 else 0
+
+    part_key = f'{parts_prefix}/t{target_idx}.mp3'
+    target_mp3 = _read_part_bytes(part_key, use_cloud, upload_root)
+    if len(target_mp3) <= 500:
+        t_obj = turns[target_idx]
+        pcm_24k = synthesize_yoruba_turn_pcm(t_obj.get('text') or '', t_obj.get('speaker', 'A'))
+        target_mp3 = _encode_mono_pcm_mp3(pcm_24k)
+        del pcm_24k
+        if not target_mp3:
+            raise RuntimeError(f'Native Yorùbá synthesis produced empty audio for turn {target_idx}.')
+        _write_part_bytes(part_key, target_mp3, 'audio/mpeg', use_cloud, upload_root)
+
+    if target_idx < total_chunks - 1:
+        reclaim_memory(aggressive=False, min_interval=0.5)
+        return {
+            'ok': True,
+            'stage': 'chunk',
+            'chunk': target_idx,
+            'next_chunk': target_idx + 1,
+            'total_chunks': total_chunks,
+            'progress': round((target_idx + 1) / float(total_chunks), 2),
+            'hosts': duo['hosts_label'],
+            'format': 'podcast',
+            'mode': mode_label,
+            'cached': False,
+            **extras,
+        }
+
+    # Final chunk reached: fetch all earlier turn MP3s in parallel and master full stereo episode!
+    part_mp3s: list[bytes] = [b''] * total_chunks
+    part_mp3s[target_idx] = target_mp3
+    if total_chunks > 1:
+        app_obj = current_app._get_current_object()
+
+        def _fetch_idx(idx: int) -> tuple[int, bytes]:
+            with app_obj.app_context():
+                return idx, _read_part_bytes(f'{parts_prefix}/t{idx}.mp3', use_cloud, upload_root)
+
+        with ThreadPoolExecutor(max_workers=min(6, total_chunks - 1)) as ex:
+            for idx, data in ex.map(_fetch_idx, range(total_chunks - 1)):
+                part_mp3s[idx] = data
+
+    # Safety net: synthesize any missing earlier chunk so mastering never drops a turn
+    for idx in range(total_chunks):
+        if len(part_mp3s[idx]) <= 500:
+            t_obj = turns[idx]
+            pcm_fix = synthesize_yoruba_turn_pcm(t_obj.get('text') or '', t_obj.get('speaker', 'A'))
+            mp3_fix = _encode_mono_pcm_mp3(pcm_fix)
+            del pcm_fix
+            if mp3_fix:
+                _write_part_bytes(f'{parts_prefix}/t{idx}.mp3', mp3_fix, 'audio/mpeg', use_cloud, upload_root)
+                part_mp3s[idx] = mp3_fix
+
+    midroll_insert = None
+    jingle_applied = False
+    if midroll_jingle and jingle_after_idx is not None:
+        jingle_pcm = _load_midroll_jingle_pcm(midroll_jingle)
+        if jingle_pcm and len(jingle_pcm) > 4000:
+            midroll_insert = {'after_idx': jingle_after_idx, 'pcm': jingle_pcm}
+            jingle_applied = True
+
+    native_bc: dict[str, bytes] | None = None
+    if total_chunks >= 5:
+        try:
+            native_bc = {
+                'A_soft': _encode_mono_pcm_mp3(synthesize_yoruba_turn_pcm('Bẹ́ẹ̀ ni.', 'A')),
+                'B_warm': _encode_mono_pcm_mp3(synthesize_yoruba_turn_pcm('Òótọ́ ni.', 'B')),
+                'B_soft': _encode_mono_pcm_mp3(synthesize_yoruba_turn_pcm('Bẹ́ẹ̀ ni.', 'B')),
+            }
+        except Exception:
+            native_bc = None
+
+    mastered = _master_podcast_stereo_mp3(
+        turn_chunks=part_mp3s,
+        turns=turns,
+        intro_boundary_idx=0,
+        backchannels=native_bc,
+        midroll_insert=midroll_insert,
+        raw_pcm_turns=False,
+    )
+    del part_mp3s, native_bc
+    if mastered is None:
+        raise RuntimeError('Failed to master assembled Yorùbá podcast stereo track.')
+
+    mp3_bytes, duration_sec, intro_end_sec = mastered
+    if turns and intro_end_sec > 0.5:
+        turns[0]['_dur'] = intro_end_sec
+
+    j_span = turns[0].get('_jingle_span') if (turns and isinstance(turns[0], dict)) else None
+    if jingle_applied and midroll_jingle:
+        if j_span:
+            extras['jingle_start_seconds'] = j_span[0]
+            extras['jingle_end_seconds'] = j_span[1]
+        record_jingle_play(midroll_jingle.get('id'))
+    elif midroll_jingle:
+        extras['has_jingle'] = False
+
+    intro_dur = _extract_intro_duration(turns)
+    inpass_wf = turns[0].get('_waveform') if (turns and isinstance(turns[0], dict)) else None
+    if inpass_wf and duration_sec and duration_sec > 1.0:
+        levels = inpass_wf
+    else:
+        duration_sec, levels = _audio_profile(mp3_bytes, duration_sec)
+
+    if use_cloud:
+        if midroll_jingle and not jingle_applied:
+            b64 = base64.b64encode(mp3_bytes).decode('ascii')
+            del mp3_bytes
+            reclaim_memory(aggressive=False, min_interval=0.5)
+            return {
+                'ok': True,
+                'stage': 'full',
+                'audio_url': f'data:audio/mpeg;base64,{b64}',
+                'waveform': levels,
+                'duration_seconds': round(duration_sec, 1),
+                'intro_duration_seconds': round(intro_dur, 2),
+                'duration_label': format_duration(duration_sec),
+                'hosts': duo['hosts_label'],
+                'format': 'podcast',
+                'mode': mode_label,
+                'cached': False,
+                'storage': 'stream',
+                **extras,
+            }
+
+        cloud_meta = {
+            'levels': json.dumps(levels),
+            'duration_seconds': f'{duration_sec:.2f}',
+            'intro_duration_seconds': f'{intro_dur:.2f}',
+            'hosts': duo['hosts_label'],
+        }
+        if j_span:
+            cloud_meta['jingle_start_seconds'] = f'{j_span[0]:.2f}'
+            cloud_meta['jingle_end_seconds'] = f'{j_span[1]:.2f}'
+        pub_url, provider = put_object_to_cloud(
+            object_key,
+            mp3_bytes,
+            content_type='audio/mpeg',
+            cache_control='public, max-age=31536000, immutable',
+            metadata=cloud_meta,
+        )
+        del mp3_bytes
+        reclaim_memory(aggressive=False, min_interval=0.5)
+        return {
+            'ok': True,
+            'stage': 'full',
+            'audio_url': pub_url,
+            'waveform': levels,
+            'duration_seconds': round(duration_sec, 1),
+            'intro_duration_seconds': round(intro_dur, 2),
+            'duration_label': format_duration(duration_sec),
+            'hosts': duo['hosts_label'],
+            'format': 'podcast',
+            'mode': mode_label,
+            'cached': False,
+            'storage': provider,
+            **extras,
+        }
+
+    if not (midroll_jingle and not jingle_applied):
+        os.makedirs(os.path.dirname(local_abs), exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(local_abs), delete=False) as fh:
+            fh.write(mp3_bytes)
+        os.replace(fh.name, local_abs)
+    del mp3_bytes
+    reclaim_memory(aggressive=False, min_interval=0.5)
+    return {
+        'ok': True,
+        'stage': 'full',
+        'audio_url': f'/uploads/{object_key}',
+        'waveform': levels,
+        'duration_seconds': round(duration_sec, 1),
+        'intro_duration_seconds': round(intro_dur, 2),
+        'duration_label': format_duration(duration_sec),
+        'hosts': duo['hosts_label'],
+        'format': 'podcast',
+        'mode': mode_label,
+        'cached': False,
+        'storage': 'local',
+        **extras,
+    }
+
+
 def _extract_intro_duration(turns: list[dict[str, str]]) -> float:
     if turns and isinstance(turns[0], dict):
         measured = turns[0].get('_dur')
@@ -2444,28 +2860,16 @@ def _synthesize_with_optional_jingle(
     """
     from concurrent.futures import ThreadPoolExecutor
 
-    upload_folder = None
-    try:
-        upload_folder = current_app.config.get('UPLOAD_FOLDER', 'uploads')
-    except Exception:
-        upload_folder = 'uploads'
-
-    raw_override = b''
-    if midroll_jingle:
-        try:
-            from app.utils.r2_helper import is_r2_configured, read_bytes_from_r2
-            if is_r2_configured():
-                r2_ref = (midroll_jingle.get('storage_key') or '').strip() or (midroll_jingle.get('audio_url') or '').strip()
-                if r2_ref:
-                    raw_override = read_bytes_from_r2(r2_ref) or b''
-        except Exception:
-            raw_override = b''
-
     jingle_pcm = b''
     if midroll_jingle:
-        from app.utils.audio_jingles import fetch_jingle_pcm_cached
+        app_obj = current_app._get_current_object()
+
+        def _fetch_jingle() -> bytes:
+            with app_obj.app_context():
+                return _load_midroll_jingle_pcm(midroll_jingle)
+
         with ThreadPoolExecutor(max_workers=1) as ex:
-            fut = ex.submit(fetch_jingle_pcm_cached, midroll_jingle, upload_folder, raw_override or None)
+            fut = ex.submit(_fetch_jingle)
             turns = turns_builder()
             try:
                 jingle_pcm = fut.result(timeout=14.0) or b''
@@ -2506,8 +2910,10 @@ def _serve_or_store_podcast(
     intro_only: bool = False,
     intro_turn_builder=None,
     midroll_jingle: dict[str, Any] | None = None,
+    chunk_idx: int | None = None,
+    chunked: bool = False,
 ) -> dict[str, Any]:
-    """Shared permanent Cloudflare R2 / Supabase Storage + local fallback cache + instant 2-turn intro stage."""
+    """Shared permanent Cloudflare R2 / Supabase Storage + local fallback cache + instant intro & resumable chunked Yorùbá stage."""
     import base64
     from app.utils.r2_helper import head_object_in_cloud, is_r2_configured, put_object_to_cloud
     from app.utils.audio_jingles import record_jingle_play
@@ -2519,9 +2925,14 @@ def _serve_or_store_podcast(
         extras.setdefault('jingle_sponsor', midroll_jingle.get('sponsor_name') or midroll_jingle.get('title') or '')
         extras.setdefault('jingle_title', midroll_jingle.get('title') or '')
     site_name = (current_app.config.get('SITE_NAME') or 'Imole Media House').strip()
+    use_cloud = is_r2_configured()
+    upload_root = current_app.config.get('UPLOAD_FOLDER') or os.path.join(current_app.static_folder, 'uploads')
+    local_abs = os.path.join(upload_root, object_key)
+    parts_prefix = (object_key[:-4] if object_key.endswith('.mp3') else object_key) + '.parts'
+    is_mms_yor = duo.get('engine') == 'mms_yor'
 
     # 1. Permanent cloud CDN cache (Cloudflare R2 or Supabase Storage)
-    if is_r2_configured():
+    if use_cloud:
         head = head_object_in_cloud(object_key)
         if head:
             meta = head.get('metadata') or {}
@@ -2568,7 +2979,28 @@ def _serve_or_store_podcast(
         if cache_only:
             return {"ok": False, "cached": False}
         if intro_only and intro_turn_builder is not None:
+            if is_mms_yor:
+                return _build_mms_yoruba_intro_payload(
+                    intro_turn_builder(), duo, mode_label, est_seconds, extras,
+                    parts_prefix=parts_prefix, use_cloud=True, upload_root=upload_root,
+                )
             return _build_inline_intro_payload(intro_turn_builder(), duo, mode_label, est_seconds, extras)
+        if is_mms_yor and (chunked or chunk_idx is not None):
+            from app.utils.yoruba_tts import is_native_yoruba_tts_available
+            if is_native_yoruba_tts_available():
+                return _serve_or_store_mms_yoruba_chunked(
+                    object_key=object_key,
+                    duo=duo,
+                    mode_label=mode_label,
+                    turns_builder=turns_builder,
+                    extras=extras,
+                    site_name=site_name,
+                    midroll_jingle=midroll_jingle,
+                    use_cloud=True,
+                    upload_root=upload_root,
+                    local_abs=local_abs,
+                    chunk_idx=chunk_idx,
+                )
 
         turns, mp3_bytes, duration_sec, jingle_applied = _synthesize_with_optional_jingle(
             turns_builder, duo, midroll_jingle, site_name=site_name, seed_key=object_key
@@ -2644,8 +3076,6 @@ def _serve_or_store_podcast(
         }
 
     # 2. Local filesystem cache fallback (development & tests)
-    upload_root = current_app.config.get('UPLOAD_FOLDER') or os.path.join(current_app.static_folder, 'uploads')
-    local_abs = os.path.join(upload_root, object_key)
     os.makedirs(os.path.dirname(local_abs), exist_ok=True)
 
     if os.path.isfile(local_abs) and os.path.getsize(local_abs) > 1000:
@@ -2672,7 +3102,28 @@ def _serve_or_store_podcast(
     if cache_only:
         return {"ok": False, "cached": False}
     if intro_only and intro_turn_builder is not None:
+        if is_mms_yor:
+            return _build_mms_yoruba_intro_payload(
+                intro_turn_builder(), duo, mode_label, est_seconds, extras,
+                parts_prefix=parts_prefix, use_cloud=False, upload_root=upload_root,
+            )
         return _build_inline_intro_payload(intro_turn_builder(), duo, mode_label, est_seconds, extras)
+    if is_mms_yor and (chunked or chunk_idx is not None):
+        from app.utils.yoruba_tts import is_native_yoruba_tts_available
+        if is_native_yoruba_tts_available():
+            return _serve_or_store_mms_yoruba_chunked(
+                object_key=object_key,
+                duo=duo,
+                mode_label=mode_label,
+                turns_builder=turns_builder,
+                extras=extras,
+                site_name=site_name,
+                midroll_jingle=midroll_jingle,
+                use_cloud=False,
+                upload_root=upload_root,
+                local_abs=local_abs,
+                chunk_idx=chunk_idx,
+            )
 
     turns, mp3_bytes, duration_sec, jingle_applied = _synthesize_with_optional_jingle(
         turns_builder, duo, midroll_jingle, site_name=site_name, seed_key=object_key
@@ -2723,8 +3174,10 @@ def get_or_generate_article_audio(
     cache_only: bool = False,
     intro_only: bool = False,
     language: str | None = None,
+    chunk_idx: int | None = None,
+    chunked: bool = False,
 ) -> dict[str, Any]:
-    """Return permanently cached CDN MP3 (or instant 2-turn opening exchange) for an article's two-host studio podcast (English or Yorùbá)."""
+    """Return permanently cached CDN MP3 (or instant opening exchange / chunked Yorùbá stage) for an article's two-host studio podcast."""
     from app.utils.audio_jingles import pick_midroll_jingle
 
     clean_mode = 'brief' if str(mode or '').strip().lower() == 'brief' else 'full'
@@ -2735,7 +3188,7 @@ def get_or_generate_article_audio(
         return {'ok': False, 'error': 'Story does not contain enough text for podcast discussion.'}
 
     cat_slug = (article.category.slug if getattr(article, 'category', None) else '').lower()
-    midroll = None if intro_only else pick_midroll_jingle(placement='article', category_slug=cat_slug, seed_key=f'art:{article.id}')
+    midroll = pick_midroll_jingle(placement='article', category_slug=cat_slug, seed_key=f'art:{article.id}')
     jingle_sig = f"|{midroll['sig']}" if midroll else ''
 
     ver_prefix = 'podcast-v17-yo-mms|' if lang == 'yo' else 'podcast-v15|'
@@ -2766,6 +3219,8 @@ def get_or_generate_article_audio(
         est_seconds=estimate_audio_duration(article, mode=clean_mode),
         turns_builder=dialogue_builder,
         midroll_jingle=midroll,
+        chunk_idx=chunk_idx,
+        chunked=chunked,
         extra_fields={'language': lang},
     )
 
@@ -2777,9 +3232,11 @@ def get_or_generate_daily_roundup_audio(
     cache_only: bool = False,
     intro_only: bool = False,
     language: str | None = None,
+    chunk_idx: int | None = None,
+    chunked: bool = False,
 ) -> dict[str, Any]:
     """
-    Return permanently cached CDN MP3 (or instant 2-turn opening exchange) for the flagship
+    Return permanently cached CDN MP3 (or instant opening exchange / chunked Yorùbá stage) for the flagship
     multi-story Imole Daily Newsroom Podcast (English or fluent Yorùbá) discussing today's top 4–5 stories.
     """
     from app.utils.audio_jingles import pick_midroll_jingle
@@ -2792,7 +3249,7 @@ def get_or_generate_daily_roundup_audio(
     duo = select_podcast_duo(language=lang)
     sig_parts = [f"{a.id}:{build_article_narration_script(a)[:1450]}" for a in top_stories]
     safe_desk = re.sub(r'[^a-z0-9-]+', '-', (desk_slug or 'all').lower()).strip('-') or 'all'
-    midroll = None if intro_only else pick_midroll_jingle(
+    midroll = pick_midroll_jingle(
         placement='roundup',
         category_slug=('' if safe_desk == 'all' else safe_desk),
         seed_key=f"roundup:{safe_desk}:{top_stories[0].id}",
@@ -2831,6 +3288,8 @@ def get_or_generate_daily_roundup_audio(
         est_seconds=245,
         turns_builder=dialogue_builder,
         midroll_jingle=midroll,
+        chunk_idx=chunk_idx,
+        chunked=chunked,
         extra_fields={
             'title': show_title,
             'language': lang,
@@ -2839,6 +3298,7 @@ def get_or_generate_daily_roundup_audio(
             'desk': safe_desk,
         },
     )
+
 
 
 

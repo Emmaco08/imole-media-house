@@ -292,7 +292,7 @@
     <script src="{{ url_for('static', filename='js/main.js', v='imole-9') }}"></script>
     <script defer src="{{ url_for('static', filename='js/edition.js', v='bbc-v14') }}"></script>
     {% if request.endpoint in ('main.article','main.audio','main.podcast_detail') or (enable_audio_briefing and request.endpoint == 'main.index') %}
-    <script defer src="{{ url_for('static', filename='js/player.js', v='studio-20') }}"></script>
+    <script defer src="{{ url_for('static', filename='js/player.js', v='studio-21') }}"></script>
     {% endif %}
     {% block extra_scripts %}{% endblock %}
 

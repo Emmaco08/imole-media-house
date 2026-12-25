@@ -268,3 +268,97 @@ def test_menu_dropdown_parentheses_and_zero_reload_lang_switch_fixes(app, client
     assert 'no-store' in (r_nc.headers.get('Cache-Control') or '')
     assert 'no-store' in (r_nc.headers.get('Vercel-CDN-Cache-Control') or '')
 
+
+def test_chunked_native_yoruba_podcast_assembly(app, client, tmp_path, monkeypatch):
+    """Verify Turn-0 single-turn intro persists t0.mp3 and chunked assembly steps cleanly to stage=full."""
+    import array
+    import math
+    import app.utils.audio_narrator as narr
+    import app.utils.yoruba_tts as ytts
+
+    app.config['UPLOAD_FOLDER'] = str(tmp_path / 'uploads')
+    _seed_story(app, slug='yoruba-chunked-test', language='yo')
+
+    synth_calls = []
+
+    def _fake_pcm(text: str, speaker: str = 'A') -> bytes:
+        synth_calls.append((speaker, text))
+        # Generate 1.2s audible 24kHz mono 16-bit sine wave so RMS trimmer & LAME encoder run for real
+        sr = 24000
+        freq = 330.0 if speaker == 'A' else 240.0
+        n = int(sr * 1.2)
+        arr = array.array('h', (int(7000 * math.sin(2.0 * math.pi * freq * i / sr)) for i in range(n)))
+        return arr.tobytes()
+
+    fake_turns = [
+        {'speaker': 'A', 'text': 'Ẹ káàbọ̀ sí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀.'},
+        {'speaker': 'B', 'text': 'Bẹ́ẹ̀ ni, ìròyìn tuntun lónìí ṣe pàtàkì.'},
+        {'speaker': 'A', 'text': 'Àwọn aráàlú ń sọ̀rọ̀ nípa iṣẹ́ ọ̀nà Ìbàdàn sí Ògbómọ̀ṣọ́.'},
+        {'speaker': 'B', 'text': 'Ẹ ṣeun tí ẹ bá wa gbọ́ lónìí. Ó dàbọ̀!'},
+    ]
+
+    monkeypatch.setattr(ytts, 'is_native_yoruba_tts_available', lambda: True)
+    monkeypatch.setattr(ytts, 'synthesize_yoruba_turn_pcm', _fake_pcm)
+    monkeypatch.setattr(narr, 'build_yoruba_article_opening_exchange', lambda art, duo: fake_turns[:2])
+    monkeypatch.setattr(narr, 'generate_yoruba_podcast_dialogue', lambda art, duo, mode='full': list(fake_turns))
+
+    # 1. Stage=intro synthesizes ONLY Turn 0 and persists t0.mp3
+    r_intro = client.get('/api/audio/article/yoruba-chunked-test?lang=yo&stage=intro')
+    assert r_intro.status_code == 200
+    assert 'no-store' in (r_intro.headers.get('Cache-Control') or '')
+    d_intro = r_intro.get_json()
+    assert d_intro['ok'] is True
+    assert d_intro['stage'] == 'intro'
+    assert d_intro['audio_url'].startswith('data:audio/mpeg;base64,')
+    assert d_intro['intro_duration_seconds'] > 0.5
+    assert len(synth_calls) == 1
+
+    # 2. First chunked call skips already-saved Turn 0 -> synthesizes Turn 1 -> returns stage='chunk'
+    r_c1 = client.get('/api/audio/article/yoruba-chunked-test?lang=yo&chunked=1')
+    assert r_c1.status_code == 200
+    assert 'no-store' in (r_c1.headers.get('Cache-Control') or '')
+    d_c1 = r_c1.get_json()
+    assert d_c1['ok'] is True
+    assert d_c1['stage'] == 'chunk'
+    assert d_c1['chunk'] == 1
+    assert d_c1['next_chunk'] == 2
+    assert d_c1['total_chunks'] == 4
+    assert len(synth_calls) == 2
+
+    # 3. Chunk 2 -> returns stage='chunk', next_chunk=3
+    r_c2 = client.get('/api/audio/article/yoruba-chunked-test?lang=yo&chunked=1&chunk=2')
+    assert r_c2.status_code == 200
+    d_c2 = r_c2.get_json()
+    assert d_c2['stage'] == 'chunk'
+    assert d_c2['chunk'] == 2
+    assert d_c2['next_chunk'] == 3
+
+    # 4. Final Chunk 3 -> assembles all 4 turns into mastered full stereo MP3
+    r_c3 = client.get('/api/audio/article/yoruba-chunked-test?lang=yo&chunked=1&chunk=3')
+    assert r_c3.status_code == 200
+    d_c3 = r_c3.get_json()
+    assert d_c3['ok'] is True
+    assert d_c3['stage'] == 'full'
+    assert d_c3['cached'] is False
+    assert d_c3['audio_url'].startswith('/uploads/audio/podcast/')
+    assert d_c3['duration_seconds'] > 3.5
+    assert d_c3['intro_duration_seconds'] > 0.5
+    assert len(d_c3['waveform']) == 96
+
+    # 5. Subsequent request serves cached full MP3 immediately with zero extra synthesis!
+    calls_before = len(synth_calls)
+    r_warm = client.get('/api/audio/article/yoruba-chunked-test?lang=yo&chunked=1')
+    assert r_warm.status_code == 200
+    d_warm = r_warm.get_json()
+    assert d_warm['stage'] == 'full'
+    assert d_warm['cached'] is True
+    assert len(synth_calls) == calls_before
+
+    # Verify player.js implements chunked stepping for lang=yo
+    player_path = os.path.join(os.path.dirname(__file__), '..', 'app', 'static', 'js', 'player.js')
+    with open(player_path, encoding='utf-8') as f:
+        pjs = f.read()
+    assert '&chunked=1' in pjs
+    assert "data.stage === 'chunk'" in pjs
+
+
