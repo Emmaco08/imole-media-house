@@ -573,6 +573,152 @@ def test_admin_language_change_overrides_stale_browser_cookie_and_native_purge(a
     assert called_reqs[0][2] == {'tags': ['site']}
 
 
+def test_yoruba_podcast_fast_startup_progressive_chunks_and_canonical_cache(app, client, tmp_path, monkeypatch):
+    """
+    Verify fast Yorùbá & English podcast startup guarantees:
+    1) /api/audio/article NEVER triggers blocking live full-article translation (translate_if_missing=False).
+    2) Canonical cache digest is identical whether or not an ArticleTranslation overlay is loaded.
+    3) Every stage='chunk' response streams inline stereo `chunk_audio_url` + `chunk_duration_seconds`,
+       and the final stage='full' response includes frame-exact `turn_starts` timestamps.
+    4) ?stage=intro&fresh=1 skips redundant cloud HEAD / t0 part checks.
+    5) player.js implements progressive chunk playback, &fresh=1, startChunk=1, and quota-safe click-intent warming.
+    """
+    import array
+    import math
+    import app.utils.audio_narrator as narr
+    import app.utils.r2_helper as r2
+    import app.utils.translator as tr_mod
+    import app.utils.yoruba_tts as ytts
+    from app.models.article import Article
+    from app.models.translation import ArticleTranslation
+
+    app.config['UPLOAD_FOLDER'] = str(tmp_path / 'uploads')
+    _seed_story(app, slug='yoruba-fast-stream-test', language='en')
+
+    # 1. Verify canonical=True digest invariance across raw vs translated article wrappers
+    with app.app_context():
+        art = Article.query.filter_by(slug='yoruba-fast-stream-test').first()
+        tr = ArticleTranslation(
+            article_id=art.id,
+            language='yo',
+            title='Ìjọba Ọ̀yọ́ bẹ̀rẹ̀ iṣẹ́ ọ̀nà tuntun',
+            subtitle='Àwọn aráàlú yọ̀ fún iṣẹ́ náà.',
+            content_blocks=[{'type': 'paragraph', 'content': 'Ìjọba ìpínlẹ̀ Ọ̀yọ́ ti ṣí ọ̀nà tuntun láàárín Ìbàdàn àti Ògbómọ̀ṣọ́.'}],
+        )
+        db.session.add(tr)
+        db.session.commit()
+
+        raw_canonical = narr.build_article_narration_script(art, mode='full', canonical=True)
+        wrapped = tr_mod.localize_article_for_mode(art, 'yoruba', translate_if_missing=False)
+        wrapped_canonical = narr.build_article_narration_script(wrapped, mode='full', canonical=True)
+        assert raw_canonical == wrapped_canonical
+
+    # 2. Verify /api/audio/article passes translate_if_missing=False (never blocks on live translation)
+    seen_translate_flags = []
+    orig_localize = tr_mod.localize_article_for_mode
+
+    def _spy_localize(article, lang_mode, *, translate_if_missing=False):
+        seen_translate_flags.append(bool(translate_if_missing))
+        return orig_localize(article, lang_mode, translate_if_missing=translate_if_missing)
+
+    monkeypatch.setattr(tr_mod, 'localize_article_for_mode', _spy_localize)
+
+    # 3. Verify progressive chunk_audio_url + chunk_duration_seconds + turn_starts + fresh=1 skip
+    def _fake_pcm(text: str, speaker: str = 'A') -> bytes:
+        sr = 24000
+        freq = 320.0 if speaker == 'A' else 235.0
+        n = int(sr * 1.1)
+        return array.array('h', (int(7000 * math.sin(2.0 * math.pi * freq * i / sr)) for i in range(n))).tobytes()
+
+    fake_turns = [
+        {'speaker': 'A', 'text': 'Ẹ káàbọ̀ sí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀.'},
+        {'speaker': 'B', 'text': 'Bẹ́ẹ̀ gẹ́gẹ́ ni, ìròyìn òní ṣe pàtàkì.'},
+        {'speaker': 'A', 'text': 'Àwọn aráàlú ń sọ̀rọ̀ nípa ọ̀nà Ìbàdàn sí Ògbómọ̀ṣọ́.'},
+        {'speaker': 'B', 'text': 'Ẹ ṣeun tí ẹ bá wa gbọ́. Ó dàbọ̀!'},
+    ]
+    monkeypatch.setattr(ytts, 'is_native_yoruba_tts_available', lambda: True)
+    monkeypatch.setattr(ytts, 'synthesize_yoruba_turn_pcm', _fake_pcm)
+    monkeypatch.setattr(ytts, 'prewarm_yoruba_models_parallel', lambda background=False: None)
+    monkeypatch.setattr(narr, 'build_yoruba_article_opening_exchange', lambda art, duo: fake_turns[:2])
+    monkeypatch.setattr(narr, 'generate_yoruba_podcast_dialogue', lambda art, duo, mode='full': list(fake_turns))
+
+    # Spy on _read_part_bytes to verify fresh=1 skips t0.mp3 lookup on stage=intro
+    read_keys = []
+    orig_read = narr._read_part_bytes
+
+    def _spy_read(part_key, use_cloud, upload_root):
+        read_keys.append(part_key)
+        return orig_read(part_key, use_cloud, upload_root)
+
+    monkeypatch.setattr(narr, '_read_part_bytes', _spy_read)
+
+    r_intro = client.get('/api/audio/article/yoruba-fast-stream-test?lang=yo&stage=intro&fresh=1')
+    assert r_intro.status_code == 200
+    d_intro = r_intro.get_json()
+    assert d_intro['stage'] == 'intro'
+    assert d_intro['audio_url'].startswith('data:audio/mpeg;base64,')
+    assert all(flag is False for flag in seen_translate_flags)
+    assert not any(k.endswith('/t0.mp3') for k in read_keys)
+
+    # Chunk 1 returns inline stereo chunk_audio_url + chunk_duration_seconds
+    r_c1 = client.get('/api/audio/article/yoruba-fast-stream-test?lang=yo&chunked=1&chunk=1')
+    assert r_c1.status_code == 200
+    d_c1 = r_c1.get_json()
+    assert d_c1['stage'] == 'chunk'
+    assert d_c1['chunk'] == 1
+    assert d_c1['chunk_audio_url'].startswith('data:audio/mpeg;base64,')
+    assert d_c1['chunk_duration_seconds'] > 0.5
+
+    # Chunk 2 also streams inline stereo chunk_audio_url
+    r_c2 = client.get('/api/audio/article/yoruba-fast-stream-test?lang=yo&chunked=1&chunk=2')
+    assert r_c2.status_code == 200
+    d_c2 = r_c2.get_json()
+    assert d_c2['stage'] == 'chunk'
+    assert d_c2['chunk_audio_url'].startswith('data:audio/mpeg;base64,')
+
+    # Final chunk 3 returns stage='full' with exact per-turn start timestamps
+    r_c3 = client.get('/api/audio/article/yoruba-fast-stream-test?lang=yo&chunked=1&chunk=3')
+    assert r_c3.status_code == 200
+    d_c3 = r_c3.get_json()
+    assert d_c3['stage'] == 'full'
+    assert isinstance(d_c3.get('turn_starts'), list)
+    assert len(d_c3['turn_starts']) == 4
+    assert d_c3['turn_starts'][0] == 0.0
+    assert d_c3['turn_starts'][1] > 0.5
+    assert d_c3['turn_starts'][2] > d_c3['turn_starts'][1]
+    assert d_c3['turn_starts'][3] > d_c3['turn_starts'][2]
+
+    # ?cached=1 now immediately hits the cached full Yorùbá podcast!
+    r_cached = client.get('/api/audio/article/yoruba-fast-stream-test?lang=yo&cached=1')
+    assert r_cached.status_code == 200
+    d_cached = r_cached.get_json()
+    assert d_cached['ok'] is True
+    assert d_cached['cached'] is True
+    assert d_cached['stage'] == 'full'
+
+    # Verify cloud HEAD skip when fresh=1 is set on stage=intro
+    head_calls = []
+    monkeypatch.setattr(r2, 'is_r2_configured', lambda: True)
+    monkeypatch.setattr(r2, 'head_object_in_cloud', lambda key: head_calls.append(key) or None)
+    monkeypatch.setattr(narr, '_write_part_bytes', lambda *a, **kw: True)
+    r_cloud_fresh = client.get('/api/audio/article/yoruba-fast-stream-test?lang=yo&stage=intro&fresh=1')
+    assert r_cloud_fresh.status_code == 200
+    assert head_calls == []
+
+    # Verify player.js progressive streaming & quota-safe click-intent pre-warming markers
+    player_path = os.path.join(os.path.dirname(__file__), '..', 'app', 'static', 'js', 'player.js')
+    with open(player_path, encoding='utf-8') as f:
+        pjs = f.read()
+    assert 'progressiveChunks' in pjs
+    assert 'advanceProgressiveOrFull' in pjs
+    assert 'chunk_audio_url' in pjs
+    assert 'turn_starts' in pjs
+    assert '&fresh=1' in pjs
+    assert "playBtn.addEventListener('pointerenter'" in pjs
+    assert "playBtn.addEventListener('touchstart'" in pjs
+
+
+
 
 
 

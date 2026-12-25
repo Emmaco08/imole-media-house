@@ -437,16 +437,26 @@ def _ensure_sentence_end(text: str) -> str:
     return t
 
 
-def build_article_narration_script(article, mode: str = 'full') -> str:
+def build_article_narration_script(article, mode: str = 'full', canonical: bool = False) -> str:
     """Extract clean article prose & quotes (used as factual grounding for podcast discussion)."""
     parts: list[str] = []
+    if canonical:
+        article = getattr(article, '_article', article) or article
 
-    raw_title = getattr(article, 'display_title', None) or getattr(article, 'title', '') or ''
+    raw_title = (
+        (getattr(article, 'title', '') or '')
+        if canonical
+        else (getattr(article, 'display_title', None) or getattr(article, 'title', '') or '')
+    )
     title = prepare_broadcast_text(_clean_plain(raw_title))
     if title:
         parts.append(_ensure_sentence_end(title))
 
-    raw_sub = getattr(article, 'display_subtitle', None) or getattr(article, 'subtitle', '') or ''
+    raw_sub = (
+        (getattr(article, 'subtitle', '') or '')
+        if canonical
+        else (getattr(article, 'display_subtitle', None) or getattr(article, 'subtitle', '') or '')
+    )
     subtitle = prepare_broadcast_text(_clean_plain(raw_sub))
     if subtitle and subtitle.lower() != title.lower():
         parts.append(_ensure_sentence_end(subtitle))
@@ -461,7 +471,7 @@ def build_article_narration_script(article, mode: str = 'full') -> str:
                 parts.append(_ensure_sentence_end(excerpt))
         return '\n\n'.join(parts)[:1800]
 
-    blocks = getattr(article, 'public_content_blocks', None)
+    blocks = None if canonical else getattr(article, 'public_content_blocks', None)
     if blocks is None:
         blocks = public_story_blocks(getattr(article, 'content_blocks', None) or [])
     for block in blocks:
@@ -1240,15 +1250,22 @@ def _cap_turn_words(text: str, max_words: int = 38) -> str:
     return _ensure_sentence_end(' '.join(picked))
 
 
+_YO_NMT_CACHE: dict[str, str] = {}
+
+
 def _translate_nmt_en_to_yo(text: str, timeout: int = 10) -> str:
-    """Translate English podcast lines into clear Standard Yorùbá via Google NMT with MyMemory fallback."""
+    """Translate English podcast lines into clear Standard Yorùbá via Google NMT with MyMemory fallback + RAM cache."""
     import urllib.parse
 
     clean = (text or '').strip()
     if not clean:
         return ''
+    cache_key = clean[:1800]
+    cached = _YO_NMT_CACHE.get(cache_key)
+    if cached:
+        return cached
     try:
-        qs = urllib.parse.urlencode({'client': 'gtx', 'sl': 'en', 'tl': 'yo', 'dt': 't', 'q': clean[:1800]})
+        qs = urllib.parse.urlencode({'client': 'gtx', 'sl': 'en', 'tl': 'yo', 'dt': 't', 'q': cache_key})
         req = urllib.request.Request(
             f'https://translate.googleapis.com/translate_a/single?{qs}',
             headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'},
@@ -1257,6 +1274,9 @@ def _translate_nmt_en_to_yo(text: str, timeout: int = 10) -> str:
             arr = json.loads(resp.read().decode('utf-8'))
         out = ''.join(str(seg[0]) for seg in (arr[0] or []) if seg and seg[0]).strip()
         if out and _is_likely_yoruba_phrase(out):
+            if len(_YO_NMT_CACHE) >= 64:
+                _YO_NMT_CACHE.pop(next(iter(_YO_NMT_CACHE)))
+            _YO_NMT_CACHE[cache_key] = out
             return out
     except Exception:
         pass
@@ -1271,6 +1291,9 @@ def _translate_nmt_en_to_yo(text: str, timeout: int = 10) -> str:
                 data = json.loads(resp.read().decode('utf-8'))
             out = str((data.get('responseData') or {}).get('translatedText') or '').strip()
             if out and 'MYMEMORY WARNING' not in out.upper() and _is_likely_yoruba_phrase(out):
+                if len(_YO_NMT_CACHE) >= 64:
+                    _YO_NMT_CACHE.pop(next(iter(_YO_NMT_CACHE)))
+                _YO_NMT_CACHE[cache_key] = out
                 return out
         except Exception:
             pass
@@ -1346,17 +1369,17 @@ def _yoruba_story_title(article) -> str:
     return _clean_plain(raw).rstrip('.!?')
 
 
-def _yoruba_spoken_headline(article, allow_translate: bool = False) -> str:
-    """Return tone-marked Yorùbá headline (optionally translating English headlines for Turn-1 context)."""
+def _yoruba_spoken_headline(article, allow_translate: bool = False, max_words: int = 11) -> str:
+    """Return crisp tone-marked Yorùbá headline (optionally translating English headlines for Turn 0)."""
     title = _yoruba_story_title(article)
     if not title:
         return ''
     if _is_clean_yoruba_turn(title):
-        return _polish_yoruba_broadcast_turn(_cap_turn_words(title, max_words=15)).rstrip('.!?')
+        return _polish_yoruba_broadcast_turn(_cap_turn_words(title, max_words=max_words)).rstrip('.!?')
     if allow_translate:
-        tr = _translate_nmt_en_to_yo(title[:160], timeout=4)
+        tr = _translate_nmt_en_to_yo(title[:160], timeout=2.5)
         if tr and _is_clean_yoruba_turn(tr):
-            return _polish_yoruba_broadcast_turn(_cap_turn_words(tr, max_words=15)).rstrip('.!?')
+            return _polish_yoruba_broadcast_turn(_cap_turn_words(tr, max_words=max_words)).rstrip('.!?')
     return ''
 
 
@@ -1380,11 +1403,11 @@ def _yoruba_story_lead(article, max_chars: int = 210) -> str:
 
 
 def build_yoruba_article_opening_exchange(article, duo: dict[str, Any]) -> list[dict[str, str]]:
-    """Instant 2-turn native Nigerian Yorùbá radio opening between Fúnkẹ́ & Kúnlé (full `àmì ohùn`)."""
+    """Fast, authentic 2-turn native Nigerian Yorùbá radio opening between Fúnkẹ́ & Kúnlé (full `àmì ohùn`)."""
     host_a = duo['A']['name']
     host_b = duo['B']['name']
     raw_title = _yoruba_story_title(article)
-    spoken_title = _yoruba_spoken_headline(article, allow_translate=True)
+    spoken_title = _yoruba_spoken_headline(article, allow_translate=True, max_words=9)
     raw_lead = _yoruba_story_lead(article, max_chars=150)
     spoken_lead = (
         _polish_yoruba_broadcast_turn(_cap_turn_words(raw_lead, max_words=18))
@@ -1392,19 +1415,20 @@ def build_yoruba_article_opening_exchange(article, duo: dict[str, Any]) -> list[
         else ''
     )
     serious = any(sig in f"{raw_title} {raw_lead}".lower() for sig in _SERIOUS_TONE_SIGNALS)
-    seed = _story_seed_int(f"yo-open-v5:{getattr(article, 'id', 0)}:{raw_title}")
+    seed = _story_seed_int(f"yo-open-v6:{getattr(article, 'id', 0)}:{raw_title}")
 
+    # Keep Turn 0 punchy (~19–25 words, 2 short sentences -> ~7–8.5s warm speech, fast ONNX pass!)
     tail_phrase = f": {spoken_title}" if spoken_title else " tó ṣẹ̀ṣẹ̀ wọlé lónìí"
     if serious:
         t1_variants = [
-            ('A', f"Ẹ káàbọ̀ o, ẹ̀yin olùgbọ́ wa lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Èmi ni {host_a}, pẹ̀lú {host_b}, lórí ìròyìn tó wúwo lọ́kàn yìí{tail_phrase}."),
-            ('B', f"Ẹ kú ìkàlẹ̀ lórí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Èmi ni {host_b}, pẹ̀lú {host_a}. Ìròyìn pàtàkì lónìí{tail_phrase}."),
+            ('A', f"Ẹ káàbọ̀ sí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Èmi ni {host_a} pẹ̀lú {host_b}, lórí ìròyìn tó wúwo yìí{tail_phrase}."),
+            ('B', f"Ẹ kú ìkàlẹ̀ lórí Ìmọ́lẹ̀. Èmi ni {host_b} pẹ̀lú {host_a}, lórí ìròyìn pàtàkì yìí{tail_phrase}."),
         ]
     else:
         t1_variants = [
-            ('A', f"Ẹ káàbọ̀ o, ẹ̀yin olùgbọ́ wa ọ̀wọ́n lórí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a}, pẹ̀lú {host_b}, lórí ìròyìn tó gbajúmọ̀ lónìí{tail_phrase}."),
-            ('B', f"Ẹ kú ìgbàdùn o, ẹ̀yin ènìyàn wa lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b}, pẹ̀lú {host_a}. Ẹ jẹ́ ká wo ìròyìn tuntun yìí{tail_phrase}."),
-            ('A', f"Ẹ kú ìkàlẹ̀ níbi gbogbo tí ẹ ti ń tẹ́tí sí wa lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! {host_a} ni mí, pẹ̀lú {host_b}, lórí ìròyìn pàtàkì yìí{tail_phrase}."),
+            ('A', f"Ẹ káàbọ̀ sí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a} pẹ̀lú {host_b}, lórí ìròyìn lónìí{tail_phrase}."),
+            ('B', f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b} pẹ̀lú {host_a}, lórí ìròyìn tuntun yìí{tail_phrase}."),
+            ('A', f"Ẹ kú ìkàlẹ̀ lórí Ìmọ́lẹ̀! {host_a} ni mí pẹ̀lú {host_b}, lórí ìròyìn tó gbajúmọ̀ lónìí{tail_phrase}."),
         ]
 
     s1, t1_text = t1_variants[seed % len(t1_variants)]
@@ -1428,7 +1452,7 @@ def build_yoruba_article_opening_exchange(article, duo: dict[str, Any]) -> list[
 
     t2_text = f"{reacts[(seed // 2) % len(reacts)]} {spoken_lead or fb_lead}"
     return [
-        {'speaker': s1, 'text': _cap_turn_words(t1_text, max_words=32)},
+        {'speaker': s1, 'text': _cap_turn_words(t1_text, max_words=30)},
         {'speaker': s2, 'text': _cap_turn_words(t2_text, max_words=34)},
     ]
 
@@ -1580,31 +1604,52 @@ def _build_yoruba_signoff_turn(
     return {'speaker': speaker, 'text': options[seed % len(options)]}
 
 
-def build_yoruba_roundup_opening_exchange(articles: list, duo: dict[str, Any], desk_label: str = '') -> list[dict[str, str]]:
-    """Instant 2-turn native Standard Yorùbá opening for the Daily Newsroom Roundup Show (Fúnkẹ́ & Kúnlé)."""
+def build_yoruba_roundup_opening_exchange(
+    articles: list,
+    duo: dict[str, Any],
+    desk_label: str = '',
+    first_turn_only: bool = False,
+) -> list[dict[str, str]]:
+    """Fast, authentic 2-turn native Standard Yorùbá opening for the Daily Newsroom Roundup Show (Fúnkẹ́ & Kúnlé)."""
+    from concurrent.futures import ThreadPoolExecutor
+
     host_a = duo['A']['name']
     host_b = duo['B']['name']
     lead_art = articles[0] if articles else None
     second_art = articles[1] if len(articles) > 1 else None
     raw_lead_title = _yoruba_story_title(lead_art) if lead_art else ''
-    lead_title = _yoruba_spoken_headline(lead_art, allow_translate=True) if lead_art else ''
-    second_title = _yoruba_spoken_headline(second_art, allow_translate=True) if second_art else ''
-    seed = _story_seed_int(f"yo-roundup-v5:{desk_label}:{raw_lead_title}")
+
+    if first_turn_only or not second_art:
+        lead_title = _yoruba_spoken_headline(lead_art, allow_translate=True, max_words=9) if lead_art else ''
+        second_title = ''
+    elif lead_art:
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            f1 = ex.submit(_yoruba_spoken_headline, lead_art, True, 9)
+            f2 = ex.submit(_yoruba_spoken_headline, second_art, True, 11)
+            lead_title = f1.result()
+            second_title = f2.result()
+    else:
+        lead_title, second_title = '', ''
+
+    seed = _story_seed_int(f"yo-roundup-v6:{desk_label}:{raw_lead_title}")
 
     if seed % 2 == 0:
         s1, s2, n1, n2 = 'A', 'B', host_a, host_b
         t1 = (
-            f"Ẹ káàbọ̀ o, ẹ̀yin olùgbọ́ wa ọ̀wọ́n lórí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a}, pẹ̀lú {host_b}. Àkọ́kọ́ lónìí ni: {lead_title}."
+            f"Ẹ káàbọ̀ sí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a} pẹ̀lú {host_b}, àkọ́kọ́ lónìí ni: {lead_title}."
             if lead_title
-            else f"Ẹ káàbọ̀ o, ẹ̀yin olùgbọ́ wa ọ̀wọ́n lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a}, pẹ̀lú {host_b}, a sì ti kó àwọn ìròyìn pàtàkì òní jọ."
+            else f"Ẹ káàbọ̀ sí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a} pẹ̀lú {host_b}, lórí àwọn ìròyìn pàtàkì òní."
         )
     else:
         s1, s2, n1, n2 = 'B', 'A', host_b, host_a
         t1 = (
-            f"Ẹ kú ìgbàdùn o lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b}, pẹ̀lú {host_a}. Àkọ́kọ́ lónìí ni: {lead_title}."
+            f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b} pẹ̀lú {host_a}, àkọ́kọ́ lónìí ni: {lead_title}."
             if lead_title
-            else f"Ẹ kú ìgbàdùn o lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b}, pẹ̀lú {host_a}, a sì ti mú àwọn ìròyìn tó gba àkọ́lé lónìí wá."
+            else f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b} pẹ̀lú {host_a}, lórí àwọn ìròyìn pàtàkì òní."
         )
+
+    if first_turn_only:
+        return [{'speaker': s1, 'text': _cap_turn_words(t1, max_words=30)}]
 
     if second_title:
         t2 = f"Bẹ́ẹ̀ gẹ́gẹ́ ni, {n1}, òní kún fún ìròyìn pàtàkì. A tún máa wo: {second_title}."
@@ -1612,7 +1657,7 @@ def build_yoruba_roundup_opening_exchange(articles: list, duo: dict[str, Any], d
         t2 = f"Bẹ́ẹ̀ gẹ́gẹ́ ni, {n1}, òní kún fún ìròyìn láti Nàìjíríà àti àgbáyé. Ẹ jẹ́ ká bẹ̀rẹ̀ ní kía."
 
     return [
-        {'speaker': s1, 'text': _cap_turn_words(t1, max_words=32)},
+        {'speaker': s1, 'text': _cap_turn_words(t1, max_words=30)},
         {'speaker': s2, 'text': _cap_turn_words(t2, max_words=28)},
     ]
 
@@ -2257,6 +2302,7 @@ def _master_podcast_stereo_mp3(
     bc_budget = 2
     processed_count = 0
     prev_txt = ''
+    turn_starts: list[float] = [0.0] * len(turn_chunks)
 
     try:
         for orig_idx, chunk in enumerate(turn_chunks):
@@ -2292,9 +2338,11 @@ def _master_podcast_stereo_mp3(
             just_returned_from_jingle = bool(turn_meta.get('_jingle_return'))
 
             if processed_count == 0:
+                turn_starts[orig_idx] = 0.0
                 pending.extend(turn_st)
             elif just_returned_from_jingle and midroll_done:
                 pending.extend(bytes(int(_STUDIO_SR * 0.19) * 4))
+                turn_starts[orig_idx] = round(_timeline_bytes() / float(_STUDIO_SR * 4), 3)
                 pending.extend(turn_st)
             else:
                 prev_solemn = bool(_SIGH_REFLECTIVE_RE.search(prev_txt))
@@ -2304,8 +2352,10 @@ def _master_podcast_stereo_mp3(
                 if prev_solemn:
                     gap_ms = 245 + (jitter_seed % 60)
                     pending.extend(bytes(int(_STUDIO_SR * gap_ms / 1000) * 4))
+                    t_start = round(_timeline_bytes() / float(_STUDIO_SR * 4), 3)
+                    turn_starts[orig_idx] = t_start
                     if is_post_intro_start:
-                        intro_end_sec = round(_timeline_bytes() / float(_STUDIO_SR * 4), 3)
+                        intro_end_sec = t_start
                     pending.extend(turn_st)
                 elif next_snappy and len(pending) > 16000 and len(turn_st) > 16000:
                     ov_ms = 70 + (jitter_seed % 46)
@@ -2313,18 +2363,22 @@ def _master_podcast_stereo_mp3(
                     ov_bytes = min(ov_bytes, len(pending) // 2, len(turn_st) // 3)
                     ov_bytes -= ov_bytes % 4
                     if ov_bytes >= 400:
+                        turn_starts[orig_idx] = round(max(0, _timeline_bytes() - ov_bytes) / float(_STUDIO_SR * 4), 3)
                         tail = bytes(pending[-ov_bytes:])
                         tail_ducked = audioop.mul(tail, 2, 0.85)
                         mixed_ov = audioop.add(tail_ducked, bytes(turn_st[:ov_bytes]), 2)
                         pending[-ov_bytes:] = mixed_ov
                         pending.extend(memoryview(turn_st)[ov_bytes:])
                     else:
+                        turn_starts[orig_idx] = round(_timeline_bytes() / float(_STUDIO_SR * 4), 3)
                         pending.extend(turn_st)
                 else:
                     gap_ms = 80 + (jitter_seed % 50)
                     pending.extend(bytes(int(_STUDIO_SR * gap_ms / 1000) * 4))
+                    t_start = round(_timeline_bytes() / float(_STUDIO_SR * 4), 3)
+                    turn_starts[orig_idx] = t_start
                     if is_post_intro_start:
-                        intro_end_sec = round(_timeline_bytes() / float(_STUDIO_SR * 4), 3)
+                        intro_end_sec = t_start
                     pending.extend(turn_st)
 
             del turn_st
@@ -2373,6 +2427,8 @@ def _master_podcast_stereo_mp3(
         wf = _downsample_rms_waveform(rms_buckets, count=96)
         if wf:
             turns[0]['_waveform'] = wf
+        if len(turn_starts) >= 2:
+            turns[0]['_turn_starts'] = turn_starts
     return mp3_bytes, total_dur, intro_end_sec
 
 
@@ -2454,27 +2510,58 @@ async def _synthesize_podcast_async(
         base_p = host.get('pitch', '+0Hz')
         raw_txt = t.get('text') or ''
 
-        # For 2-turn ?stage=intro: synthesize short sentences in parallel (~1.6–2.4s for ~25s audio!)
+        # For 2-turn ?stage=intro: synthesize short sentences (and long clauses >110 chars) in parallel (~1.2–1.9s!)
         if is_intro_only:
             sents = [s.strip() for s in re.split(r'(?<=[.!?])\s+', raw_txt.strip()) if s.strip()]
-            if len(sents) >= 2 and len(raw_txt.split()) >= 16:
+            # Break any oversized intro sentence (>110 chars) at a natural comma/em-dash pause so Edge-TTS runs in parallel
+            expanded: list[tuple[str, int]] = []
+            for s_idx, sent in enumerate(sents):
+                tail_frames = 4 if (s_idx + 1 < len(sents)) else 0
+                if len(sent) > 110 and len(sent.split()) >= 18:
+                    mid = len(sent) // 2
+                    best_pos = -1
+                    best_dist = 9999
+                    for sep in (' — ', '; ', ', '):
+                        start = 30
+                        while True:
+                            pos = sent.find(sep, start, len(sent) - 25)
+                            if pos == -1:
+                                break
+                            dist = abs(pos - mid)
+                            if dist < best_dist:
+                                best_dist = dist
+                                best_pos = pos + len(sep)
+                            start = pos + len(sep)
+                        if best_pos != -1:
+                            break
+                    if best_pos != -1:
+                        left = sent[:best_pos].strip()
+                        right = sent[best_pos:].strip()
+                        if len(left.split()) >= 5 and len(right.split()) >= 5:
+                            expanded.append((left, 2))
+                            expanded.append((right, tail_frames))
+                            continue
+                expanded.append((sent, tail_frames))
+
+            if len(expanded) >= 2 and len(raw_txt.split()) >= 14:
                 parts = await asyncio.gather(*(
                     _synth_one_turn(
-                        _spoken(s),
+                        _spoken(seg),
                         vid,
-                        rate=base_r if is_yo_duo else _expressive_prosody(s, base_r, base_p, is_maya)[0],
-                        pitch=base_p if is_yo_duo else _expressive_prosody(s, base_r, base_p, is_maya)[1],
+                        rate=base_r if is_yo_duo else _expressive_prosody(seg, base_r, base_p, is_maya)[0],
+                        pitch=base_p if is_yo_duo else _expressive_prosody(seg, base_r, base_p, is_maya)[1],
                         sem=None,
                         fast_hedge=True,
                         degraded_counts=degraded_counts,
                     )
-                    for s in sents
+                    for seg, _ in expanded
                 ))
                 joined = bytearray()
                 for p_idx, (chunk, _) in enumerate(parts):
                     joined.extend(chunk)
-                    if p_idx + 1 < len(parts):
-                        joined.extend(_SILENT_MPEG2_FRAME * 4)  # 96ms natural inter-sentence breath
+                    gap_f = expanded[p_idx][1]
+                    if gap_f > 0:
+                        joined.extend(_SILENT_MPEG2_FRAME * gap_f)
                 return bytes(joined)
             r, p = (base_r, base_p) if is_yo_duo else _expressive_prosody(raw_txt, base_r, base_p, is_maya)
             raw, _ = await _synth_one_turn(
@@ -2764,14 +2851,16 @@ def _build_mms_yoruba_intro_payload(
     parts_prefix: str,
     use_cloud: bool,
     upload_root: str,
+    skip_cache_check: bool = False,
 ) -> dict[str, Any]:
     """
-    Fast single-turn native Yorùbá intro for Meta MMS-TTS-YOR:
-    Synthesizes ONLY Turn 0 (~6–9s native speech -> ~14–18s warm on Vercel Hobby 1-vCPU),
-    persists t0.mp3 to the episode's parts prefix so chunked assembly reuses it with ZERO
-    duplicate CPU work, and returns inline base64 stereo MP3 for immediate playback.
+    Fast single-turn native Yorùbá intro:
+    Synthesizes ONLY Turn 0 (~6–8s warm native speech), overlaps t0.mp3 persistence with
+    stereo mastering so chunked assembly reuses it with ZERO duplicate CPU work, and returns
+    inline base64 stereo MP3 for immediate playback.
     """
     import base64
+    from concurrent.futures import ThreadPoolExecutor
     from app.utils.memory_guard import reclaim_memory
     from app.utils.yoruba_tts import is_native_yoruba_tts_available, synthesize_yoruba_turn_pcm
 
@@ -2781,19 +2870,31 @@ def _build_mms_yoruba_intro_payload(
 
     t0 = turn_list[0]
     t0_key = f'{parts_prefix}/t0.mp3'
-    existing_t0 = _read_part_bytes(t0_key, use_cloud, upload_root)
+    existing_t0 = b'' if skip_cache_check else _read_part_bytes(t0_key, use_cloud, upload_root)
 
     if len(existing_t0) > 500:
         mastered = _master_podcast_stereo_mp3([existing_t0], [t0], intro_boundary_idx=0, raw_pcm_turns=False)
     else:
         pcm_0 = synthesize_yoruba_turn_pcm(t0.get('text') or '', t0.get('speaker', 'A'))
-        try:
-            t0_mono = _encode_mono_pcm_mp3(pcm_0)
-            if len(t0_mono) > 500:
-                _write_part_bytes(t0_key, t0_mono, 'audio/mpeg', use_cloud, upload_root)
-        except Exception:
-            pass
-        mastered = _master_podcast_stereo_mp3([pcm_0], [t0], intro_boundary_idx=0, raw_pcm_turns=True)
+        app_obj = current_app._get_current_object()
+
+        def _persist_t0(raw_pcm: bytes) -> None:
+            with app_obj.app_context():
+                try:
+                    t0_mono = _encode_mono_pcm_mp3(raw_pcm)
+                    if len(t0_mono) > 500:
+                        _write_part_bytes(t0_key, t0_mono, 'audio/mpeg', use_cloud, upload_root)
+                except Exception:
+                    pass
+
+        # Overlap mono encode + cloud upload with stereo mastering so upload latency stays hidden
+        with ThreadPoolExecutor(max_workers=1) as ex:
+            persist_fut = ex.submit(_persist_t0, pcm_0)
+            mastered = _master_podcast_stereo_mp3([pcm_0], [t0], intro_boundary_idx=0, raw_pcm_turns=True)
+            try:
+                persist_fut.result(timeout=4.5)
+            except Exception:
+                pass
         del pcm_0
 
     if mastered is None:
@@ -2835,10 +2936,11 @@ def _serve_or_store_mms_yoruba_chunked(
     chunk_idx: int | None = None,
 ) -> dict[str, Any]:
     """
-    Resumable 1-turn-per-HTTP-request native Yorùbá podcast assembler for Meta MMS-TTS-YOR.
-    Each HTTP request runs ~12–25s on 1-vCPU serverless (safely 4x–8x under Cloudflare's 100s timeout),
-    persists its turn MP3 to `{parts_prefix}/t{N}.mp3`, and on the final turn downloads all turns in
-    parallel, runs full 3D stereo broadcast studio mastering, and caches the permanent final MP3 on CDN.
+    Resumable 1-turn-per-HTTP-request progressive native Yorùbá podcast streamer & assembler.
+    Each intermediate turn returns an inline stereo-mastered `chunk_audio_url` (~65 KB) so
+    the browser queues Turn 1 -> Turn 2 -> ... continuously with ZERO post-intro stall while
+    persisting `{parts_prefix}/t{N}.mp3`, then on the final turn assembles & caches the
+    permanent full stereo MP3 on Cloudflare Media CDN with exact `turn_starts` timestamps.
     """
     import base64
     import tempfile
@@ -2853,6 +2955,7 @@ def _serve_or_store_mms_yoruba_chunked(
 
     turns: list[dict[str, Any]] = []
     jingle_after_idx: int | None = None
+    just_created_script = False
     raw_script = _read_part_bytes(script_key, use_cloud, upload_root)
     if raw_script:
         try:
@@ -2893,6 +2996,7 @@ def _serve_or_store_mms_yoruba_chunked(
             separators=(',', ':'),
         ).encode('utf-8')
         _write_part_bytes(script_key, script_payload, 'application/json', use_cloud, upload_root)
+        just_created_script = True
 
     total_chunks = len(turns)
     if chunk_idx is not None:
@@ -2903,19 +3007,53 @@ def _serve_or_store_mms_yoruba_chunked(
         target_idx = 1 if len(t0_existing) > 500 else 0
 
     part_key = f'{parts_prefix}/t{target_idx}.mp3'
-    target_mp3 = _read_part_bytes(part_key, use_cloud, upload_root)
+    target_mp3 = b'' if (just_created_script and target_idx > 0) else _read_part_bytes(part_key, use_cloud, upload_root)
+    fresh_pcm: bytes | None = None
     if len(target_mp3) <= 500:
         t_obj = turns[target_idx]
-        pcm_24k = synthesize_yoruba_turn_pcm(t_obj.get('text') or '', t_obj.get('speaker', 'A'))
-        target_mp3 = _encode_mono_pcm_mp3(pcm_24k)
-        del pcm_24k
+        fresh_pcm = synthesize_yoruba_turn_pcm(t_obj.get('text') or '', t_obj.get('speaker', 'A'))
+        target_mp3 = _encode_mono_pcm_mp3(fresh_pcm)
         if not target_mp3:
             raise RuntimeError(f'Native Yorùbá synthesis produced empty audio for turn {target_idx}.')
-        _write_part_bytes(part_key, target_mp3, 'audio/mpeg', use_cloud, upload_root)
 
     if target_idx < total_chunks - 1:
+        t_meta = turns[target_idx]
+        app_obj = current_app._get_current_object()
+
+        def _persist_chunk(mp3_data: bytes) -> None:
+            with app_obj.app_context():
+                try:
+                    _write_part_bytes(part_key, mp3_data, 'audio/mpeg', use_cloud, upload_root)
+                except Exception:
+                    pass
+
+        # Overlap persisting t{N}.mp3 with mastering the inline progressive chunk (~35 ms, ~65 KB)
+        chunk_mastered = None
+        if fresh_pcm is not None:
+            with ThreadPoolExecutor(max_workers=1) as ex:
+                up_fut = ex.submit(_persist_chunk, target_mp3)
+                chunk_mastered = _master_podcast_stereo_mp3([fresh_pcm], [t_meta], intro_boundary_idx=0, raw_pcm_turns=True)
+                try:
+                    up_fut.result(timeout=4.5)
+                except Exception:
+                    pass
+            del fresh_pcm
+        else:
+            chunk_mastered = _master_podcast_stereo_mp3([target_mp3], [t_meta], intro_boundary_idx=0, raw_pcm_turns=False)
+
+        chunk_audio_url = ''
+        chunk_dur = 0.0
+        if chunk_mastered is not None:
+            c_mp3, c_dur, _ = chunk_mastered
+            chunk_dur = c_dur if c_dur and c_dur > 0.2 else _audio_profile(c_mp3, c_dur)[0]
+            chunk_audio_url = f"data:audio/mpeg;base64,{base64.b64encode(c_mp3).decode('ascii')}"
+            del c_mp3
+        elif target_mp3:
+            chunk_dur = round(len(target_mp3) / 12000.0, 2)
+            chunk_audio_url = f"data:audio/mpeg;base64,{base64.b64encode(target_mp3).decode('ascii')}"
+
         reclaim_memory(aggressive=False, min_interval=0.5)
-        return {
+        payload: dict[str, Any] = {
             'ok': True,
             'stage': 'chunk',
             'chunk': target_idx,
@@ -2928,6 +3066,14 @@ def _serve_or_store_mms_yoruba_chunked(
             'cached': False,
             **extras,
         }
+        if chunk_audio_url:
+            payload['chunk_audio_url'] = chunk_audio_url
+            payload['chunk_duration_seconds'] = round(float(chunk_dur), 2)
+        return payload
+
+    if fresh_pcm is not None:
+        del fresh_pcm
+        _write_part_bytes(part_key, target_mp3, 'audio/mpeg', use_cloud, upload_root)
 
     # Final chunk reached: fetch all earlier turn MP3s in parallel and master full stereo episode!
     part_mp3s: list[bytes] = [b''] * total_chunks
@@ -2990,11 +3136,17 @@ def _serve_or_store_mms_yoruba_chunked(
     if turns and intro_end_sec > 0.5:
         turns[0]['_dur'] = intro_end_sec
 
+    turn_starts = turns[0].get('_turn_starts') if (turns and isinstance(turns[0], dict)) else None
+    if isinstance(turn_starts, list) and turn_starts:
+        extras['turn_starts'] = turn_starts
+
     j_span = turns[0].get('_jingle_span') if (turns and isinstance(turns[0], dict)) else None
     if jingle_applied and midroll_jingle:
         if j_span:
             extras['jingle_start_seconds'] = j_span[0]
             extras['jingle_end_seconds'] = j_span[1]
+        if jingle_after_idx is not None:
+            extras['jingle_after_idx'] = jingle_after_idx
         record_jingle_play(midroll_jingle.get('id'))
     elif midroll_jingle:
         extras['has_jingle'] = False
@@ -3161,6 +3313,7 @@ def _serve_or_store_podcast(
     midroll_jingle: dict[str, Any] | None = None,
     chunk_idx: int | None = None,
     chunked: bool = False,
+    skip_cache_check: bool = False,
 ) -> dict[str, Any]:
     """Shared permanent Cloudflare R2 / Supabase Storage + local fallback cache + instant intro & resumable chunked Yorùbá stage."""
     import base64
@@ -3180,8 +3333,27 @@ def _serve_or_store_podcast(
     parts_prefix = (object_key[:-4] if object_key.endswith('.mp3') else object_key) + '.parts'
     is_mms_yor = duo.get('engine') == 'mms_yor'
 
+    def _run_intro(cloud_flag: bool) -> dict[str, Any]:
+        if is_mms_yor:
+            # Start cold-start ONNX model downloads concurrently while headline translation prepares Turn 0
+            try:
+                from app.utils.yoruba_tts import is_native_yoruba_tts_available, prewarm_yoruba_models_parallel
+                if is_native_yoruba_tts_available():
+                    prewarm_yoruba_models_parallel(background=True)
+            except Exception:
+                pass
+            return _build_mms_yoruba_intro_payload(
+                intro_turn_builder(), duo, mode_label, est_seconds, extras,
+                parts_prefix=parts_prefix, use_cloud=cloud_flag, upload_root=upload_root,
+                skip_cache_check=skip_cache_check,
+            )
+        return _build_inline_intro_payload(intro_turn_builder(), duo, mode_label, est_seconds, extras)
+
     # 1. Permanent cloud CDN cache (Cloudflare R2 or Supabase Storage)
     if use_cloud:
+        if intro_only and skip_cache_check and intro_turn_builder is not None:
+            return _run_intro(True)
+
         head = head_object_in_cloud(object_key)
         if head:
             meta = head.get('metadata') or {}
@@ -3228,12 +3400,7 @@ def _serve_or_store_podcast(
         if cache_only:
             return {"ok": False, "cached": False}
         if intro_only and intro_turn_builder is not None:
-            if is_mms_yor:
-                return _build_mms_yoruba_intro_payload(
-                    intro_turn_builder(), duo, mode_label, est_seconds, extras,
-                    parts_prefix=parts_prefix, use_cloud=True, upload_root=upload_root,
-                )
-            return _build_inline_intro_payload(intro_turn_builder(), duo, mode_label, est_seconds, extras)
+            return _run_intro(True)
         if is_mms_yor and (chunked or chunk_idx is not None):
             from app.utils.yoruba_tts import is_native_yoruba_tts_available
             if is_native_yoruba_tts_available():
@@ -3327,7 +3494,7 @@ def _serve_or_store_podcast(
     # 2. Local filesystem cache fallback (development & tests)
     os.makedirs(os.path.dirname(local_abs), exist_ok=True)
 
-    if os.path.isfile(local_abs) and os.path.getsize(local_abs) > 1000:
+    if not (intro_only and skip_cache_check) and os.path.isfile(local_abs) and os.path.getsize(local_abs) > 1000:
         with open(local_abs, 'rb') as media:
             cached_dur, levels = _audio_profile(media.read(), os.path.getsize(local_abs) / 6000.0)
         if midroll_jingle and not cache_only:
@@ -3351,12 +3518,7 @@ def _serve_or_store_podcast(
     if cache_only:
         return {"ok": False, "cached": False}
     if intro_only and intro_turn_builder is not None:
-        if is_mms_yor:
-            return _build_mms_yoruba_intro_payload(
-                intro_turn_builder(), duo, mode_label, est_seconds, extras,
-                parts_prefix=parts_prefix, use_cloud=False, upload_root=upload_root,
-            )
-        return _build_inline_intro_payload(intro_turn_builder(), duo, mode_label, est_seconds, extras)
+        return _run_intro(False)
     if is_mms_yor and (chunked or chunk_idx is not None):
         from app.utils.yoruba_tts import is_native_yoruba_tts_available
         if is_native_yoruba_tts_available():
@@ -3425,6 +3587,7 @@ def get_or_generate_article_audio(
     language: str | None = None,
     chunk_idx: int | None = None,
     chunked: bool = False,
+    skip_cache_check: bool = False,
 ) -> dict[str, Any]:
     """Return permanently cached CDN MP3 (or instant opening exchange / chunked Yorùbá stage) for an article's two-host studio podcast."""
     from app.utils.audio_jingles import pick_midroll_jingle
@@ -3432,17 +3595,18 @@ def get_or_generate_article_audio(
     clean_mode = 'brief' if str(mode or '').strip().lower() == 'brief' else 'full'
     lang = _normalize_podcast_lang(language, article=article)
     duo = select_podcast_duo(article, language=lang)
-    source_prose = build_article_narration_script(article, mode='full')
-    if not source_prose or len(source_prose) < 12:
+    # Use canonical raw article prose for cache digest so ?cached=1, ?stage=intro, and ?chunked=1 always hash identically
+    canonical_prose = build_article_narration_script(article, mode='full', canonical=True)
+    if not canonical_prose or len(canonical_prose) < 12:
         return {'ok': False, 'error': 'Story does not contain enough text for podcast discussion.'}
 
     cat_slug = (article.category.slug if getattr(article, 'category', None) else '').lower()
     midroll = pick_midroll_jingle(placement='article', category_slug=cat_slug, seed_key=f'art:{article.id}')
     jingle_sig = f"|{midroll['sig']}" if midroll else ''
 
-    ver_prefix = 'podcast-v21-yo-ohun-ami|' if lang == 'yo' else 'podcast-v15|'
+    ver_prefix = 'podcast-v22-yo-ohun-ami|' if lang == 'yo' else 'podcast-v15|'
     digest = hashlib.sha1(
-        f"{ver_prefix}{duo['A']['voice']}|{duo['B']['voice']}|{clean_mode}|{source_prose}{jingle_sig}".encode('utf-8')
+        f"{ver_prefix}{duo['A']['voice']}|{duo['B']['voice']}|{clean_mode}|{canonical_prose}{jingle_sig}".encode('utf-8')
     ).hexdigest()[:12]
     safe_slug = re.sub(r'[^a-z0-9-]+', '-', (article.slug or f'story-{article.id}').lower()).strip('-')[:60] or 'story'
     object_key = f"audio/podcast/{safe_slug}-{duo['id']}-{clean_mode}-{digest}.mp3"
@@ -3470,6 +3634,7 @@ def get_or_generate_article_audio(
         midroll_jingle=midroll,
         chunk_idx=chunk_idx,
         chunked=chunked,
+        skip_cache_check=skip_cache_check,
         extra_fields={'language': lang},
     )
 
@@ -3483,6 +3648,7 @@ def get_or_generate_daily_roundup_audio(
     language: str | None = None,
     chunk_idx: int | None = None,
     chunked: bool = False,
+    skip_cache_check: bool = False,
 ) -> dict[str, Any]:
     """
     Return permanently cached CDN MP3 (or instant opening exchange / chunked Yorùbá stage) for the flagship
@@ -3496,7 +3662,7 @@ def get_or_generate_daily_roundup_audio(
 
     lang = _normalize_podcast_lang(language)
     duo = select_podcast_duo(language=lang)
-    sig_parts = [f"{a.id}:{build_article_narration_script(a)[:1450]}" for a in top_stories]
+    sig_parts = [f"{a.id}:{build_article_narration_script(a, canonical=True)[:1450]}" for a in top_stories]
     safe_desk = re.sub(r'[^a-z0-9-]+', '-', (desk_slug or 'all').lower()).strip('-') or 'all'
     midroll = pick_midroll_jingle(
         placement='roundup',
@@ -3505,7 +3671,7 @@ def get_or_generate_daily_roundup_audio(
     )
     jingle_sig = f"|{midroll['sig']}" if midroll else ''
 
-    ver_prefix = 'roundup-v21-yo-ohun-ami|' if lang == 'yo' else 'roundup-v15|'
+    ver_prefix = 'roundup-v22-yo-ohun-ami|' if lang == 'yo' else 'roundup-v15|'
     digest = hashlib.sha1(
         f"{ver_prefix}{duo['A']['voice']}|{duo['B']['voice']}|{safe_desk}|{'|'.join(sig_parts)}{jingle_sig}".encode('utf-8')
     ).hexdigest()[:12]
@@ -3517,7 +3683,7 @@ def get_or_generate_daily_roundup_audio(
         show_title = f"Imole {desk_name} Podcast Round-Up" if desk_name else "Imole Daily Newsroom Podcast"
 
     intro_builder = (
-        (lambda: build_yoruba_roundup_opening_exchange(top_stories, duo, desk_label=desk_name))
+        (lambda: build_yoruba_roundup_opening_exchange(top_stories, duo, desk_label=desk_name, first_turn_only=True))
         if lang == 'yo'
         else (lambda: build_roundup_opening_exchange(top_stories, duo, desk_label=desk_name))
     )
@@ -3539,6 +3705,7 @@ def get_or_generate_daily_roundup_audio(
         midroll_jingle=midroll,
         chunk_idx=chunk_idx,
         chunked=chunked,
+        skip_cache_check=skip_cache_check,
         extra_fields={
             'title': show_title,
             'language': lang,

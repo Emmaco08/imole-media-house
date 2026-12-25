@@ -678,19 +678,19 @@ def api_audio_article(slug):
         mode = 'full'
     audio_lang = _resolve_audio_lang(article=article)
 
-    # Localize story prose into Yorùbá (cached in ArticleTranslation) when Yorùbá podcast is requested on an English article
+    # Load any already-saved DB translation in 0ms (never block audio startup with live full-article translation)
     try:
         if audio_lang == 'yo' and not getattr(article, 'is_yoruba', False):
             article = localize_article_for_mode(
                 article,
                 'yoruba',
-                translate_if_missing=(not cache_only and not current_app.config.get('TESTING')),
+                translate_if_missing=False,
             )
         elif audio_lang == 'en' and getattr(article, 'is_yoruba', False):
             article = localize_article_for_mode(
                 article,
                 'english',
-                translate_if_missing=(not cache_only and not current_app.config.get('TESTING')),
+                translate_if_missing=False,
             )
     except Exception:
         db.session.rollback()
@@ -699,10 +699,13 @@ def api_audio_article(slug):
         options = {'language': audio_lang}
         chunk_idx = request.args.get('chunk', type=int)
         chunked = (request.args.get('chunked') == '1') or (chunk_idx is not None)
+        fresh = request.args.get('fresh') == '1'
         if cache_only:
             options['cache_only'] = True
         elif request.args.get('stage') == 'intro':
             options['intro_only'] = True
+            if fresh:
+                options['skip_cache_check'] = True
         elif chunked:
             options['chunked'] = True
             if chunk_idx is not None:
@@ -822,10 +825,13 @@ def api_audio_roundup():
         options = {'language': audio_lang}
         chunk_idx = request.args.get('chunk', type=int)
         chunked = (request.args.get('chunked') == '1') or (chunk_idx is not None)
+        fresh = request.args.get('fresh') == '1'
         if cache_only:
             options['cache_only'] = True
         elif request.args.get('stage') == 'intro':
             options['intro_only'] = True
+            if fresh:
+                options['skip_cache_check'] = True
         elif chunked:
             options['chunked'] = True
             if chunk_idx is not None:

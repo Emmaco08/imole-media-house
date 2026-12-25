@@ -166,7 +166,7 @@
 
     const chunkProgressHooks = new Map();
 
-    function fetchJsonAudio(key, url, prefetch = false, onProgress = null) {
+    function fetchJsonAudio(key, url, prefetch = false, onProgress = null, startChunk = null) {
         const saved = audioCache.get(key);
         if (saved && Date.now() < saved.until) return Promise.resolve(saved.data);
         audioCache.delete(key);
@@ -187,7 +187,10 @@
         };
 
         const p = (async () => {
-            let nextUrl = url;
+            const sep = url.includes('?') ? '&' : '?';
+            let nextUrl = (isChunked && Number.isInteger(startChunk))
+                ? `${url}${sep}chunk=${encodeURIComponent(startChunk)}`
+                : url;
             const maxSteps = isChunked ? 24 : 1;
             for (let step = 0; step < maxSteps; step++) {
                 let data = null;
@@ -212,7 +215,6 @@
                 if (lastErr) throw lastErr;
                 if (data.stage === 'chunk' && Number.isInteger(data.next_chunk)) {
                     notifyProgress(data);
-                    const sep = url.includes('?') ? '&' : '?';
                     nextUrl = `${url}${sep}chunk=${encodeURIComponent(data.next_chunk)}`;
                     continue;
                 }
@@ -271,33 +273,35 @@
         return String(lang || '').toLowerCase() === 'yo' ? 'yo' : 'en';
     }
 
-    function fetchPodcastTrack(slug, mode, prefetch = false, lang = 'en', onProgress = null) {
+    function fetchPodcastTrack(slug, mode, prefetch = false, lang = 'en', onProgress = null, startChunk = null) {
         const cleanMode = mode === 'brief' ? 'brief' : 'full';
         const l = normLang(lang);
         const chunkSuffix = l === 'yo' ? '&chunked=1' : '';
         const url = `/api/audio/article/${encodeURIComponent(slug)}?mode=${encodeURIComponent(cleanMode)}&lang=${l}${chunkSuffix}`;
-        return fetchJsonAudio(`story|${slug}|${cleanMode}|${l}`, url, prefetch, onProgress);
+        return fetchJsonAudio(`story|${slug}|${cleanMode}|${l}`, url, prefetch, onProgress, startChunk);
     }
 
-    function fetchPodcastIntro(slug, mode, prefetch = false, lang = 'en') {
+    function fetchPodcastIntro(slug, mode, prefetch = false, lang = 'en', fresh = false) {
         const cleanMode = mode === 'brief' ? 'brief' : 'full';
         const l = normLang(lang);
-        const url = `/api/audio/article/${encodeURIComponent(slug)}?mode=${encodeURIComponent(cleanMode)}&lang=${l}&stage=intro`;
+        const freshSuffix = fresh ? '&fresh=1' : '';
+        const url = `/api/audio/article/${encodeURIComponent(slug)}?mode=${encodeURIComponent(cleanMode)}&lang=${l}&stage=intro${freshSuffix}`;
         return fetchStageIntro(url, `story|${slug}|${cleanMode}|${l}`, prefetch);
     }
 
-    function fetchRoundupShow(desk, prefetch = false, lang = 'en', onProgress = null) {
+    function fetchRoundupShow(desk, prefetch = false, lang = 'en', onProgress = null, startChunk = null) {
         const d = (desk || '').trim();
         const l = normLang(lang);
         const chunkSuffix = l === 'yo' ? '&chunked=1' : '';
         const url = d ? `/api/audio/roundup?desk=${encodeURIComponent(d)}&lang=${l}${chunkSuffix}` : `/api/audio/roundup?lang=${l}${chunkSuffix}`;
-        return fetchJsonAudio(`roundup|${d || 'all'}|${l}`, url, prefetch, onProgress);
+        return fetchJsonAudio(`roundup|${d || 'all'}|${l}`, url, prefetch, onProgress, startChunk);
     }
 
-    function fetchRoundupIntro(desk, prefetch = false, lang = 'en') {
+    function fetchRoundupIntro(desk, prefetch = false, lang = 'en', fresh = false) {
         const d = (desk || '').trim();
         const l = normLang(lang);
-        const url = d ? `/api/audio/roundup?desk=${encodeURIComponent(d)}&lang=${l}&stage=intro` : `/api/audio/roundup?lang=${l}&stage=intro`;
+        const freshSuffix = fresh ? '&fresh=1' : '';
+        const url = d ? `/api/audio/roundup?desk=${encodeURIComponent(d)}&lang=${l}&stage=intro${freshSuffix}` : `/api/audio/roundup?lang=${l}&stage=intro${freshSuffix}`;
         return fetchStageIntro(url, `roundup|${d || 'all'}|${l}`, prefetch);
     }
 
@@ -384,6 +388,10 @@
         let currentJingle = null;
         let introMode = false;
         let introDuration = 0;
+        let progressiveChunks = new Map();
+        let currentChunkIdx = 0;
+        let chunkTimeOffset = 0;
+        let waitingForChunkIdx = null;
         let pendingFull = null;
         let pendingSeekTarget = null;
         let handoffRunning = false;
@@ -460,7 +468,8 @@
         function activeCurrentTime() {
             if (handoffRunning && pendingSeekTarget !== null) return pendingSeekTarget;
             if (activeSeekTarget !== null) return activeSeekTarget;
-            return Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+            const localT = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+            return introMode ? (chunkTimeOffset + localT) : localT;
         }
 
         function syncStickyVisibility() {
@@ -797,6 +806,10 @@
         function resetIntroState() {
             introMode = false;
             introDuration = 0;
+            progressiveChunks = new Map();
+            currentChunkIdx = 0;
+            chunkTimeOffset = 0;
+            waitingForChunkIdx = null;
             pendingFull = null;
             pendingSeekTarget = null;
             activeSeekTarget = null;
@@ -930,8 +943,94 @@
             }
         }
 
-        function buildFullFetcher(isRoundupMode, desk, slug, langNow = audioLang, onProgress = null) {
-            return () => (isRoundupMode ? fetchRoundupShow(desk, false, langNow, onProgress) : fetchPodcastTrack(slug, 'full', false, langNow, onProgress));
+        function buildFullFetcher(isRoundupMode, desk, slug, langNow = audioLang, onProgress = null, startChunk = null) {
+            return () => (isRoundupMode
+                ? fetchRoundupShow(desk, false, langNow, onProgress, startChunk)
+                : fetchPodcastTrack(slug, 'full', false, langNow, onProgress, startChunk));
+        }
+
+        function currentClipDuration() {
+            if (Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
+            if (currentChunkIdx === 0) return introDuration || 0;
+            return progressiveChunks.get(currentChunkIdx)?.duration || 0;
+        }
+
+        function computeFullHandoffOffset(fullPayload, nextChunkIdx, fallbackTime) {
+            if (!fullPayload) return Math.max(0, fallbackTime || 0);
+            // If a mid-roll sponsor jingle sits right after the chunk that just finished, jump straight to its chime!
+            if (
+                fullPayload.has_jingle &&
+                Number.isInteger(fullPayload.jingle_after_idx) &&
+                nextChunkIdx - 1 === fullPayload.jingle_after_idx &&
+                Number(fullPayload.jingle_start_seconds) > 0
+            ) {
+                return Number(fullPayload.jingle_start_seconds);
+            }
+            if (Array.isArray(fullPayload.turn_starts) && nextChunkIdx < fullPayload.turn_starts.length) {
+                const exact = Number(fullPayload.turn_starts[nextChunkIdx]);
+                if (Number.isFinite(exact) && exact >= 0) return exact;
+            }
+            if (nextChunkIdx === 1 && Number(fullPayload.intro_duration_seconds) > 0) {
+                return Number(fullPayload.intro_duration_seconds);
+            }
+            return Math.max(0, fallbackTime || 0);
+        }
+
+        async function playProgressiveChunk(nextIdx, myTrackGen) {
+            if (!introMode || myTrackGen !== loadGen) return;
+            const entry = progressiveChunks.get(nextIdx);
+            if (!entry || !entry.url) return;
+            waitingForChunkIdx = null;
+            const myPlayGen = ++playOpGen;
+            currentChunkIdx = nextIdx;
+            try {
+                await startAudioAt(entry.url, 0, true, myTrackGen, myPlayGen);
+            } catch {
+                if (myTrackGen !== loadGen) return;
+                transitionIntroToFull(chunkTimeOffset, true);
+            }
+        }
+
+        function advanceProgressiveOrFull(shouldPlay) {
+            const holder = pendingFull;
+            if (!introMode || !holder) return;
+            const myTrackGen = holder.gen;
+            const clipDur = currentClipDuration();
+            const nextOffset = chunkTimeOffset + clipDur;
+            const nextIdx = currentChunkIdx + 1;
+
+            // 1. Complete stereo MP3 is already ready -> hand off cleanly at the exact turn boundary!
+            if (holder.payload) {
+                const targetAt = computeFullHandoffOffset(holder.payload, nextIdx, nextOffset);
+                transitionIntroToFull(targetAt, shouldPlay);
+                return;
+            }
+
+            // 2. Next progressive turn MP3 is already buffered in RAM -> play immediately with 0ms gap!
+            if (progressiveChunks.has(nextIdx)) {
+                chunkTimeOffset = nextOffset;
+                if (shouldPlay) {
+                    playProgressiveChunk(nextIdx, myTrackGen);
+                } else {
+                    currentChunkIdx = nextIdx;
+                    updateProgressUI();
+                }
+                return;
+            }
+
+            // 3. Yorùbá chunked stream still synthesizing next turn -> wake the millisecond it arrives!
+            if (audioLang === 'yo') {
+                chunkTimeOffset = nextOffset;
+                waitingForChunkIdx = nextIdx;
+                stopRaf();
+                audio.pause();
+                state = 'loading';
+                statusEl.textContent = 'Ń tẹ̀síwájú ìjíròrò Yorùbá…';
+                syncUI();
+                return;
+            }
+
+            transitionIntroToFull(null, shouldPlay);
         }
 
         async function swapToFull(fullPayload, targetSec, shouldPlay, myTrackGen, myPlayGen) {
@@ -986,8 +1085,10 @@
                 return;
             }
             handoffRunning = true;
+            waitingForChunkIdx = null;
             const myPlayGen = ++playOpGen;
-            const fallbackOffset = introDuration || (Number.isFinite(audio.duration) ? audio.duration : 0);
+            const fallbackOffset = chunkTimeOffset + currentClipDuration();
+            const nextChunkForHandoff = currentChunkIdx + 1;
 
             try {
                 let fullPayload = holder.payload;
@@ -1013,7 +1114,7 @@
                 }
                 const targetAt = pendingSeekTarget !== null
                     ? pendingSeekTarget
-                    : Math.max(0, Number(fullPayload.intro_duration_seconds) || fallbackOffset);
+                    : computeFullHandoffOffset(fullPayload, nextChunkForHandoff, fallbackOffset);
                 await swapToFull(fullPayload, targetAt, shouldPlay, myTrackGen, myPlayGen);
             } catch {
                 handoffRunning = false;
@@ -1075,7 +1176,18 @@
             syncUI();
 
             const onChunkProgress = (info) => {
-                if (myTrackGen !== loadGen || !info || !info.total_chunks) return;
+                if (myTrackGen !== loadGen || !info) return;
+                if (Number.isInteger(info.chunk) && info.chunk_audio_url) {
+                    progressiveChunks.set(info.chunk, {
+                        url: info.chunk_audio_url,
+                        duration: Number(info.chunk_duration_seconds) || 0,
+                    });
+                    if (introMode && waitingForChunkIdx === info.chunk && !handoffRunning) {
+                        playProgressiveChunk(info.chunk, myTrackGen);
+                        return;
+                    }
+                }
+                if (!info.total_chunks) return;
                 if (state === 'loading' || handoffRunning) {
                     const done = Math.min(Number(info.next_chunk) || 1, Number(info.total_chunks));
                     statusEl.textContent = langNow === 'yo'
@@ -1098,11 +1210,19 @@
                 }
 
                 // Fast path 2: Intro + background full generation (skip parallel full launch for Yorùbá ONNX to avoid 1-vCPU contention)
-                const launchFull = buildFullFetcher(isRoundupNow, deskNow, slugNow, langNow, onChunkProgress);
+                const isFreshIntro = knownUncached.has(cacheKey) && !hasIntroCached;
+                const launchFull = buildFullFetcher(
+                    isRoundupNow,
+                    deskNow,
+                    slugNow,
+                    langNow,
+                    onChunkProgress,
+                    langNow === 'yo' ? 1 : null,
+                );
                 const fullPromiseEarly = (langNow !== 'yo' && (knownUncached.has(cacheKey) || inflight.has(cacheKey) || hasIntroCached)) ? launchFull() : null;
                 const introPayload = isRoundupNow
-                    ? await fetchRoundupIntro(deskNow, false, langNow)
-                    : await fetchPodcastIntro(slugNow, 'full', false, langNow);
+                    ? await fetchRoundupIntro(deskNow, false, langNow, isFreshIntro)
+                    : await fetchPodcastIntro(slugNow, 'full', false, langNow, isFreshIntro);
                 if (myTrackGen !== loadGen || myPlayGen !== playOpGen) return;
 
                 // If Cloudflare R2 / Media CDN already had the finished full MP3, play it directly right away!
@@ -1111,8 +1231,11 @@
                     return;
                 }
 
-                // Stage 1: Play inline opening immediately while full episode completes & hydrates into RAM
+                // Stage 1: Play inline opening immediately while progressive turns & full episode stream in background
                 introMode = true;
+                currentChunkIdx = 0;
+                chunkTimeOffset = 0;
+                waitingForChunkIdx = null;
                 introDuration = Number(introPayload.intro_duration_seconds) || 0;
                 if (introPayload.hosts) currentHosts = introPayload.hosts;
                 setRecording(introPayload);
@@ -1132,15 +1255,25 @@
                 fullPromise.then(fullPayload => {
                     if (myTrackGen !== loadGen || pendingFull !== holder) return;
                     holder.payload = fullPayload;
-                    // Upgrade waveform & exact duration live while intro continues playing
+                    // Upgrade waveform & exact duration live while intro/chunks continue playing
                     setRecording(fullPayload);
                     if (fullPayload.hosts) currentHosts = fullPayload.hosts;
-                    // Pre-download full CDN MP3 into RAM (Blob URL) BEFORE intro ends -> 0ms handoff & 0ms seeking!
+                    // Pre-download full CDN MP3 into RAM (Blob URL) BEFORE chunk ends -> 0ms handoff & 0ms seeking!
                     if (fullPayload.audio_url && !fullPayload.audio_url.startsWith('data:')) {
                         hydrateBlobUrl(fullPayload.audio_url).catch(() => {});
                     }
                     updateProgressUI();
-                }).catch(() => {});
+                    if (waitingForChunkIdx !== null && introMode && !handoffRunning) {
+                        const resumeIdx = waitingForChunkIdx;
+                        const targetAt = computeFullHandoffOffset(fullPayload, resumeIdx, chunkTimeOffset);
+                        transitionIntroToFull(targetAt, true);
+                    }
+                }).catch(() => {
+                    if (myTrackGen !== loadGen || pendingFull !== holder) return;
+                    if (waitingForChunkIdx !== null && introMode && !handoffRunning) {
+                        transitionIntroToFull(chunkTimeOffset, true);
+                    }
+                });
 
                 await startAudioAt(introPayload.audio_url, 0, true, myTrackGen, myPlayGen);
             } catch (err) {
@@ -1174,9 +1307,29 @@
         function resumePlayback() {
             claimExclusive();
             const myPlayGen = ++playOpGen;
-            if (introMode && pendingFull && (pendingSeekTarget !== null || audio.ended || (introDuration > 0 && audio.currentTime >= introDuration - 0.35))) {
-                transitionIntroToFull(pendingSeekTarget, true);
-                return;
+            if (introMode && pendingFull) {
+                if (waitingForChunkIdx !== null) {
+                    const targetIdx = waitingForChunkIdx;
+                    if (pendingFull.payload) {
+                        transitionIntroToFull(computeFullHandoffOffset(pendingFull.payload, targetIdx, chunkTimeOffset), true);
+                    } else if (progressiveChunks.has(targetIdx)) {
+                        playProgressiveChunk(targetIdx, loadGen);
+                    } else {
+                        state = 'loading';
+                        statusEl.textContent = 'Ń tẹ̀síwájú ìjíròrò Yorùbá…';
+                        syncUI();
+                    }
+                    return;
+                }
+                if (pendingSeekTarget !== null) {
+                    transitionIntroToFull(pendingSeekTarget, true);
+                    return;
+                }
+                const clipDur = currentClipDuration();
+                if (audio.ended || (clipDur > 0 && audio.currentTime >= clipDur - 0.35)) {
+                    advanceProgressiveOrFull(true);
+                    return;
+                }
             }
             if (audio.src && audio.src !== SILENT_WAV && audio.readyState >= 1) {
                 audio.muted = false;
@@ -1189,7 +1342,7 @@
                     statusEl.textContent = '';
                     syncUI();
                     startRaf();
-                }).catch(() => playCurrent(audio.currentTime || 0));
+                }).catch(() => playCurrent(activeCurrentTime() || 0));
                 return;
             }
             if (introMode && pendingFull) {
@@ -1297,11 +1450,17 @@
             const target = Math.max(0, Math.min(maxAllowed, rawTarget));
             const wasPlaying = state === 'playing' || state === 'loading';
 
-            // Case 1: Still playing Turn 1 intro
+            // Case 1: Still playing Turn 0 or a progressive Yorùbá turn clip
             if (introMode) {
-                const introLen = (Number.isFinite(audio.duration) && audio.duration > 0) ? audio.duration : introDuration;
-                if (introLen > 0 && target < introLen - 0.35 && !handoffRunning) {
-                    try { audio.currentTime = target; } catch {}
+                const clipLen = currentClipDuration();
+                if (
+                    clipLen > 0 &&
+                    target >= chunkTimeOffset &&
+                    target < chunkTimeOffset + clipLen - 0.35 &&
+                    !handoffRunning &&
+                    waitingForChunkIdx === null
+                ) {
+                    try { audio.currentTime = Math.max(0, target - chunkTimeOffset); } catch {}
                     updateProgressUI();
                     return;
                 }
@@ -1392,7 +1551,7 @@
                         pill.textContent = fmtTime(audio.duration);
                         pill.hidden = false;
                     }
-                } else if (!introDuration) {
+                } else if (currentChunkIdx === 0 && !introDuration) {
                     introDuration = audio.duration;
                 }
                 updateProgressUI();
@@ -1427,7 +1586,7 @@
 
         audio.addEventListener('ended', async () => {
             if (introMode && pendingFull) {
-                transitionIntroToFull(null, true);
+                advanceProgressiveOrFull(true);
                 return;
             }
             stopRaf();
@@ -1592,30 +1751,59 @@
         const controller = { togglePlay, pausePlayback, stopAll, skipBy };
         syncUI();
 
-        // Quota-safe cache probe:
-        // 1. Checks lightweight ?cached=1 when entering viewport or toggling EN|YO -> hydrates waveform & duration instantly.
-        // 2. Never auto-synthesizes unclicked Yorùbá ONNX or article episodes (saves Vercel compute & Supabase storage).
+        // Quota-safe cache probe & click-intent pre-warmer:
+        // 1. Passive scroll ONLY runs lightweight ?cached=1 (zero unclicked synthesis, protects Vercel & Supabase quotas).
+        // 2. Explicit user intent (hover/touch/focus on Play or clicking EN|YO toggle) warms stage=intro once for instant start.
         let prefetched = false;
-        const isAudioHub = Boolean(supportsRoundup && isBriefing);
-        const prewarmUncached = () => {
-            if (audioLang === 'yo') return;
-            if (state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0) return;
-            const introReq = supportsRoundup
-                ? fetchRoundupIntro(deskSlug, true, audioLang)
-                : (tracks[0]?.slug ? fetchPodcastIntro(tracks[0].slug, 'full', true, audioLang) : null);
+        const intentWarmed = new Set();
+        const activeCacheKeyFor = (langNow) => (
+            playingRoundup
+                ? `roundup|${deskSlug || 'all'}|${langNow}`
+                : (currentTrack()?.slug ? `story|${currentTrack().slug}|full|${langNow}` : '')
+        );
+        const prewarmUncached = (langNow = audioLang) => {
+            if (navigator.connection?.saveData) return;
+            if (state !== 'idle' || activeOriginal) return;
+            const key = activeCacheKeyFor(langNow);
+            if (!key || intentWarmed.has(key)) return;
+            const savedFull = audioCache.get(key);
+            if (savedFull && Date.now() < savedFull.until) return;
+            const savedIntro = introCache.get(key);
+            if (savedIntro && Date.now() < savedIntro.until) return;
+            if (introInflight.has(key)) return;
+
+            intentWarmed.add(key);
+            const isFresh = knownUncached.has(key);
+            const tr = currentTrack();
+            const introReq = playingRoundup
+                ? fetchRoundupIntro(deskSlug, false, langNow, isFresh)
+                : (tr?.slug ? fetchPodcastIntro(tr.slug, 'full', false, langNow, isFresh) : null);
             if (introReq) {
                 introReq.then(payload => {
-                    if (state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0) return;
+                    if (state !== 'idle' || activeCacheKeyFor(audioLang) !== key) return;
                     if (payload?.hosts) currentHosts = payload.hosts;
                     if (payload?.stage === 'full' && payload?.audio_url) {
                         setRecording(payload);
                         updateProgressUI();
                     }
-                }).catch(() => {});
+                }).catch(() => {
+                    intentWarmed.delete(key);
+                });
             }
         };
 
-        const probeCached = (langNow) => {
+        // Click-intent warming: mouse hover (~300–1200ms head start), mobile touchstart (~150–300ms), keyboard focus
+        playBtn.addEventListener('pointerenter', (e) => {
+            if (e.pointerType === 'mouse') prewarmUncached(audioLang);
+        });
+        playBtn.addEventListener('touchstart', () => {
+            prewarmUncached(audioLang);
+        }, { passive: true });
+        playBtn.addEventListener('focus', () => {
+            prewarmUncached(audioLang);
+        });
+
+        const probeCached = (langNow, warmIfUncached = false) => {
             if (state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0) return;
             if (!supportsRoundup && !tracks[0]?.slug) return;
             const key = supportsRoundup
@@ -1635,7 +1823,7 @@
                 .then(response => response.json()).then(data => {
                 if (!data.ok || !data.audio_url) {
                     knownUncached.add(key);
-                    if (isAudioHub && langNow !== 'yo') prewarmUncached();
+                    if (warmIfUncached && audioLang === langNow) prewarmUncached(langNow);
                     return;
                 }
                 if (state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0 || audioLang !== langNow) return;
@@ -1675,7 +1863,8 @@
                     if (wasPlaying) {
                         playCurrent(0);
                     } else if (!navigator.connection?.saveData) {
-                        probeCached(nextLang);
+                        // User explicitly selected this language: check cache and warm Turn 0 if uncached!
+                        probeCached(nextLang, true);
                     }
                 });
             });
@@ -1688,7 +1877,7 @@
                     warm.disconnect();
                     if (prefetched || state !== 'idle') return;
                     prefetched = true;
-                    probeCached(audioLang);
+                    probeCached(audioLang, false);
                 }, {rootMargin: '160px'});
                 warm.observe(root);
             }

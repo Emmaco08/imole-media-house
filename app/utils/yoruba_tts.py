@@ -663,8 +663,12 @@ def _ensure_ami_loaded() -> Any | None:
             return None
 
 
+_PREWARM_LOCK = threading.Lock()
+_PREWARM_STARTED: bool = False
+
+
 def _ensure_ohun_loaded() -> tuple[Any, dict[str, Any]] | tuple[None, None]:
-    """Lazily load Ohùn-Yorùbá 22.05 kHz multi-speaker ONNX session & phoneme config."""
+    """Lazily load Ohùn-Yorùbá 22.05 kHz multi-speaker ONNX session & phoneme config (parallel CDN fetch)."""
     global _OHUN_SESSION, _OHUN_CFG, _OHUN_FAILED
     if _OHUN_SESSION is not None and _OHUN_CFG is not None:
         return _OHUN_SESSION, _OHUN_CFG
@@ -682,13 +686,33 @@ def _ensure_ohun_loaded() -> tuple[Any, dict[str, Any]] | tuple[None, None]:
             cdn_base = (os.environ.get('MEDIA_CDN_URL') or _DEFAULT_CDN).strip().rstrip('/')
             cfg_path = os.path.join(_MODEL_DIR, _OHUN_CFG_FILENAME)
             model_path = os.path.join(_MODEL_DIR, _OHUN_FILENAME)
-            _download_atomic(
-                [f'{cdn_base}/branding/models/{_OHUN_CFG_FILENAME}', _OHUN_HF_CFG_URL],
-                cfg_path,
-                min_bytes=500,
-                timeout=20,
-            )
-            _download_ohun_weights(model_path, cdn_base)
+
+            need_cfg = not (os.path.isfile(cfg_path) and os.path.getsize(cfg_path) >= 500)
+            need_model = not (os.path.isfile(model_path) and os.path.getsize(model_path) >= _OHUN_MIN_BYTES)
+
+            if need_cfg and need_model:
+                with ThreadPoolExecutor(max_workers=2) as ex:
+                    f_cfg = ex.submit(
+                        _download_atomic,
+                        [f'{cdn_base}/branding/models/{_OHUN_CFG_FILENAME}', _OHUN_HF_CFG_URL],
+                        cfg_path,
+                        500,
+                        20,
+                    )
+                    f_mod = ex.submit(_download_ohun_weights, model_path, cdn_base)
+                    f_cfg.result()
+                    f_mod.result()
+            else:
+                if need_cfg:
+                    _download_atomic(
+                        [f'{cdn_base}/branding/models/{_OHUN_CFG_FILENAME}', _OHUN_HF_CFG_URL],
+                        cfg_path,
+                        min_bytes=500,
+                        timeout=20,
+                    )
+                if need_model:
+                    _download_ohun_weights(model_path, cdn_base)
+
             with open(cfg_path, 'r', encoding='utf-8') as fh:
                 cfg = json.load(fh)
             session = ort.InferenceSession(
@@ -702,6 +726,42 @@ def _ensure_ohun_loaded() -> tuple[Any, dict[str, Any]] | tuple[None, None]:
         except Exception:
             _OHUN_FAILED = True
             return None, None
+
+
+def prewarm_yoruba_models_parallel(background: bool = False) -> None:
+    """
+    Download and initialize both AMI (1.32 MB) and Ohùn-Yorùbá (config + part0 + part1)
+    simultaneously on cold container startup so headline translation overlaps with model loading.
+    Instant no-op (<0.01 ms) once both sessions are warm in RAM.
+    """
+    global _PREWARM_STARTED
+    if (_AMI_SESSION is not None or _AMI_FAILED) and (_OHUN_SESSION is not None or _OHUN_FAILED):
+        return
+    if not is_native_yoruba_tts_available():
+        return
+
+    def _load_both() -> None:
+        global _PREWARM_STARTED
+        try:
+            with ThreadPoolExecutor(max_workers=2) as ex:
+                f_ami = ex.submit(_ensure_ami_loaded)
+                f_ohun = ex.submit(_ensure_ohun_loaded)
+                f_ami.result()
+                f_ohun.result()
+        except Exception:
+            pass
+        finally:
+            with _PREWARM_LOCK:
+                _PREWARM_STARTED = False
+
+    if background:
+        with _PREWARM_LOCK:
+            if _PREWARM_STARTED:
+                return
+            _PREWARM_STARTED = True
+        threading.Thread(target=_load_both, name='imole-yo-prewarm', daemon=True).start()
+    else:
+        _load_both()
 
 
 def _ensure_model_loaded() -> tuple[Any, dict[str, int]]:
