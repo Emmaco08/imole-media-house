@@ -170,7 +170,8 @@
         audioCache.delete(key);
         if (inflight.has(key)) return inflight.get(key);
 
-        const p = fetchWithTimeout(url, 65000, prefetch ? { 'X-Audio-Prefetch': '1' } : null)
+        const isYoReq = /[?&]lang=yo(?:&|$)/i.test(url);
+        const p = fetchWithTimeout(url, isYoReq ? 180000 : 65000, prefetch ? { 'X-Audio-Prefetch': '1' } : null)
             .then(async res => {
                 const data = await res.json();
                 if (!res.ok || !data.ok || !data.audio_url) {
@@ -195,7 +196,8 @@
         introCache.delete(fullKey);
         if (introInflight.has(fullKey)) return introInflight.get(fullKey);
 
-        const p = fetchWithTimeout(url, 15000, prefetch ? { 'X-Audio-Prefetch': '1' } : null)
+        const isYoIntro = /[?&]lang=yo(?:&|$)/i.test(url);
+        const p = fetchWithTimeout(url, isYoIntro ? 48000 : 15000, prefetch ? { 'X-Audio-Prefetch': '1' } : null)
             .then(async res => {
                 const data = await res.json();
                 if (!res.ok || !data.ok || !data.audio_url) {

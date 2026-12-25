@@ -1171,9 +1171,28 @@ def generate_daily_roundup_dialogue(articles: list, duo: dict[str, Any], desk_la
 # Powered by Meta MMS-TTS-YOR native Nigerian Yorùbá speech synthesis.
 # ---------------------------------------------------------------------------
 
+_YO_DIACRITIC_RE = re.compile(r'[ẹọṣàáèéìíòóùúńǹẸỌṢÀÁÈÉÌÍÒÓÙÚŃǸ]')
+_YO_COMMON_WORD_RE = re.compile(r'\b(?:iroyin|awon|ijoba|lori|pelu|lonii|naa|nipa|gbogbo|ipinl|orile-ede|ninu|lati)\b', re.IGNORECASE)
+
+
+def _is_likely_yoruba_phrase(text: str) -> bool:
+    s = (text or '').strip()
+    if not s:
+        return False
+    return bool(_YO_DIACRITIC_RE.search(s) or _YO_COMMON_WORD_RE.search(s))
+
+
 def _yoruba_story_title(article) -> str:
     raw = getattr(article, 'display_title', None) or getattr(article, 'title', '') or ''
     return _clean_plain(raw).rstrip('.!?')
+
+
+def _yoruba_spoken_headline(article) -> str:
+    """Return article headline ONLY when it is genuinely in Yorùbá (never feed raw English to MMS-TTS-YOR)."""
+    title = _yoruba_story_title(article)
+    if _is_likely_yoruba_phrase(title):
+        return title
+    return ''
 
 
 def _yoruba_story_lead(article, max_chars: int = 210) -> str:
@@ -1199,21 +1218,24 @@ def build_yoruba_article_opening_exchange(article, duo: dict[str, Any]) -> list[
     """Instant 2-turn native Standard Yorùbá opening between Kúnlé & Táyọ̀."""
     host_a = duo['A']['name']
     host_b = duo['B']['name']
-    title = _yoruba_story_title(article)
-    lead = _yoruba_story_lead(article, max_chars=180)
-    serious = any(sig in f"{title} {lead}".lower() for sig in _SERIOUS_TONE_SIGNALS)
-    seed = _story_seed_int(f"yo-open-v2:{getattr(article, 'id', 0)}:{title}")
+    raw_title = _yoruba_story_title(article)
+    spoken_title = _yoruba_spoken_headline(article)
+    raw_lead = _yoruba_story_lead(article, max_chars=165)
+    spoken_lead = raw_lead if _is_likely_yoruba_phrase(raw_lead) else ''
+    serious = any(sig in f"{raw_title} {raw_lead}".lower() for sig in _SERIOUS_TONE_SIGNALS)
+    seed = _story_seed_int(f"yo-open-v2:{getattr(article, 'id', 0)}:{raw_title}")
 
+    tail_phrase = f": {spoken_title}" if spoken_title else " tó ṣẹ̀ṣẹ̀ wọlé lónìí"
     if serious:
         t1_variants = [
-            ('A', f"Ẹ káàbọ̀ sí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Èmi ni {host_a}, èmi àti {host_b} sì wà nílé iṣẹ́ lónìí pẹ̀lú ìròyìn pàtàkì yìí: {title}."),
-            ('B', f"Ẹ kú ìkàlẹ̀ lórí ìgbóhùnsáfẹ́fẹ́ Ìmọ́lẹ̀. Èmi ni {host_b}, pẹ̀lú {host_a}. Ìròyìn tó múni ròyìn lónìí ni pé: {title}."),
+            ('A', f"Ẹ káàbọ̀ sí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Èmi ni {host_a}, pẹ̀lú {host_b}, a sì wà nílé iṣẹ́ pẹ̀lú ìròyìn pàtàkì yìí{tail_phrase}."),
+            ('B', f"Ẹ kú ìkàlẹ̀ lórí ìgbóhùnsáfẹ́fẹ́ Ìmọ́lẹ̀. Èmi ni {host_b}, pẹ̀lú {host_a}. Ìròyìn pàtàkì lónìí{tail_phrase}."),
         ]
     else:
         t1_variants = [
-            ('A', f"Ẹ káàbọ̀ sí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a}, èmi àti {host_b} sì ti ṣetán láti túpalẹ̀ ìròyìn tó gbajúmọ̀ lónìí: {title}."),
-            ('B', f"Ẹ káàbọ̀ sọ́dọ̀ wa lórí ìgbóhùnsáfẹ́fẹ́ Ìmọ́lẹ̀! Èmi ni {host_b}, pẹ̀lú {host_a}. {host_a}, ṣé o ti rí ìròyìn tuntun tó wọlé báyìí? {title}."),
-            ('A', f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! {host_a} ni mí, èmi àti {host_b} sì fẹ́ jíròrò lórí ìròyìn pàtàkì yìí: {title}."),
+            ('A', f"Ẹ káàbọ̀ sí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a}, pẹ̀lú {host_b}. A ti ṣetán láti túpalẹ̀ ìròyìn tó gbajúmọ̀ lónìí{tail_phrase}."),
+            ('B', f"Ẹ káàbọ̀ sọ́dọ̀ wa lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b}, pẹ̀lú {host_a}. Ẹ jẹ́ ká wo ìròyìn tuntun yìí{tail_phrase}."),
+            ('A', f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! {host_a} ni mí, èmi àti {host_b} sì fẹ́ jíròrò lórí ìròyìn pàtàkì yìí{tail_phrase}."),
         ]
 
     s1, t1_text = t1_variants[seed % len(t1_variants)]
@@ -1226,16 +1248,16 @@ def build_yoruba_article_opening_exchange(article, duo: dict[str, Any]) -> list[
             f"Ó ṣeeni láàánú gan-an, {n1}. Èmi ni {n2}, gbogbo àwọn ènìyàn sì ń bá àwọn tó kan kẹ́dùn ní báyìí.",
             f"Bẹ́ẹ̀ ni {n1}, ìròyìn yìí wúwo lọ́kàn gan-an. Èmi ni {n2}, jẹ́ ká wo ohun tí àwọn akọ̀ròyìn wa fìdí rẹ̀ múlẹ̀.",
         ]
-        fb_lead = "Àwọn aláṣẹ àti àwọn aráàlú ṣì ń fèsì sí ìṣẹ̀lẹ̀ yìí bí ìròyìn tuntun ṣe ń wọlé."
+        fb_lead = "Àwọn aláṣẹ àti àwọn aráàlú ṣì ń fèsì sí ìṣẹ̀lẹ̀ yìí."
     else:
         reacts = [
-            f"Bẹ́ẹ̀ ni {n1}, ọ̀rọ̀ yìí ti ń gba ẹnu àwọn ènìyàn jákèjádò Nàìjíríà! Èmi ni {n2}, ẹ jẹ́ ká wọ inú kókó ìròyìn náà.",
-            f"Òótọ́ ni {n1}! Èmi ni {n2}, nígbà tí mo kọ́kọ́ ka ìròyìn yìí, ohun tó mú mi dúró wò ó gan-an ni kókó rẹ̀.",
+            f"Bẹ́ẹ̀ ni {n1}, ọ̀rọ̀ yìí ti ń gba ẹnu àwọn ènìyàn jákèjádò Nàìjíríà! Èmi ni {n2}, ẹ jẹ́ ká wọ inú kókó rẹ̀.",
+            f"Òótọ́ ni {n1}! Èmi ni {n2}, nígbà tí mo kọ́kọ́ ka ìròyìn yìí, kókó rẹ̀ mú mi dúró wò ó gan-an.",
             f"Àṣẹ {n1}, inú mi dùn pé a ń sọ̀rọ̀ yìí lónìí. Èmi ni {n2}, ohun tí ìròyìn tó péye fi hàn nìyí.",
         ]
-        fb_lead = "Ọ̀pọ̀ ènìyàn ló ń sọ̀rọ̀ lórí bí èyí ṣe máa kan ìgbésí ayé ojoojúmọ́ àwọn aráàlú."
+        fb_lead = "Ọ̀pọ̀ ènìyàn ló ń sọ̀rọ̀ lórí bí èyí ṣe máa kan ìgbésí ayé ojoojúmọ́."
 
-    t2_text = f"{reacts[(seed // 2) % len(reacts)]} {lead or fb_lead}"
+    t2_text = f"{reacts[(seed // 2) % len(reacts)]} {spoken_lead or fb_lead}"
     return [
         {'speaker': s1, 'text': _ensure_sentence_end(t1_text)},
         {'speaker': s2, 'text': _ensure_sentence_end(t2_text)},
@@ -1309,11 +1331,11 @@ def generate_yoruba_podcast_dialogue(article, duo: dict[str, Any], mode: str = '
     )
 
     if mode == 'brief':
-        length_spec = f'Kọ ìdáhùn márùn-ún sí mẹ́fà (5–6 turns) tó ń yí ara wọn padà láti ọ̀dọ̀ {s1} ({alt_seq}...), tó tó ọ̀rọ̀ 140 sí 185.'
-        max_cont = 6
+        length_spec = f'Kọ ìdáhùn mẹ́rin sí márùn-ún (4–5 turns) tó ń yí ara wọn padà láti ọ̀dọ̀ {s1} ({alt_seq}...), tó tó ọ̀rọ̀ 110 sí 150.'
+        max_cont = 5
     else:
-        length_spec = f'Kọ ìdáhùn mẹ́fà sí mẹ́jọ (6–8 turns) tó ń yí ara wọn padà láti ọ̀dọ̀ {s1} ({alt_seq}...), tó tó ọ̀rọ̀ 200 sí 265.'
-        max_cont = 8
+        length_spec = f'Kọ ìdáhùn márùn-ún sí mẹ́fà (5–6 turns) tó ń yí ara wọn padà láti ọ̀dọ̀ {s1} ({alt_seq}...), tó tó ọ̀rọ̀ 155 sí 210.'
+        max_cont = 6
 
     sys_prompt = (
         "Ìwọ ni olùdarí ètò ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀ (Imole Media House — Ìròyìn Akékàká).\n"
@@ -1338,7 +1360,7 @@ def generate_yoruba_podcast_dialogue(article, duo: dict[str, Any], mode: str = '
         f"ÀKÓÓNÚ ÌRÒYÌN (tẹ̀síwájú láti Turn 3 ní ÈDÈ YORÙBÁ pẹ̀lú {n1} / speaker '{s1}'):\n{source_prose[:4200]}"
     )
 
-    continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=1350, max_turns=max_cont)
+    continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=1150, max_turns=max_cont)
     if continuation:
         return _normalize_continuation_turns(opening_turns, continuation, max_turns=max_cont + 2)
     return _build_fallback_yoruba_podcast_turns(article, duo, mode=mode)
@@ -1350,40 +1372,34 @@ def build_yoruba_roundup_opening_exchange(articles: list, duo: dict[str, Any], d
     host_b = duo['B']['name']
     lead_art = articles[0] if articles else None
     second_art = articles[1] if len(articles) > 1 else None
-    lead_title = _yoruba_story_title(lead_art) if lead_art else ''
-    lead_detail = _yoruba_story_lead(lead_art, max_chars=155) if lead_art else ''
-    second_title = _yoruba_story_title(second_art) if second_art else ''
-    seed = _story_seed_int(f"yo-roundup-v2:{desk_label}:{lead_title}")
+    raw_lead_title = _yoruba_story_title(lead_art) if lead_art else ''
+    lead_title = _yoruba_spoken_headline(lead_art) if lead_art else ''
+    second_title = _yoruba_spoken_headline(second_art) if second_art else ''
+    seed = _story_seed_int(f"yo-roundup-v3:{desk_label}:{raw_lead_title}")
 
-    scope_yo = f"ní abala {desk_label}" if desk_label else "látinú gbogbo àwọn ẹ̀ka ìròyìn wa"
     if seed % 2 == 0:
         s1, s2, n1, n2 = 'A', 'B', host_a, host_b
         t1 = (
-            f"Ẹ káàbọ̀ sí Ìgbóhùnsáfẹ́fẹ́ Ìròyìn Òjòòjúmọ́ ti Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a}, "
-            f"èmi àti {host_b} sì ti kó àwọn ìròyìn pàtàkì òní jọ {scope_yo}. Àkọ́kọ́ ni: {lead_title}."
+            f"Ẹ káàbọ̀ sí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a}, pẹ̀lú {host_b}. Àkọ́kọ́ lónìí ni: {lead_title}."
             if lead_title
-            else f"Ẹ káàbọ̀ sí Ìgbóhùnsáfẹ́fẹ́ Ìròyìn Òjòòjúmọ́ ti Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a}, pẹ̀lú {host_b}."
+            else f"Ẹ káàbọ̀ sí ìgbóhùnsáfẹ́fẹ́ Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_a}, pẹ̀lú {host_b}, a sì ti kó àwọn ìròyìn pàtàkì òní jọ."
         )
     else:
         s1, s2, n1, n2 = 'B', 'A', host_b, host_a
         t1 = (
-            f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b}, èmi àti {host_a} sì ń bọ̀ pẹ̀lú àkójọpọ̀ àwọn ìròyìn tó gba àkọ́lé lónìí {scope_yo}. "
-            f"Ẹ jẹ́ ká bẹ̀rẹ̀ pẹ̀lú èyí: {lead_title}."
+            f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b}, pẹ̀lú {host_a}. Ẹ jẹ́ ká bẹ̀rẹ̀ pẹ̀lú èyí: {lead_title}."
             if lead_title
-            else f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b}, pẹ̀lú {host_a}."
+            else f"Ẹ kú ìgbàdùn lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀! Èmi ni {host_b}, pẹ̀lú {host_a}, a sì ti mú àwọn ìròyìn tó gba àkọ́lé lónìí wá."
         )
 
-    t2_parts = [f"Bẹ́ẹ̀ ni {n1}, òní kún fún àwọn ìròyìn pàtàkì gan-an."]
-    if lead_detail:
-        t2_parts.append(lead_detail)
     if second_title:
-        t2_parts.append(f"Lẹ́yìn èyí, a tún máa jíròrò lórí ìròyìn mìíràn: {second_title}.")
+        t2 = f"Bẹ́ẹ̀ ni {n1}, òní kún fún ìròyìn pàtàkì. A tún máa wo: {second_title}."
     else:
-        t2_parts.append("Ẹ jẹ́ ká túpalẹ̀ gbogbo ohun tó ṣe pàtàkì nínú àwọn ìròyìn wọ̀nyí.")
+        t2 = f"Bẹ́ẹ̀ ni {n1}, òní kún fún ìròyìn láti Nàìjíríà àti àgbáyé. Ẹ jẹ́ ká bẹ̀rẹ̀ ní kía."
 
     return [
         {'speaker': s1, 'text': _ensure_sentence_end(t1)},
-        {'speaker': s2, 'text': _ensure_sentence_end(' '.join(t2_parts))},
+        {'speaker': s2, 'text': _ensure_sentence_end(t2)},
     ]
 
 
@@ -1398,11 +1414,11 @@ def _build_fallback_yoruba_roundup_turns(articles: list, duo: dict[str, Any], de
     turns = list(opening)
     for idx, art in enumerate(articles[1:4], start=1):
         title = _yoruba_story_title(art)
-        detail = _yoruba_story_lead(art, max_chars=155)
+        detail = _yoruba_story_lead(art, max_chars=135)
         turns.append({'speaker': s1, 'text': f"Ní apá mìíràn lónìí, {title}. {detail}".strip()})
-        turns.append({'speaker': s2, 'text': "Bẹ́ẹ̀ ni, ọ̀pọ̀ àwọn olùgbọ́ wa ló ń sọ̀rọ̀ nípa èyí, a sì máa máa fún yín ní ìròyìn tuntun bí ọ̀rọ̀ náà ṣe ń lọ."})
-    turns.append({'speaker': s1, 'text': f"Àwọn ìròyìn pàtàkì tó wọlé lónìí nìyẹn. {n2}, ó dùn mọ́ mi gan-an láti bá ọ sọ̀rọ̀ lónìí."})
-    turns.append({'speaker': s2, 'text': f"Ẹ ṣeun {n1}, ẹ sì ṣeun gbogbo olùgbọ́ wa lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Ẹ tẹ̀síwájú láti máa gbọ́ àwọn ètò wa ní abala Ìgbóhùnsáfẹ́fẹ́. Ó dàbọ̀!"})
+        turns.append({'speaker': s2, 'text': "Bẹ́ẹ̀ ni, ọ̀pọ̀ àwọn olùgbọ́ wa ló ń sọ̀rọ̀ nípa èyí, a sì máa máa fún yín ní ìròyìn tuntun."})
+    turns.append({'speaker': s1, 'text': f"Àwọn ìròyìn pàtàkì òní nìyẹn. {n2}, ó dùn mọ́ mi láti bá ọ sọ̀rọ̀."})
+    turns.append({'speaker': s2, 'text': f"Ẹ ṣeun {n1}, ẹ sì ṣeun gbogbo olùgbọ́ wa lórí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀. Ó dàbọ̀!"})
     return [{'speaker': t['speaker'], 'text': _ensure_sentence_end(t['text'])} for t in turns]
 
 
@@ -1420,8 +1436,8 @@ def generate_yoruba_daily_roundup_dialogue(articles: list, duo: dict[str, Any], 
     briefs = []
     for idx, art in enumerate(articles[:5], 1):
         title = _yoruba_story_title(art)
-        lead = _yoruba_story_lead(art, max_chars=210)
-        snip = build_article_narration_script(art, mode='full')[:700]
+        lead = _yoruba_story_lead(art, max_chars=190)
+        snip = build_article_narration_script(art, mode='full')[:600]
         is_serious = any(sig in f"{title} {lead} {snip[:250]}".lower() for sig in _SERIOUS_TONE_SIGNALS)
         flag = "[OHÙN ÌBÀNÚJẸ́ — kò sí àwàdà]" if is_serious else "[ÌJÍRÒRÒ TÓ GBÓNÁ]"
         briefs.append(f"ÌRÒYÌN {idx} {flag}: {title}\nÀkópọ̀: {lead}\nKókó: {snip}")
@@ -1435,7 +1451,7 @@ def generate_yoruba_daily_roundup_dialogue(articles: list, duo: dict[str, Any], 
         "2. KỌ GBOGBO NỌ́ŃBÀ NÍ Ọ̀RỌ̀ YORÙBÁ (mílíọ̀nù, bílíọ̀nù, ẹgbẹ̀rún, náírà, dọ́là) — KÒ SÍ DÍJÍTÌ bíi 50 tàbí 2026!\n"
         f"3. Bẹ̀rẹ̀ JSON láti Turn 3 pẹ̀lú speaker '{s1}' ({n1}); MÁ tún kí wọn káàbọ̀ mọ́!\n"
         "4. Sọ̀rọ̀ nípa GBOGBO ìròyìn tó wà nísàlẹ̀, fi àwọn ìdáhùn kúkúrú ('Bẹ́ẹ̀ ni!', 'Òótọ́ ni!', 'Ṣé o rí bí ọ̀rọ̀ náà ṣe rí?') sí i, kí o sì bọ̀wọ̀ fún àmì [OHÙN ÌBÀNÚJẸ́].\n"
-        f"5. Kọ ìdáhùn 8 sí 10 (8–10 turns, ọ̀rọ̀ 260–340) láti ọ̀dọ̀ {s1}, kí o sì parí pẹ̀lú ìdágbére Yorùbá tó mọ́yánlórí.\n"
+        f"5. Kọ ìdáhùn 6 sí 8 (6–8 turns, ọ̀rọ̀ 200–265) láti ọ̀dọ̀ {s1}, kí o sì parí pẹ̀lú ìdágbére Yorùbá tó mọ́yánlórí.\n"
         "6. Kò sí markdown tàbí [laughs] — ọ̀rọ̀ tààrà nìkan.\n"
         f'Return ONLY valid JSON: {{"turns":[{{"speaker":"{s1}","text":"..."}},{{"speaker":"{s2}","text":"..."}}]}}'
     )
@@ -1447,9 +1463,9 @@ def generate_yoruba_daily_roundup_dialogue(articles: list, duo: dict[str, Any], 
         + "\n\n---\n\n".join(briefs)
     )
 
-    continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=1650, max_turns=10)
+    continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=1350, max_turns=8)
     if continuation:
-        return _normalize_continuation_turns(opening, continuation, max_turns=12)
+        return _normalize_continuation_turns(opening, continuation, max_turns=10)
     return _build_fallback_yoruba_roundup_turns(articles, duo, desk_label=desk_label)
 
 

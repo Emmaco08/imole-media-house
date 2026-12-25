@@ -79,7 +79,41 @@ def reclaim_memory(aggressive: bool = False, min_interval: float = 1.0) -> float
     return get_rss_mb()
 
 
-def maybe_guard_memory(soft_mb: float = 230.0, hard_mb: float = 310.0) -> None:
+def _detect_container_ram_mb() -> float:
+    """Detect container RAM ceiling in MiB (Vercel Fluid = 2048 MiB, Render Free = 512 MiB)."""
+    import os
+    for path in ('/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes'):
+        try:
+            with open(path, 'r', encoding='ascii') as fh:
+                raw = fh.read().strip()
+            if raw and raw != 'max':
+                val = int(raw)
+                # Ignore huge host/unlimited values (> 64 GiB)
+                if 128 * 1024 * 1024 <= val <= 64 * 1024 * 1024 * 1024:
+                    return val / (1024.0 * 1024.0)
+        except Exception:
+            pass
+    if os.environ.get('VERCEL') or os.environ.get('AWS_LAMBDA_FUNCTION_MEMORY_SIZE'):
+        try:
+            return float(os.environ.get('AWS_LAMBDA_FUNCTION_MEMORY_SIZE') or 2048)
+        except Exception:
+            return 2048.0
+    return 512.0
+
+
+def _default_thresholds() -> tuple[float, float, float]:
+    """Return (soft_mb, hard_mb, headroom_mb) scaled safely to the container's actual RAM limit."""
+    limit_mb = _detect_container_ram_mb()
+    if limit_mb >= 1024.0:
+        return (
+            round(min(1100.0, limit_mb * 0.50), 1),
+            round(min(1500.0, limit_mb * 0.70), 1),
+            round(min(1450.0, limit_mb * 0.68), 1),
+        )
+    return (230.0, 310.0, 340.0)
+
+
+def maybe_guard_memory(soft_mb: float | None = None, hard_mb: float | None = None) -> None:
     """Lightweight per-request RSS watchdog: trims heap automatically before memory builds up."""
     global _REQ_COUNTER, _LAST_CHECK_AT
     _REQ_COUNTER += 1
@@ -88,19 +122,25 @@ def maybe_guard_memory(soft_mb: float = 230.0, hard_mb: float = 310.0) -> None:
         return
     _LAST_CHECK_AT = now
 
+    def_soft, def_hard, _ = _default_thresholds()
+    soft = def_soft if soft_mb is None else soft_mb
+    hard = def_hard if hard_mb is None else hard_mb
+
     rss = get_rss_mb()
     if rss <= 0.0:
         return
-    if rss >= hard_mb:
+    if rss >= hard:
         reclaim_memory(aggressive=True, min_interval=0.0)
-    elif rss >= soft_mb:
+    elif rss >= soft:
         reclaim_memory(aggressive=False, min_interval=5.0)
 
 
-def check_memory_headroom(max_rss_mb: float = 340.0) -> bool:
+def check_memory_headroom(max_rss_mb: float | None = None) -> bool:
     """Ensure the process has safe RAM headroom before starting an expensive synthesis/AI task."""
+    _, _, def_headroom = _default_thresholds()
+    ceiling = def_headroom if max_rss_mb is None else max_rss_mb
     rss = get_rss_mb()
-    if rss <= 0.0 or rss < max_rss_mb:
+    if rss <= 0.0 or rss < ceiling:
         return True
     rss_after = reclaim_memory(aggressive=True, min_interval=0.0)
-    return rss_after < max_rss_mb
+    return rss_after < ceiling
