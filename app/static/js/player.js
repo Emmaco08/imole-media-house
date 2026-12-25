@@ -4,6 +4,10 @@
     const RATES = [1, 1.25, 1.5, 1.75, 2, 0.85];
     const BAR_COUNT = 96;
     const RATE_STORAGE_KEY = 'psg_audio_rate';
+    const IS_YO_PAGE = (document.documentElement.lang || '').toLowerCase() === 'yo';
+    const LBL_LISTEN = IS_YO_PAGE ? 'Gbọ́' : 'Listen';
+    const LBL_PAUSE = IS_YO_PAGE ? 'Dádúró' : 'Pause';
+    const LBL_LOADING = IS_YO_PAGE ? 'Ń gbé e wọlé…' : 'Loading…';
     const audioCache = new Map();
     const inflight = new Map();
     const introCache = new Map();
@@ -457,7 +461,7 @@
             card.querySelector('.audio-ep-time').textContent = item.published_ago;
             card.querySelector('.audio-ep-dur-pill').hidden = true;
             card.querySelector('.audio-ep-progress-fill').style.width = '0%';
-            card.querySelector('.ep-btn-label').textContent = 'Listen';
+            card.querySelector('.ep-btn-label').textContent = LBL_LISTEN;
             const cover = card.querySelector('.audio-ep-thumb');
             cover.querySelector('img, .audio-ep-thumb-fallback')?.remove();
             if (item.image) {
@@ -649,7 +653,7 @@
                 card.classList.toggle('is-playing', isThisPlaying);
                 if (!isActiveAi) card.querySelector('.audio-ep-progress-fill').style.width = '0%';
                 const lbl = btn.querySelector('.ep-btn-label');
-                if (lbl) lbl.textContent = isThisLoading ? 'Loading…' : isThisPlaying ? 'Pause' : 'Listen';
+                if (lbl) lbl.textContent = isThisLoading ? LBL_LOADING : isThisPlaying ? LBL_PAUSE : LBL_LISTEN;
             });
 
             origButtons.forEach(btn => {
@@ -668,7 +672,7 @@
                     }
                 }
                 const lbl = btn.querySelector('.orig-btn-label');
-                if (lbl) lbl.textContent = isThisLoading ? 'Loading…' : isThisPlaying ? 'Pause' : 'Listen';
+                if (lbl) lbl.textContent = isThisLoading ? LBL_LOADING : isThisPlaying ? LBL_PAUSE : LBL_LISTEN;
             });
 
             updateProgressUI();
@@ -2082,7 +2086,7 @@
                     }
                 }
                 const lbl = btn.querySelector('.orig-btn-label');
-                if (lbl) lbl.textContent = (isThis && state === 'loading') ? 'Loading…' : playing ? 'Pause' : 'Listen';
+                if (lbl) lbl.textContent = (isThis && state === 'loading') ? LBL_LOADING : playing ? LBL_PAUSE : LBL_LISTEN;
             });
             const show = Boolean(current && state !== 'idle');
             stickyBar.hidden = !show;

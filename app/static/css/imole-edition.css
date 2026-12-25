@@ -396,6 +396,7 @@ body[data-studio-page] {--studio-accent:#9b132b;--font-sans:var(--im-text);font-
 }
 
 /* Gentle entrances keep the reading line stationary. No hidden initial state. */
+[data-reveal],[data-stagger] > * {opacity:1!important;transform:none!important}
 @keyframes imole-in {from {opacity:.35;translate:0 7px} to {opacity:1;translate:0 0}}
 @keyframes imole-wipe {from {clip-path:inset(0 100% 0 0)} to {clip-path:inset(0)}}
 @media(prefers-reduced-motion:no-preference) {

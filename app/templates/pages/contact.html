@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% from 'partials/social_icons.html' import render_social_icon %}
-{% block title %}Contact Us{% endblock %}
+{% block title %}{{ ui_t.contact_us if ui_t.html_lang == 'yo' else 'Contact Us' }}{% endblock %}
 {% block seo %}
 {%- set _contact_desc = 'Contact ' ~ site_name ~ ' (Ìròyìn Akékàká) across our Ogbomoso, Ibadan, and Ejigbo bureaus for news tips, Yorùbá coverage, press releases, corrections, or advertising.' -%}
 <meta name="description" content="{{ _contact_desc }}">
@@ -64,16 +64,25 @@
     </div>
     {% endif %}
 
-    <h2>Editorial &amp; Newsroom</h2>
+    <h2>{{ 'Olóòtú àti Ilé Ìròyìn' if ui_t.html_lang == 'yo' else 'Editorial & Newsroom' }}</h2>
+    {% if ui_t.html_lang == 'yo' %}
+    <p>Fi ìròyìn tuntun, ìkéde tàbí ìbéèrè ránṣẹ́ sí <a href="mailto:{{ site_email }}">{{ site_email }}</a> tàbí pe àwọn nọ́ńbà ilé ìròyìn wa tààrà lórí
+        {% for phone in site_phones -%}
+        {%- set _tel = phone | replace(' ', '') | replace('-', '') -%}
+        <a href="tel:{{ _tel }}">{{ phone }}</a>{% if not loop.last %}{{ ', ' if not loop.revindex == 2 else ' tàbí ' }}{% endif %}
+        {%- endfor %}.
+    </p>
+    {% else %}
     <p>Send news tips, press releases, and enquiries to <a href="mailto:{{ site_email }}">{{ site_email }}</a> or reach our newsroom lines directly on
         {% for phone in site_phones -%}
         {%- set _tel = phone | replace(' ', '') | replace('-', '') -%}
         <a href="tel:{{ _tel }}">{{ phone }}</a>{% if not loop.last %}{{ ', ' if not loop.revindex == 2 else ' or ' }}{% endif %}
         {%- endfor %}.
     </p>
+    {% endif %}
 
     {% if social_links %}
-    <h2>Official Broadcast Channels (IMOLE TV YORUBA)</h2>
+    <h2>{{ 'Àwọn Ìkànnì Ìgbóhùnsáfẹ́fẹ́ Wa (IMOLE TV YORUBA)' if ui_t.html_lang == 'yo' else 'Official Broadcast Channels (IMOLE TV YORUBA)' }}</h2>
     <div class="bbc-footer-socials" style="margin: 1rem 0 1.5rem;">
         {% for s in social_links %}
         <a href="{{ s.url }}" aria-label="{{ s.label }} — IMOLE TV YORUBA" title="{{ s.label }} — IMOLE TV YORUBA" target="_blank" rel="noopener">
@@ -83,10 +92,18 @@
     </div>
     {% endif %}
 
-    <h2>Corrections</h2>
+    <h2>{{ ui_t.corrections if ui_t.html_lang == 'yo' else 'Corrections' }}</h2>
+    {% if ui_t.html_lang == 'yo' %}
+    <p>Ṣé o rí àṣìṣe kankan nínú ìròyìn wa? Fi ímeèlì ránṣẹ́ sí <a href="mailto:{{ site_email }}">{{ site_email }}</a> pẹ̀lú ìjápọ̀ ìròyìn náà àti àlàyé. Ka <a href="{{ url_for('main.corrections') }}">Ìlànà Àtúnṣe Ìròyìn</a> wa láti mọ bí a ṣe ń ṣàtúnṣe ìròyìn.</p>
+    {% else %}
     <p>Spotted an inaccuracy in a story? Email <a href="mailto:{{ site_email }}">{{ site_email }}</a> with the article link and details. Read our <a href="{{ url_for('main.corrections') }}">Corrections Policy</a> to learn how we review and publish updates.</p>
+    {% endif %}
 
-    <h2>Advertising &amp; Media Partnerships</h2>
+    <h2>{{ 'Ìpolówó Ọjà àti Ìbáṣepọ̀ Ilé-Iṣẹ́' if ui_t.html_lang == 'yo' else 'Advertising & Media Partnerships' }}</h2>
+    {% if ui_t.html_lang == 'yo' %}
+    <p>Láti polówó iṣẹ́ rẹ, ìkéde rédíò/tẹlifíṣọ̀n tàbí ìpolówó orí ayélujára lórí {{ site_name }}, lọ sí <a href="{{ url_for('main.advertise') }}">{{ ui_t.advertise }}</a> tàbí kàn sí ẹ̀ka ìṣòwò wa tààrà.</p>
+    {% else %}
     <p>To promote your business, radio/TV spot, or digital campaign on {{ site_name }}, visit <a href="{{ url_for('main.advertise') }}">Advertise With Us</a> or contact our commercial desk directly.</p>
+    {% endif %}
 </div>
 {% endblock %}

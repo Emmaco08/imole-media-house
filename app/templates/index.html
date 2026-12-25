@@ -2,7 +2,7 @@
 {% from 'partials/brand_logo.html' import psg_logo %}
 {% from 'partials/ad_slot.html' import bbc_ad_slot with context %}
 
-{% block title %}{{ site_tagline }}{% endblock %}
+{% block title %}{{ 'Ìròyìn Akékàká · Nàìjíríà, Yorùbá àti Àgbáyé' if ui_t.html_lang == 'yo' else site_tagline }}{% endblock %}
 
 {% block content %}
 

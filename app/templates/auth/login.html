@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% from 'partials/brand_logo.html' import psg_logo %}
-{% block title %}{% if mode == 'register' %}Create Account{% else %}Sign In{% endif %}{% endblock %}
+{% block title %}{% if mode == 'register' %}{{ ui_t.register if ui_t.html_lang == 'yo' else 'Create Account' }}{% else %}{{ ui_t.sign_in if ui_t.html_lang == 'yo' else 'Sign In' }}{% endif %}{% endblock %}
 
 {% block content %}
 <div class="bbc-auth-screen">

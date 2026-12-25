@@ -221,6 +221,7 @@ _UI_YO = {
         'science': 'Ìmọ̀ Sáyẹ́ǹsì',
         'lifestyle': 'Ìgbésí Ayé',
         'metro': 'Ìlú & Àgbègbè',
+        'breaking': 'Ìròyìn Kíákíá',
     },
     'desk_descriptions': {
         'news': 'Ìròyìn tuntun láti Nàìjíríà, Ọ̀yọ́, Ọ̀ṣun àti àgbáyé láti ọwọ́ Imole Media House.',

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Subscribe to News Briefings{% endblock %}
+{% block title %}{{ ui_t.sub_page_title if ui_t.html_lang == 'yo' else 'Subscribe to News Briefings' }}{% endblock %}
 
 {% block content %}
 <div class="psg-container briefing-page">

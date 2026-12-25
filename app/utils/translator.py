@@ -60,6 +60,10 @@ class TranslatedArticleProxy:
         return scrub_editorial_paragraph(self.subtitle or '')
 
     @property
+    def featured_image_alt(self) -> str:
+        return self.display_title
+
+    @property
     def ai_summary(self) -> str:
         tr = object.__getattribute__(self, '_translation')
         art = object.__getattribute__(self, '_article')

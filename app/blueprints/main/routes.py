@@ -360,7 +360,7 @@ def index():
     )
     exclude.extend([a.id for a in wire_stories])
 
-    # 4. RIGHT RAIL "MOST READ" TAB: Top-read stories excluding Hero & Latest rail so zero repetition!
+    # 4. RIGHT RAIL "MOST READ" TAB: Top-read stories (prefer non-duplicate first, then always backfill top-read/newest so tab is NEVER empty!)
     most_read = _get_most_read_articles(limit=6, exclude_ids=exclude, days=14, lang_mode=effective_filter_mode)
     if len(most_read) < 6:
         mr_seen = exclude + [a.id for a in most_read]
@@ -371,6 +371,22 @@ def index():
             .limit(6 - len(most_read))
             .all()
         )
+    if len(most_read) < 5:
+        mr_have = {a.id for a in most_read}
+        sitewide_top = _get_most_read_articles(limit=6, exclude_ids=list(mr_have), days=30, lang_mode=effective_filter_mode)
+        for cand in sitewide_top:
+            if cand.id not in mr_have and len(most_read) < 5:
+                most_read.append(cand)
+                mr_have.add(cand.id)
+        if len(most_read) < 5:
+            extra_mr = (
+                _filtered_q()
+                .filter(~Article.id.in_(list(mr_have)) if mr_have else True)
+                .order_by(Article.published_at.desc(), Article.id.desc())
+                .limit(5 - len(most_read))
+                .all()
+            )
+            most_read.extend(extra_mr)
     most_read_ids = [a.id for a in most_read]
     if apply_language_filter(
         Article.query.with_entities(Article.id).filter_by(status='published'),

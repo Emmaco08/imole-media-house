@@ -488,11 +488,12 @@ def test_yoruba_translation_overlay_lossless_across_site_and_search(imole_app, i
         SiteSetting.set_many({'site_language_mode': 'yoruba'})
         db.session.commit()
 
-    # Homepage shows translated Yorùbá headline & chrome, NOT raw English headline
+    # Homepage shows translated Yorùbá headline & chrome, NOT raw English headline, and populates Most Read tab
     home_html = imole_client.get('/').get_data(as_text=True)
     assert 'Ìjọba Ọ̀yọ́ Ṣí Ọ̀nà Màrósẹ̀ Ògbómọ̀ṣọ́-Ìbàdàn Tuntun' in home_html
     assert 'Oyo State Unveils New Ogbomoso-Ibadan Expressway Corridor' not in home_html
     assert 'Ìròyìn Tuntun' in home_html
+    assert 'ed-ranked-item' in home_html
 
     # Category page shows translated Yorùbá headline
     cat_html = imole_client.get('/category/nigeria').get_data(as_text=True)
@@ -524,7 +525,14 @@ def test_yoruba_translation_overlay_lossless_across_site_and_search(imole_app, i
     for path in ('/audio', '/subscribe', '/contact', '/auth/login'):
         r = imole_client.get(path)
         assert r.status_code == 200, f'Expected 200 on {path} in Yorùbá mode, got {r.status_code}'
-        assert 'lang="yo"' in r.get_data(as_text=True)
+        body_txt = r.get_data(as_text=True)
+        assert 'lang="yo"' in body_txt
+        if path == '/subscribe':
+            assert 'Ìròyìn Kíákíá' in body_txt
+            assert '>breaking<' not in body_txt
+        if path == '/contact':
+            assert 'Olóòtú àti Ilé Ìròyìn' in body_txt
+            assert 'Ìpolówó Ọjà àti Ìbáṣepọ̀ Ilé-Iṣẹ́' in body_txt
 
     # Switching back to English restores original untouched English DB row losslessly
     with imole_app.app_context():

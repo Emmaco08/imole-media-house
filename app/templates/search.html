@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 
-{% block title %}Search{% if query %}: {{ query }}{% endif %}{% endblock %}
+{% block title %}{{ ui_t.search }}{% if query %}: {{ query }}{% endif %}{% endblock %}
 
 {% block content %}
 {% from 'partials/ad_slot.html' import bbc_ad_slot with context %}

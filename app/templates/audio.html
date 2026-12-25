@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% from 'partials/ad_slot.html' import bbc_ad_slot with context %}
-{% block title %}Audio &amp; Daily News Podcasts{% endblock %}
+{% block title %}{{ (ui_t.audio_hero_title ~ ' · ' ~ ui_t.audio) if ui_t.html_lang == 'yo' else 'Audio & Daily News Podcasts' }}{% endblock %}
 {% block seo %}
 {%- set _audio_desc = 'Listen to ' ~ site_name ~ ' Audio — daily news roundups and studio podcast conversations covering Nigeria, Africa, and global affairs.' -%}
 <meta name="description" content="{{ _audio_desc }}">

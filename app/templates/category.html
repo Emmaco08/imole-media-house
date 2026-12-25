@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% from 'partials/ad_slot.html' import bbc_ad_slot with context %}
 
-{% block title %}{{ category.name }}{% endblock %}
+{% block title %}{{ category|desk_name if not (is_topic_page is defined and is_topic_page) else category.name }}{% endblock %}
 
 {% block seo %}
 {%- set _is_topic = is_topic_page is defined and is_topic_page -%}
