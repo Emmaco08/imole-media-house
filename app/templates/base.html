@@ -25,6 +25,10 @@
 
     {% set private_page = request.blueprint in ('account', 'auth') or request.endpoint in ('main.search','main.unsubscribe') %}
     {% set canonical = site_url ~ request.path ~ (('?page=' ~ page) if page is defined and page > 1 and not private_page else '') %}
+    <meta name="geo.region" content="NG-OY">
+    <meta name="geo.placename" content="Ogbomoso, Oyo State, Nigeria">
+    <meta name="geo.position" content="8.1337;4.2407">
+    <meta name="ICBM" content="8.1337, 4.2407">
     {% block seo %}
     <meta name="description" content="{{ site_description }}">
     <meta name="robots" content="{{ 'noindex' if private_page else 'index' }}, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
@@ -40,6 +44,7 @@
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="{{ site_name }}">
     <meta property="og:locale" content="{{ 'yo_NG' if (ui_t is defined and ui_t.html_lang == 'yo') else 'en_NG' }}">
+    <meta property="og:locale:alternate" content="{{ 'en_NG' if (ui_t is defined and ui_t.html_lang == 'yo') else 'yo_NG' }}">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{{ self.title() | striptags }} | {{ site_name }}">
     <meta name="twitter:description" content="{{ site_description }}">
@@ -57,29 +62,70 @@
         "url": {{ site_url | tojson }},
         "publishingPrinciples": {{ (site_url ~ '/editorial-policy') | tojson }},
         "ethicsPolicy": {{ (site_url ~ '/editorial-policy') | tojson }},
+        "verificationFactCheckingPolicy": {{ (site_url ~ '/editorial-policy') | tojson }},
         "correctionsPolicy": {{ (site_url ~ '/corrections') | tojson }},
         "masthead": {{ (site_url ~ '/about-us') | tojson }},
+        "ownershipFundingInfo": {{ (site_url ~ '/about-us') | tojson }},
         "actionableFeedbackPolicy": {{ (site_url ~ '/contact') | tojson }},
+        "knowsLanguage": ["en-NG", "yo-NG"],
+        "knowsAbout": [
+            "Nigeria News", "Oyo State", "Osun State", "Ogbomoso", "Ibadan", "Ejigbo",
+            "Yorùbá Journalism", "Nigerian Politics", "West African Business", "African Sports", "World News"
+        ],
         "foundingLocation": {
             "@type": "Place",
             "name": {{ site_office | tojson }}
         },
+        "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "Tanimola, Sabo Area, Okeanu Road",
+            "addressLocality": "Ogbomoso",
+            "addressRegion": "Oyo State",
+            "addressCountry": "NG"
+        },
+        "department": [
+            {
+                "@type": "NewsMediaOrganization",
+                "name": "Imole Media House — Ogbomoso HQ",
+                "address": {"@type": "PostalAddress", "streetAddress": "Tanimola, Sabo Area, Okeanu Road", "addressLocality": "Ogbomoso", "addressRegion": "Oyo State", "addressCountry": "NG"}
+            },
+            {
+                "@type": "NewsMediaOrganization",
+                "name": "Imole Media House — Ibadan Bureau",
+                "address": {"@type": "PostalAddress", "streetAddress": "Sacred C&S Secretariat, Ashi Road, Orita Basorun", "addressLocality": "Ibadan", "addressRegion": "Oyo State", "addressCountry": "NG"}
+            },
+            {
+                "@type": "NewsMediaOrganization",
+                "name": "Imole Media House — Ejigbo Bureau",
+                "address": {"@type": "PostalAddress", "streetAddress": "Adjacent Idiape Baptist Church", "addressLocality": "Ejigbo", "addressRegion": "Osun State", "addressCountry": "NG"}
+            }
+        ],
         "areaServed": ["NG", "Oyo State", "Osun State", "Southwest Nigeria", "Africa", "Worldwide"],
         "sameAs": {{ social_links | map(attribute='url') | list | tojson }},
         "logo": {
             "@type": "ImageObject",
-            "url": {{ (site_url ~ '/static/images/apple-touch-icon.png') | tojson }},
-            "width": 180,
-            "height": 180
+            "url": {{ (site_url ~ '/static/images/publisher-logo-square.png') | tojson }},
+            "width": 512,
+            "height": 512
         },
-        "contactPoint": {
-            "@type": "ContactPoint",
-            "telephone": {{ site_phone_primary | tojson }},
-            "email": {{ site_email | tojson }},
-            "contactType": "editorial",
-            "areaServed": ["NG", "Africa", "Worldwide"],
-            "availableLanguage": ["English", "Yoruba"]
-        }
+        "image": {
+            "@type": "ImageObject",
+            "url": {{ (site_url ~ '/static/images/publisher-logo-wide-light.png') | tojson }},
+            "width": 640,
+            "height": 128
+        },
+        "contactPoint": [
+            {% for phone in (site_phones or [site_phone_primary]) %}
+            {
+                "@type": "ContactPoint",
+                "telephone": {{ phone | tojson }},
+                "email": {{ site_email | tojson }},
+                "contactType": {{ ('newsroom hotline' if loop.first else ('editorial desk' if loop.index == 2 else 'broadcast desk')) | tojson }},
+                "areaServed": ["NG", "Africa", "Worldwide"],
+                "availableLanguage": ["English", "Yoruba"]
+            }{{ "," if not loop.last }}
+            {% endfor %}
+        ]
     }
     </script>
     <script type="application/ld+json">
@@ -89,8 +135,9 @@
         "@id": {{ (site_url ~ '/#website') | tojson }},
         "publisher": {"@id": {{ (site_url ~ '/#publisher') | tojson }}},
         "name": {{ site_name | tojson }},
+        "alternateName": "Ìròyìn Akékàká",
         "url": {{ site_url | tojson }},
-        "inLanguage": ["en", "yo"],
+        "inLanguage": ["en-NG", "yo-NG"],
         "potentialAction": {
             "@type": "SearchAction",
             "target": {{ (site_url ~ '/search?q={search_term_string}') | tojson }},
@@ -102,26 +149,26 @@
 
     {% if request.endpoint == 'main.index' and hero_articles %}
     <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":"ItemList","name":"Top stories","itemListElement":[
+    {"@context":"https://schema.org","@type":"ItemList","name":{{ ('Àwọn Ìròyìn Pàtàkì' if (ui_t is defined and ui_t.html_lang == 'yo') else 'Top stories')|tojson }},"itemListElement":[
         {% for news in hero_articles %}
-        {"@type":"ListItem","position":{{ loop.index }},"name":{{ news.title|tojson }},"url":{{ (site_url ~ '/article/' ~ news.slug)|tojson }}}{{ "," if not loop.last }}
+        {"@type":"ListItem","position":{{ loop.index }},"name":{{ news.display_title|tojson }},"url":{{ (site_url ~ '/article/' ~ news.slug)|tojson }}}{{ "," if not loop.last }}
         {% endfor %}
     ]}
     </script>
     {% endif %}
     <title>{% block title %}{{ site_name }}{% endblock %}{% if page is defined and page > 1 %} – Page {{ page }}{% endif %} | {{ site_name }}</title>
 
-    <!-- Canonical, Feed, Hreflang & AI Guide Discovery -->
+    <!-- Canonical, Feed, OpenSearch, Hreflang & AI Guide Discovery -->
     <link rel="alternate" type="application/rss+xml" title="{{ site_name }} RSS Feed" href="{{ site_url }}/feed.xml">
+    <link rel="alternate" type="application/rss+xml" title="{{ site_name }} Ìròyìn Yorùbá RSS" href="{{ site_url }}/feed/yoruba.xml">
     <link rel="alternate" type="text/plain" title="{{ site_name }} LLMs Guide" href="{{ site_url }}/llms.txt">
+    <link rel="alternate" type="text/plain" title="{{ site_name }} Full AI Digest" href="{{ site_url }}/llms-full.txt">
+    <link rel="search" type="application/opensearchdescription+xml" title="Search {{ site_name }}" href="{{ site_url }}/opensearch.xml">
     {% if not private_page %}
-    <link rel="alternate" hreflang="en-NG" href="{{ canonical }}">
-    <link rel="alternate" hreflang="yo-NG" href="{{ site_url }}/category/yoruba">
+    <link rel="alternate" hreflang="{{ 'yo-NG' if (ui_t is defined and ui_t.html_lang == 'yo') else 'en-NG' }}" href="{{ canonical }}">
     <link rel="alternate" hreflang="x-default" href="{{ canonical }}">
     {% endif %}
     <link rel="canonical" href="{{ canonical }}">
-
-
 
     <!-- Imole Media House Favicon & Web App Manifest Suite -->
     <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='images/apple-touch-icon.png') }}?v=imole1">
@@ -150,7 +197,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/edition.css', v='imole-v4') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/reader.css', v='12') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-theme.css', v='imole-v4') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-edition.css', v='3') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-edition.css', v='4') }}">
     <script defer src="{{ url_for('static', filename='js/reader.js', v='4') }}"></script>
 </head>
 <body data-reader-page="{{ request.endpoint.split('.')[-1] if request.blueprint == 'main' else '' }}" id="top" class="antialiased min-h-screen flex flex-col">

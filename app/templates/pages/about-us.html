@@ -39,10 +39,26 @@
         },
         {
             "@type": "Question",
-            "name": {{ ('How can readers listen to ' ~ site_name ~ ' Audio podcasts?') | tojson }},
+            "name": {{ ('Where are ' ~ site_name ~ ' newsroom offices and bureaus located?') | tojson }},
             "acceptedAnswer": {
                 "@type": "Answer",
-                "text": {{ ('Readers can listen to daily news roundups and story conversations for free at ' ~ site_url ~ '/audio or directly inside each article.') | tojson }}
+                "text": "Imole Media House operates from three bureaus in Southwest Nigeria: Ogbomoso Headquarters (Tanimola, Sabo Area, Okeanu Road, Oyo State), Ibadan Bureau (Sacred C&S Secretariat, Ashi Road, Orita Basorun, Oyo State), and Ejigbo Bureau (Adjacent Idiape Baptist Church, Osun State)."
+            }
+        },
+        {
+            "@type": "Question",
+            "name": {{ ('Does ' ~ site_name ~ ' publish news in Yorùbá and English?') | tojson }},
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": {{ ('Yes. ' ~ site_name ~ ' (Ìròyìn Akékàká) publishes independent reporting in both English and Yorùbá, including a dedicated Ìròyìn Yorùbá Desk at ' ~ site_url ~ '/category/yoruba and full Yorùbá reading mode.') | tojson }}
+            }
+        },
+        {
+            "@type": "Question",
+            "name": {{ ('How can readers listen to ' ~ site_name ~ ' Audio podcasts and watch IMOLE TV YORUBA?') | tojson }},
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": {{ ('Readers can listen to daily news roundups and studio podcast conversations for free at ' ~ site_url ~ '/audio or inside each article, and watch IMOLE TV YORUBA on YouTube, Facebook, and TikTok.') | tojson }}
             }
         },
         {
@@ -50,7 +66,7 @@
             "name": {{ ('How do I send news tips or request a correction at ' ~ site_name ~ '?') | tojson }},
             "acceptedAnswer": {
                 "@type": "Answer",
-                "text": {{ ('Send news tips, press enquiries, or correction requests with the story link to ' ~ site_email ~ ' or call ' ~ site_phone_primary ~ '.') | tojson }}
+                "text": {{ ('Send news tips, press enquiries, or correction requests with the story link to ' ~ site_email ~ ' or call our newsroom hotlines on 08036956116, 07033271789, or 09155649441.') | tojson }}
             }
         }
     ]

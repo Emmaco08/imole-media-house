@@ -139,10 +139,6 @@ body[data-reader-page] :is(.ed-page,.bbc-sec-page,.bbc-article,.bbc-article-head
     border-radius:0!important
 }
 .ed-page .ed-lead-media {position:relative;isolation:isolate}
-.imole-lead-label {
-    position:absolute;top:16px;left:16px;z-index:3;background:#97142b;border-left:4px solid var(--im-gold);border-radius:0!important;
-    color:white;font:700 11px/1.4 var(--im-text);letter-spacing:.09em;padding:7px 14px;text-transform:uppercase;white-space:nowrap
-}
 .ed-page .ed-lead-headline,.bbc-sec-page .bbc-cat-lead-title,.bbc-article .bbc-article-headline {
     font:700 clamp(30px,2.85vw,43px)/1.17 var(--im-title);letter-spacing:-.035em;color:var(--im-ink);text-wrap:pretty;margin-block:16px 12px
 }
@@ -197,7 +193,6 @@ body[data-reader-page] :is(.ed-page,.bbc-sec-page,.bbc-article,.bbc-article-head
     .ed-page .ed-frontpage {padding-top:14px}
     .ed-page .ed-bbc-grid {gap:20px}
     .ed-page .ed-bbc-grid .ed-lead-media,.bbc-sec-page .bbc-cat-hero .bbc-cat-hero-media {width:100%;margin-inline:0}
-    .imole-lead-label {top:12px;left:12px;font-size:10px;padding:6px 12px}
     .ed-page .ed-lead-headline,.bbc-sec-page .bbc-cat-lead-title {font-size:clamp(25px,6.9vw,31px);margin-block:14px 10px;line-height:1.22}
     .ed-page .ed-lead-excerpt,.bbc-sec-page .bbc-cat-lead-summary {font-size:15px}
     .ed-page .ed-lead-related-title {font-size:15px}
@@ -402,7 +397,6 @@ body[data-studio-page] {--studio-accent:#9b132b;--font-sans:var(--im-text);font-
 @media(prefers-reduced-motion:no-preference) {
     .ed-rail-panel.is-active,.imole-path,#section-overflow:not([hidden]),.lib-panel:not([hidden]),.bbc-auth-panel,
     .bbc-sec-header .bbc-sec-title,.briefing-header h1,.company-page h1,.nr-topbar .nr-page-title {animation:imole-in .32s ease-out}
-    .imole-lead-label {animation:imole-wipe .48s cubic-bezier(.2,.75,.25,1)}
     .nr-shell .nr-nav-link svg,#psg-header .bbc-theme-toggle svg {transition:rotate .24s,translate .24s}
     .nr-shell .nr-nav-link:hover svg {translate:2px 0}
     #psg-header .bbc-theme-toggle:hover svg {rotate:18deg}

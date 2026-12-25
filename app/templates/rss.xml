@@ -5,31 +5,37 @@
      xmlns:dc="http://purl.org/dc/elements/1.1/"
      xmlns:content="http://purl.org/rss/1.0/modules/content/">
 <channel>
-    <title>{{ site_name }}</title>
-    <link>{{ site_url }}/</link>
-    <description>{{ site_description }}</description>
-    <language>en</language>
+    <title>{{ feed_title or site_name }}</title>
+    <link>{{ feed_link or (site_url ~ '/') }}</link>
+    <description>{{ feed_description or site_description }}</description>
+    <language>{{ feed_language or ('yo-ng' if (ui_t is defined and ui_t.html_lang == 'yo') else 'en-ng') }}</language>
     <copyright>© {{ current_year }} {{ site_name }}</copyright>
     {% if last_build_date %}<lastBuildDate>{{ last_build_date }}</lastBuildDate>{% endif %}
+    <ttl>15</ttl>
     <image>
-        <url>{{ site_url }}/static/images/apple-touch-icon.png</url>
-        <title>{{ site_name }}</title>
-        <link>{{ site_url }}/</link>
+        <url>{{ site_url }}/static/images/publisher-logo-square.png</url>
+        <title>{{ feed_title or site_name }}</title>
+        <link>{{ feed_link or (site_url ~ '/') }}</link>
     </image>
-    <atom:link href="{{ site_url }}/feed.xml" rel="self" type="application/rss+xml"/>
+    <atom:link href="{{ feed_self_url or (site_url ~ '/feed.xml') }}" rel="self" type="application/rss+xml"/>
     {% for item in stories %}
-    {% set _img = item.featured_image or (site_url ~ '/og/article/' ~ item.slug ~ '.png') %}
+    {%- set _raw_img = (item.featured_image or '') | trim -%}
+    {%- if _raw_img and not _raw_img.startswith(('http://', 'https://')) -%}{%- set _raw_img = site_url ~ '/' ~ _raw_img.lstrip('/') -%}{%- endif -%}
+    {%- set _img = _raw_img or (site_url ~ '/og/article/' ~ item.slug ~ '.jpg') -%}
+    {%- set _img_type = 'image/webp' if _img.lower().endswith('.webp') else ('image/png' if _img.lower().endswith('.png') else 'image/jpeg') -%}
     <item>
         <title>{{ item.display_title }}</title>
         <link>{{ site_url }}/article/{{ item.slug }}</link>
         <guid isPermaLink="true">{{ site_url }}/article/{{ item.slug }}</guid>
         <description>{{ item.get_excerpt(260) }}</description>
         {% if item.author %}<dc:creator>{{ item.author.name }}</dc:creator>{% endif %}
+        <dc:language>{{ 'yo' if item.is_yoruba else 'en' }}</dc:language>
         <pubDate>{{ rss_date(item.published_at) }}</pubDate>
-        {% if item.category %}<category>{{ item.category.name }}</category>{% endif %}
+        {% if item.category %}<category>{{ item.category|desk_name }}</category>{% endif %}
+        <enclosure url="{{ _img }}" type="{{ _img_type }}" length="0"/>
         <media:content url="{{ _img }}" medium="image" width="1200" height="630"/>
         <media:thumbnail url="{{ _img }}"/>
-        <content:encoded><![CDATA[<p>{{ item.get_excerpt(360) }}</p><p><a href="{{ site_url }}/article/{{ item.slug }}">Read the full report on {{ site_name }}</a></p>]]></content:encoded>
+        <content:encoded><![CDATA[<p>{{ item.get_excerpt(360) }}</p><p><a href="{{ site_url }}/article/{{ item.slug }}">{{ 'Ka ìròyìn kíkún lórí ' if item.is_yoruba else 'Read the full report on ' }}{{ site_name }}</a></p>]]></content:encoded>
     </item>
     {% endfor %}
 </channel>

@@ -178,11 +178,17 @@ def create_app(config_name=None):
         'api.api_audio_briefing': ('public, max-age=60, must-revalidate', 'public, s-maxage=300, stale-while-revalidate=900', 'public, s-maxage=300, stale-while-revalidate=900'),
         'api.api_audio_voices': ('public, max-age=600', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
         'main.news_feed': ('public, max-age=180, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=3600', 'public, s-maxage=600, stale-while-revalidate=3600'),
-        'main.llms_txt': ('public, max-age=300', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
-        'main.llms_full_txt': ('public, max-age=300', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
+        'main.news_feed_yoruba': ('public, max-age=180, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=3600', 'public, s-maxage=600, stale-while-revalidate=3600'),
+        'main.news_feed_category': ('public, max-age=180, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=3600', 'public, s-maxage=600, stale-while-revalidate=3600'),
+        'main.llms_txt': ('public, max-age=300, must-revalidate', 'public, s-maxage=1800, stale-while-revalidate=86400', 'public, s-maxage=1800, stale-while-revalidate=86400'),
+        'main.llms_full_txt': ('public, max-age=300, must-revalidate', 'public, s-maxage=1800, stale-while-revalidate=86400', 'public, s-maxage=1800, stale-while-revalidate=86400'),
+        'main.ai_txt': ('public, max-age=600', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
+        'main.opensearch_xml': ('public, max-age=3600', 'public, s-maxage=86400, stale-while-revalidate=86400', 'public, s-maxage=86400, stale-while-revalidate=86400'),
         'main.indexnow_key_file': ('public, max-age=3600', 'public, s-maxage=86400, stale-while-revalidate=86400', 'public, s-maxage=86400, stale-while-revalidate=86400'),
         'main.sitemap': ('public, max-age=600, must-revalidate', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
+        'main.sitemap_index': ('public, max-age=300, must-revalidate', 'public, s-maxage=1800, stale-while-revalidate=86400', 'public, s-maxage=1800, stale-while-revalidate=86400'),
         'main.news_sitemap': ('public, max-age=180, must-revalidate', 'public, s-maxage=600, stale-while-revalidate=3600', 'public, s-maxage=600, stale-while-revalidate=3600'),
+        'main.podcast_detail': ('public, max-age=60, must-revalidate', 'public, s-maxage=120, stale-while-revalidate=600', 'public, s-maxage=120, stale-while-revalidate=600'),
         'main.robots': ('public, max-age=600', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
         'main.ads_txt': ('public, max-age=600', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
         'main.og_site_image': ('public, max-age=300', 'public, s-maxage=3600, stale-while-revalidate=86400', 'public, s-maxage=3600, stale-while-revalidate=86400'),
@@ -204,9 +210,19 @@ def create_app(config_name=None):
 
     @app.after_request
     def apply_cache_and_security_headers(response):
+        from flask import g
         is_logged_in = '_user_id' in session
+        response.headers.setdefault('X-Content-Type-Options', 'nosniff')
         if request.blueprint in ('admin', 'account', 'auth', 'api'):
             response.headers.setdefault('X-Robots-Tag', 'noindex, nofollow')
+        elif request.endpoint in ('main.search', 'main.unsubscribe'):
+            response.headers.setdefault('X-Robots-Tag', 'noindex, follow')
+        elif request.blueprint == 'main' and response.status_code == 200 and 'text/html' in (response.content_type or ''):
+            active_lang = getattr(g, 'imole_lang_mode', 'normal')
+            response.headers.setdefault('Content-Language', 'yo-NG' if active_lang == 'yoruba' else 'en-NG')
+            if request.endpoint in ('main.index', 'main.article', 'main.category', 'main.topic', 'main.audio', 'main.about_us'):
+                canon_origin = (app.config.get('SITE_URL') or 'https://www.imolemediahouse.com.ng').rstrip('/')
+                response.headers.add('Link', f'<{canon_origin}/llms.txt>; rel="describedby"; type="text/plain"')
         if request.blueprint in ('admin', 'account', 'auth') or (
             request.blueprint in ('main', 'api') and is_logged_in
         ):
@@ -255,6 +271,8 @@ def create_app(config_name=None):
 
         if request.blueprint == 'auth':
             response.headers['Referrer-Policy'] = 'no-referrer'
+        else:
+            response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
         if not app.config.get('TESTING'):
             try:
                 from app.utils.memory_guard import maybe_guard_memory
@@ -536,7 +554,14 @@ def create_app(config_name=None):
         localize_desk_description,
         localize_desk_name,
     )
-    from app.utils.seo_helper import format_iso_utc
+    from app.utils.seo_helper import (
+        build_article_entities,
+        extract_article_plain_body,
+        format_iso_utc,
+        infer_article_content_location,
+        iso_duration_from_reading_time,
+        iso_duration_from_seconds,
+    )
     from app.utils.audio_narrator import (
         VOICE_CATALOG,
         DEFAULT_VOICE_ID,
@@ -572,6 +597,11 @@ def create_app(config_name=None):
     app.template_filter('striptags')(strip_html)
     app.template_filter('reading_time')(reading_time)
     app.template_filter('iso_utc')(format_iso_utc)
+    app.template_filter('iso_read_duration')(iso_duration_from_reading_time)
+    app.template_filter('iso_duration')(iso_duration_from_seconds)
+    app.template_filter('article_plain_body')(extract_article_plain_body)
+    app.template_filter('article_location')(infer_article_content_location)
+    app.template_filter('article_entities')(build_article_entities)
     app.template_filter('audio_seconds')(lambda art: estimate_audio_duration(art, mode='full'))
     app.template_filter('audio_duration')(lambda art: format_duration(estimate_audio_duration(art, mode='full')))
     app.template_filter('fmt_duration')(format_duration)

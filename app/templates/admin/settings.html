@@ -424,11 +424,15 @@
                 <label class="nr-label">Live Search, News &amp; AI Crawler Endpoints</label>
                 <div style="display:flex;flex-wrap:wrap;gap:0.5rem 1rem;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:0.75rem 0.9rem;font-size:0.84rem;">
                     <a href="{{ url_for('main.robots') }}" target="_blank" rel="noopener">/robots.txt</a>
+                    <a href="{{ url_for('main.sitemap_index') }}" target="_blank" rel="noopener">/sitemap-index.xml</a>
                     <a href="{{ url_for('main.sitemap') }}" target="_blank" rel="noopener">/sitemap.xml</a>
                     <a href="{{ url_for('main.news_sitemap') }}" target="_blank" rel="noopener">/news-sitemap.xml</a>
                     <a href="{{ url_for('main.news_feed') }}" target="_blank" rel="noopener">/feed.xml (RSS)</a>
+                    <a href="{{ url_for('main.news_feed_yoruba') }}" target="_blank" rel="noopener">/feed/yoruba.xml</a>
                     <a href="{{ url_for('main.llms_txt') }}" target="_blank" rel="noopener">/llms.txt</a>
                     <a href="{{ url_for('main.llms_full_txt') }}" target="_blank" rel="noopener">/llms-full.txt</a>
+                    <a href="{{ url_for('main.ai_txt') }}" target="_blank" rel="noopener">/ai.txt</a>
+                    <a href="{{ url_for('main.opensearch_xml') }}" target="_blank" rel="noopener">/opensearch.xml</a>
                 </div>
             </div>
         </div>

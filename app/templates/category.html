@@ -6,13 +6,16 @@
 {% block seo %}
 {%- set _is_topic = is_topic_page is defined and is_topic_page -%}
 {%- set _parent = parent_category if (parent_category is defined and parent_category) else category -%}
-{%- set _cat_desc = category.description or ('Latest verified ' ~ category.name ~ ' breaking news, analysis, and reporting from ' ~ site_name ~ '.') -%}
+{%- set _cat_title = category.name if _is_topic else (category|desk_name) -%}
+{%- set _cat_desc = (category.description if _is_topic else (category|desk_desc)) or ('Latest verified ' ~ _cat_title ~ ' breaking news, analysis, and reporting from ' ~ site_name ~ '.') -%}
 {%- set _cat_og = (site_url ~ url_for('main.og_topic_jpeg', topic_slug=category.slug, v='6')) if _is_topic else (site_url ~ url_for('main.og_category_jpeg', slug=category.slug, v='6')) -%}
+{%- set _is_yo_sec = _parent.slug == 'yoruba' or (ui_t is defined and ui_t.html_lang == 'yo') -%}
 <meta name="description" content="{{ _cat_desc }}">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<link rel="alternate" type="application/rss+xml" title="{{ _cat_title }} — {{ site_name }} RSS" href="{{ site_url }}/feed/{{ _parent.slug }}.xml">
 <meta property="og:site_name" content="{{ site_name }}">
 <meta property="og:type" content="website">
-<meta property="og:title" content="{{ category.name }}{% if not _is_topic %} News{% endif %} | {{ site_name }}">
+<meta property="og:title" content="{{ _cat_title }}{% if not _is_topic and not _is_yo_sec %} News{% endif %} | {{ site_name }}">
 <meta property="og:description" content="{{ _cat_desc }}">
 <meta property="og:url" content="{{ canonical }}">
 <meta property="og:image" content="{{ _cat_og }}">
@@ -20,19 +23,22 @@
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:locale" content="{{ 'yo_NG' if _parent.slug == 'yoruba' or ui_t.html_lang == 'yo' else 'en_NG' }}">
+<meta property="og:locale" content="{{ 'yo_NG' if _is_yo_sec else 'en_NG' }}">
+<meta property="og:locale:alternate" content="{{ 'en_NG' if _is_yo_sec else 'yo_NG' }}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="{{ category.name }}{% if not _is_topic %} News{% endif %} | {{ site_name }}">
+<meta name="twitter:title" content="{{ _cat_title }}{% if not _is_topic and not _is_yo_sec %} News{% endif %} | {{ site_name }}">
 <meta name="twitter:description" content="{{ _cat_desc }}">
 <meta name="twitter:image" content="{{ _cat_og }}">
 <script type="application/ld+json">
 {
     "@context": "https://schema.org",
     "@type": "CollectionPage",
-    "name": {{ category.name | tojson }},
+    "name": {{ _cat_title | tojson }},
     "description": {{ _cat_desc | tojson }},
     "url": {{ canonical | tojson }},
-    "isPartOf": {"@type": "WebSite", "name": {{ site_name | tojson }}, "url": {{ site_url | tojson }}}
+    "inLanguage": {{ ('yo-NG' if _is_yo_sec else 'en-NG') | tojson }},
+    "isPartOf": {"@id": {{ (site_url ~ '/#website') | tojson }}},
+    "publisher": {"@id": {{ (site_url ~ '/#publisher') | tojson }}}
 }
 </script>
 <script type="application/ld+json">
@@ -40,10 +46,10 @@
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "Home", "item": {{ (site_url ~ '/') | tojson }}}{% if _is_topic and parent_category %},
-        {"@type": "ListItem", "position": 2, "name": {{ parent_category.name | tojson }}, "item": {{ (site_url ~ url_for('main.category', slug=parent_category.slug)) | tojson }}},
-        {"@type": "ListItem", "position": 3, "name": {{ category.name | tojson }}, "item": {{ canonical | tojson }}}{% else %},
-        {"@type": "ListItem", "position": 2, "name": {{ category.name | tojson }}, "item": {{ canonical | tojson }}}{% endif %}
+        {"@type": "ListItem", "position": 1, "name": {{ (ui_t.home if ui_t is defined else 'Home') | tojson }}, "item": {{ (site_url ~ '/') | tojson }}}{% if _is_topic and parent_category %},
+        {"@type": "ListItem", "position": 2, "name": {{ (parent_category|desk_name) | tojson }}, "item": {{ (site_url ~ url_for('main.category', slug=parent_category.slug)) | tojson }}},
+        {"@type": "ListItem", "position": 3, "name": {{ _cat_title | tojson }}, "item": {{ canonical | tojson }}}{% else %},
+        {"@type": "ListItem", "position": 2, "name": {{ _cat_title | tojson }}, "item": {{ canonical | tojson }}}{% endif %}
     ]
 }
 </script>
@@ -53,10 +59,10 @@
 {
     "@context": "https://schema.org",
     "@type": "ItemList",
-    "name": {{ (category.name ~ ' latest stories') | tojson }},
+    "name": {{ (_cat_title ~ (' · Ìròyìn Tuntun' if _is_yo_sec else ' latest stories')) | tojson }},
     "itemListElement": [
         {% for item in _section_list %}
-        {"@type": "ListItem", "position": {{ loop.index }}, "name": {{ item.display_title | tojson }}, "url": {{ (site_url ~ '/article/' ~ item.slug) | tojson }}}{{ "," if not loop.last }}
+        {"@type":"ListItem","position":{{ loop.index }},"name":{{ item.display_title | tojson }},"url":{{ (site_url ~ '/article/' ~ item.slug) | tojson }}}{{ "," if not loop.last }}
         {% endfor %}
     ]
 }

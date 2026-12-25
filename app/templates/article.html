@@ -2,8 +2,16 @@
 {% from 'partials/ad_slot.html' import bbc_ad_slot with context %}
 
 {% block seo %}
-{# Dynamic Multi-Style 1200x630 OpenGraph, Twitter, Google Discover & NewsArticle Structured Data #}
-<meta name="description" content="{{ article.get_excerpt(160) }}">
+{# Dynamic Multi-Style 1200x630 OpenGraph, Twitter, Google Discover, AEO & GEO NewsArticle Structured Data #}
+{%- set _art_excerpt = article.get_excerpt(160) -%}
+{%- set _art_og_desc = article.get_excerpt(200) -%}
+{%- set _art_plain_body = article.public_content_blocks|article_plain_body(2400) -%}
+{%- set _art_location = article|article_location -%}
+{%- set _art_entities = article|article_entities -%}
+{%- set _art_keywords = (article.public_tags[:8]|join(', ')) if article.public_tags else (article.category.name if article.category else 'Nigeria News') -%}
+<meta name="description" content="{{ _art_excerpt }}">
+<meta name="keywords" content="{{ _art_keywords }}">
+<meta name="news_keywords" content="{{ _art_keywords }}">
 <meta name="author" content="{{ article.author.name }}">
 <meta name="robots" content="{{ 'index' if article.status == 'published' else 'noindex' }}, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
 
@@ -11,9 +19,10 @@
 <meta property="og:site_name" content="{{ site_name }}">
 <meta property="og:type" content="article">
 <meta property="og:title" content="{{ article.display_title }}">
-<meta property="og:description" content="{{ article.get_excerpt(200) }}">
+<meta property="og:description" content="{{ _art_og_desc }}">
 <meta property="og:url" content="{{ site_url }}{{ request.path }}">
 <meta property="og:locale" content="{{ 'yo_NG' if article.is_yoruba else 'en_NG' }}">
+<meta property="og:locale:alternate" content="{{ 'en_NG' if article.is_yoruba else 'yo_NG' }}">
 <meta property="og:image" content="{{ _og_card_url }}">
 <meta property="og:image:secure_url" content="{{ _og_card_url }}">
 <meta property="og:image:type" content="image/jpeg">
@@ -25,7 +34,7 @@
 <meta property="article:modified_time" content="{{ (article.updated_at or article.published_at)|iso_utc if (article.updated_at or article.published_at) else '' }}">
 <meta property="article:author" content="{{ site_url }}/author/{{ article.author.id }}">
 {% if article.category %}
-<meta property="article:section" content="{{ article.category.name }}">
+<meta property="article:section" content="{{ article.category|desk_name }}">
 {% endif %}
 {% if article.public_tags %}
 {% for _tag in article.public_tags[:6] %}
@@ -35,7 +44,7 @@
 
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ article.display_title }}">
-<meta name="twitter:description" content="{{ article.get_excerpt(200) }}">
+<meta name="twitter:description" content="{{ _art_og_desc }}">
 <meta name="twitter:image:src" content="{{ _og_card_url }}">
 <meta name="twitter:image" content="{{ _og_card_url }}">
 <meta name="twitter:image:alt" content="{{ article.featured_image_alt or article.display_title }}">
@@ -49,27 +58,40 @@
     "url": {{ canonical|tojson }},
     "isAccessibleForFree": true,
     "isPartOf": {"@id": {{ (site_url ~ '/#website') | tojson }}},
+    {% if article.display_subtitle %}"alternativeHeadline": {{ article.display_subtitle[:200] | tojson }},{% endif %}
     {% if article.ai_summary %}"abstract": {{ article.ai_summary|tojson }},{% endif %}
     {% if article.public_tags %}"keywords": {{ article.public_tags|tojson }},{% endif %}
+    {% if _art_entities %}"about": {{ _art_entities | tojson }},{% endif %}
+    "contentLocation": {{ _art_location | tojson }},
     "headline": {{ article.display_title[:110] | tojson }},
-    "description": {{ article.get_excerpt(200) | tojson }},
+    "description": {{ _art_og_desc | tojson }},
+    {% if _art_plain_body %}"articleBody": {{ _art_plain_body | tojson }},{% endif %}
     "wordCount": {{ article.get_word_count() }},
+    "timeRequired": {{ article.get_reading_time() | iso_read_duration | tojson }},
     "thumbnailUrl": {{ (article.featured_image or _og_card_url) | tojson }},
     "image": [{{ _og_card_url | tojson }}{% if article.featured_image %}, {{ article.featured_image | tojson }}{% endif %}],
     "datePublished": {{ (article.published_at|iso_utc if article.published_at else '') | tojson }},
     "dateModified": {{ ((article.updated_at or article.published_at)|iso_utc if article.updated_at or article.published_at else '') | tojson }},
+    "copyrightYear": {{ (article.published_at.year if article.published_at else current_year) | tojson }},
+    "copyrightHolder": {"@id": {{ (site_url ~ '/#publisher') | tojson }}},
     "articleSection": {{ (article.category.name if article.category else 'News') | tojson }},
-    "inLanguage": {{ (article.language or 'en') | tojson }},
+    "inLanguage": {{ ('yo-NG' if article.is_yoruba else 'en-NG') | tojson }},
     "speakable": {
         "@type": "SpeakableSpecification",
         "cssSelector": [".bbc-article-headline", ".bbc-article-standfirst", ".bbc-highlights-lead", ".bbc-highlights-list"]
     },
+    "hasPart": {
+        "@type": "WebPageElement",
+        "isAccessibleForFree": true,
+        "cssSelector": ".bbc-article-body"
+    },
     {% if enable_audio_briefing %}
     "audio": {
         "@type": "AudioObject",
-        "name": {{ ('Listen: ' ~ article.display_title) | tojson }},
+        "name": {{ (('Gbọ́: ' if article.is_yoruba else 'Listen: ') ~ article.display_title) | tojson }},
         "encodingFormat": "audio/mpeg",
-        "contentUrl": {{ (site_url ~ '/api/audio/article/' ~ article.slug) | tojson }}
+        "url": {{ (site_url ~ '/audio') | tojson }},
+        "contentUrl": {{ (site_url ~ '/api/audio/article/' ~ article.slug ~ '?cached=1') | tojson }}
     },
     {% endif %}
     {% if _art_video %}
@@ -86,7 +108,8 @@
         "@type": "Person",
         "name": {{ article.author.name | tojson }},
         "jobTitle": {{ article.author.get_role_display() | tojson }},
-        "url": {{ (site_url ~ '/author/' ~ article.author.id) | tojson }}
+        "url": {{ (site_url ~ '/author/' ~ article.author.id) | tojson }},
+        "worksFor": {"@id": {{ (site_url ~ '/#publisher') | tojson }}}
     },
     "publisher": {
         "@type": "NewsMediaOrganization",
@@ -95,9 +118,9 @@
         "url": {{ site_url | tojson }},
         "logo": {
             "@type": "ImageObject",
-            "url": {{ (site_url ~ '/static/images/apple-touch-icon.png') | tojson }},
-            "width": 180,
-            "height": 180
+            "url": {{ (site_url ~ '/static/images/publisher-logo-square.png') | tojson }},
+            "width": 512,
+            "height": 512
         }
     },
     "mainEntityOfPage": {
@@ -111,8 +134,8 @@
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "Home", "item": {{ (site_url ~ '/') | tojson }}}{% if article.category %},
-        {"@type": "ListItem", "position": 2, "name": {{ article.category.name | tojson }}, "item": {{ (site_url ~ '/category/' ~ article.category.slug) | tojson }}},
+        {"@type": "ListItem", "position": 1, "name": {{ (ui_t.home if ui_t is defined else 'Home') | tojson }}, "item": {{ (site_url ~ '/') | tojson }}}{% if article.category %},
+        {"@type": "ListItem", "position": 2, "name": {{ (article.category|desk_name) | tojson }}, "item": {{ (site_url ~ '/category/' ~ article.category.slug) | tojson }}},
         {"@type": "ListItem", "position": 3, "name": {{ article.display_title[:80] | tojson }}, "item": {{ canonical | tojson }}}{% else %},
         {"@type": "ListItem", "position": 2, "name": {{ article.display_title[:80] | tojson }}, "item": {{ canonical | tojson }}}{% endif %}
     ]

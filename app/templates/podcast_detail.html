@@ -5,12 +5,16 @@
 {% block seo %}
 {%- set _ep_desc = (episode.subtitle or episode.description or ('Listen or watch ' ~ episode.title ~ ' on ' ~ site_name))[:200] -%}
 {%- set _ep_img = episode.cover_image or (site_url ~ url_for('main.og_site_jpeg', v='6')) -%}
+{%- set _ep_iso_date = episode.published_at|iso_utc if episode.published_at else '' -%}
+{%- set _ep_iso_dur = episode.duration_seconds|iso_duration if episode.duration_seconds else '' -%}
 <meta name="description" content="{{ _ep_desc }}">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
 <meta property="og:site_name" content="{{ site_name }}">
 <meta property="og:type" content="{{ 'video.other' if episode.media_type == 'video' else 'article' }}">
 <meta property="og:title" content="{{ episode.title }} | {{ site_name }}">
 <meta property="og:description" content="{{ _ep_desc }}">
 <meta property="og:url" content="{{ site_url }}{{ request.path }}">
+<meta property="og:locale" content="{{ 'yo_NG' if (ui_t is defined and ui_t.html_lang == 'yo') else 'en_NG' }}">
 <meta property="og:image" content="{{ _ep_img }}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ episode.title }}">
@@ -24,8 +28,34 @@
     "description": {{ _ep_desc | tojson }},
     "url": {{ (site_url ~ request.path) | tojson }},
     "thumbnailUrl": {{ _ep_img | tojson }},
-    "datePublished": {{ (episode.published_at.isoformat() if episode.published_at else '') | tojson }},
-    "contentUrl": {{ episode.media_url | tojson }}
+    "datePublished": {{ _ep_iso_date | tojson }},
+    {% if episode.media_type == 'video' %}"uploadDate": {{ _ep_iso_date | tojson }},{% endif %}
+    {% if _ep_iso_dur %}"duration": {{ _ep_iso_dur | tojson }},{% endif %}
+    "inLanguage": ["en-NG", "yo-NG"],
+    "contentUrl": {{ episode.media_url | tojson }},
+    {% if episode.media_type != 'video' %}
+    "associatedMedia": {
+        "@type": "MediaObject",
+        "contentUrl": {{ episode.media_url | tojson }}
+    },
+    "partOfSeries": {
+        "@type": "PodcastSeries",
+        "name": {{ (episode.show_name or (site_name ~ ' Audio')) | tojson }},
+        "url": {{ (site_url ~ '/audio') | tojson }}
+    },
+    {% endif %}
+    "publisher": {"@id": {{ (site_url ~ '/#publisher') | tojson }}}
+}
+</script>
+<script type="application/ld+json">
+{
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": {{ (ui_t.home if ui_t is defined else 'Home') | tojson }}, "item": {{ (site_url ~ '/') | tojson }}},
+        {"@type": "ListItem", "position": 2, "name": {{ (ui_t.audio if ui_t is defined else 'Audio') | tojson }}, "item": {{ (site_url ~ '/audio') | tojson }}},
+        {"@type": "ListItem", "position": 3, "name": {{ episode.title[:80] | tojson }}, "item": {{ (site_url ~ request.path) | tojson }}}
+    ]
 }
 </script>
 {% endblock %}
@@ -46,7 +76,7 @@
 .pod-share-btn:hover{background:#fff;color:#111;border-color:#fff;}
 .pod-audio-showcase{display:grid;grid-template-columns:188px minmax(0,1fr);gap:22px;align-items:stretch;}
 .pod-audio-showcase .voice--original{margin:0;height:100%;justify-content:center;background:#1b1b1b;}
-.pod-audio-art{width:188px;min-height:188px;background:#1b1b1b;border:1px solid #323232;border-radius:6px;display:flex;align-items:center;justify-content:center;gap:4px;overflow:hidden;}
+.pod-audio-art{width:188px;min-height:188px;background:#1b1b1b;border:1px solid #323232;border-radius:0;display:flex;align-items:center;justify-content:center;gap:4px;overflow:hidden;}
 .pod-audio-art img{width:100%;height:100%;object-fit:cover;display:block;}
 .pod-audio-art-tiles{display:inline-flex;gap:4px;}
 .pod-audio-art-tiles span{display:grid;place-items:center;width:30px;height:30px;background:#fff;color:#000;font:800 16px/1 var(--font-sans);}

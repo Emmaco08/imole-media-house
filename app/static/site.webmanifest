@@ -1,7 +1,23 @@
 {
   "name": "Imole Media House",
   "short_name": "Imole News",
+  "description": "Independent Nigerian & Yorùbá digital news, radio, and television network from Ogbomoso, Ibadan, and Ejigbo.",
+  "start_url": "/",
+  "scope": "/",
+  "lang": "en-NG",
+  "categories": ["news", "magazines", "education"],
   "icons": [
+    {
+      "src": "/static/images/publisher-logo-square.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/images/imole-emblem-256.png",
+      "sizes": "256x256",
+      "type": "image/png"
+    },
     {
       "src": "/static/images/apple-touch-icon.png",
       "sizes": "180x180",
@@ -13,7 +29,7 @@
       "type": "image/png"
     }
   ],
-  "theme_color": "#0d0d0d",
+  "theme_color": "#97142b",
   "background_color": "#faf9f6",
   "display": "standalone"
 }

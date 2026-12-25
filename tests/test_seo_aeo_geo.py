@@ -134,29 +134,71 @@ def test_seo_aeo_geo_sitemaps_rss_llms_schema_and_verification(tmp_path, monkeyp
     assert key_res.get_data(as_text=True).strip() == seo_helper.DEFAULT_INDEXNOW_KEY
     assert client.get('/nonexistent-random-key.txt').status_code == 404
 
-    # 4. Article JSON-LD (NewsArticle + Speakable + wordCount + AudioObject + VideoObject)
+    # 4. Article JSON-LD (NewsArticle + Speakable + wordCount + articleBody + contentLocation + entities + crawlable AudioObject + VideoObject)
     art_html = client.get('/article/nigeria-cbn-digital-payment-rails').get_data(as_text=True)
     art_schemas = _extract_ld_json(art_html)
     assert art_schemas[0]['@type'] == 'NewsArticle'
     assert art_schemas[0]['speakable']['@type'] == 'SpeakableSpecification'
     assert '.bbc-article-headline' in art_schemas[0]['speakable']['cssSelector']
     assert art_schemas[0]['wordCount'] > 10
+    assert art_schemas[0]['timeRequired'].startswith('PT')
+    assert 'Central Bank of Nigeria' in art_schemas[0]['articleBody']
+    assert art_schemas[0]['contentLocation']['@type'] == 'Place'
+    assert art_schemas[0]['contentLocation']['address']['addressCountry'] == 'NG'
+    assert len(art_schemas[0]['about']) >= 3
     assert art_schemas[0]['audio']['@type'] == 'AudioObject'
+    assert '?cached=1' in art_schemas[0]['audio']['contentUrl']
     assert art_schemas[0]['video']['@type'] == 'VideoObject'
     assert art_schemas[0]['author']['jobTitle'] == 'Super Administrator'
-    assert art_schemas[0]['publisher']['logo']['width'] == 180
+    assert art_schemas[0]['author']['worksFor']['@id'].endswith('/#publisher')
+    assert art_schemas[0]['publisher']['logo']['width'] == 512
     assert art_schemas[0]['datePublished'].endswith('Z')
     assert art_schemas[1]['@type'] == 'BreadcrumbList'
 
-    # 5. Homepage, Category, Audio, Author & Trust Pages Schema + Title hygiene
-    home_html = client.get('/').get_data(as_text=True)
+    # 4b. New SEO/AEO/GEO discovery endpoints: sitemap-index, opensearch, ai.txt, .well-known/llms.txt, Yorùbá & desk RSS
+    smi_res = client.get('/sitemap-index.xml')
+    assert smi_res.status_code == 200
+    ElementTree.fromstring(smi_res.get_data(as_text=True))
+    assert '/sitemap.xml' in smi_res.get_data(as_text=True) and '/news-sitemap.xml' in smi_res.get_data(as_text=True)
+
+    os_res = client.get('/opensearch.xml')
+    assert os_res.status_code == 200
+    ElementTree.fromstring(os_res.get_data(as_text=True))
+    assert '/search?q={searchTerms}' in os_res.get_data(as_text=True)
+
+    ai_res = client.get('/ai.txt')
+    assert ai_res.status_code == 200
+    assert 'LLMs-Guide:' in ai_res.get_data(as_text=True)
+    assert client.get('/.well-known/llms.txt').status_code == 200
+
+    yo_rss = client.get('/feed/yoruba.xml')
+    assert yo_rss.status_code == 200
+    ElementTree.fromstring(yo_rss.get_data(as_text=True))
+    assert '<language>yo-ng</language>' in yo_rss.get_data(as_text=True)
+
+    desk_rss = client.get('/feed/news.xml')
+    assert desk_rss.status_code == 200
+    ElementTree.fromstring(desk_rss.get_data(as_text=True))
+    assert '<enclosure ' in desk_rss.get_data(as_text=True)
+
+    # 5. Homepage, Category, Audio, Author & Trust Pages Schema + Title hygiene + Headers + Removed lead badge
+    home_resp = client.get('/')
+    home_html = home_resp.get_data(as_text=True)
+    assert 'imole-lead-label' not in home_html
+    assert 'rel="describedby"' in (home_resp.headers.get('Link') or '')
+    assert home_resp.headers.get('Content-Language') in ('en-NG', 'yo-NG')
+    assert home_resp.headers.get('X-Content-Type-Options') == 'nosniff'
     home_schemas = _extract_ld_json(home_html)
     org = next(s for s in home_schemas if s['@type'] == 'NewsMediaOrganization')
     assert 'Ogbomoso' in org['foundingLocation']['name']
     assert 'NG' in org['areaServed']
-    assert org['logo']['width'] == 180
+    assert org['logo']['width'] == 512
+    assert len(org['department']) == 3
+    assert 'yo-NG' in org['knowsLanguage']
     assert 'hreflang="x-default"' in home_html
+    assert 'hreflang="yo-NG" href="https://www.imolemediahouse.com.ng/category/yoruba"' not in home_html
     assert 'type="text/plain"' in home_html and '/llms.txt' in home_html
+    assert 'application/opensearchdescription+xml' in home_html
 
     cat_schemas = _extract_ld_json(client.get('/category/news').get_data(as_text=True))
     assert {'CollectionPage', 'BreadcrumbList', 'ItemList'} <= {s['@type'] for s in cat_schemas}
@@ -172,13 +214,19 @@ def test_seo_aeo_geo_sitemaps_rss_llms_schema_and_verification(tmp_path, monkeyp
 
     about_schemas = _extract_ld_json(client.get('/about-us').get_data(as_text=True))
     assert {'AboutPage', 'FAQPage', 'BreadcrumbList'} <= {s['@type'] for s in about_schemas}
+    faq = next(s for s in about_schemas if s['@type'] == 'FAQPage')
+    assert len(faq['mainEntity']) >= 5
 
-    contact_schemas = _extract_ld_json(client.get('/contact').get_data(as_text=True))
-    assert {'ContactPage', 'BreadcrumbList'} <= {s['@type'] for s in contact_schemas}
+    for trust_path in ('/contact', '/advertise', '/privacy-policy', '/terms-of-service', '/subscribe', '/editorial-policy', '/corrections'):
+        t_resp = client.get(trust_path)
+        assert t_resp.status_code == 200, f'Trust page failed: {trust_path}'
+        t_types = {s['@type'] for s in _extract_ld_json(t_resp.get_data(as_text=True))}
+        assert 'BreadcrumbList' in t_types, f'Missing BreadcrumbList on {trust_path}'
 
-    # 6. Private/API routes send X-Robots-Tag: noindex, nofollow
+    # 6. Private/API/Search routes send X-Robots-Tag: noindex
     assert 'noindex' in (client.get('/auth/login').headers.get('X-Robots-Tag') or '')
     assert 'noindex' in (client.get('/api/audio/voices').headers.get('X-Robots-Tag') or '')
+    assert 'noindex' in (client.get('/search?q=cbn').headers.get('X-Robots-Tag') or '')
 
     # 7. Admin Settings verification token extraction & IndexNow ping
     with client.session_transaction() as sess:
@@ -206,7 +254,7 @@ def test_seo_aeo_geo_sitemaps_rss_llms_schema_and_verification(tmp_path, monkeyp
     def _fake_submit(urls, site_url, key, timeout=3.0):
         called['urls'] = urls
         called['key'] = key
-        return True, 200, f'Submitted {len(urls)} URL(s) to IndexNow (HTTP 200).'
+        return True, 200, f'Submitted {len(urls)} URL(s) to IndexNow (HTTP {code if False else 200}).'
 
     monkeypatch.setattr(seo_helper, 'submit_indexnow_urls', _fake_submit)
     ping_res = client.post('/admin/settings/ping-indexnow', follow_redirects=False)

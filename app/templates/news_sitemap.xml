@@ -3,20 +3,22 @@
         xmlns:news="http://www.google.com/schemas/sitemap-news/0.9"
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
     {% for article in articles %}
+    {%- set _img = (article.featured_image or '') | trim -%}
+    {%- if _img and not _img.startswith(('http://', 'https://')) -%}{%- set _img = site_url ~ '/' ~ _img.lstrip('/') -%}{%- endif -%}
     <url>
         <loc>{{ site_url }}/article/{{ article.slug }}</loc>
         <news:news>
             <news:publication>
                 <news:name>{{ site_name }}</news:name>
-                <news:language>en</news:language>
+                <news:language>{{ 'yo' if article.is_yoruba else 'en' }}</news:language>
             </news:publication>
             <news:publication_date>{{ article.published_at|iso_utc }}</news:publication_date>
             <news:title>{{ article.display_title }}</news:title>
             {% if article.public_tags %}<news:keywords>{{ article.public_tags[:6]|join(', ') }}</news:keywords>{% elif article.category %}<news:keywords>{{ article.category.name }}</news:keywords>{% endif %}
         </news:news>
-        {% if article.featured_image %}
+        {% if _img %}
         <image:image>
-            <image:loc>{{ article.featured_image }}</image:loc>
+            <image:loc>{{ _img }}</image:loc>
             <image:title>{{ article.display_title }}</image:title>
         </image:image>
         {% endif %}

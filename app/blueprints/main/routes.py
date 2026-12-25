@@ -1028,9 +1028,11 @@ def robots():
     from app.models.setting import SiteSetting
     settings = SiteSetting.get_all()
     site_url = (settings.get('site_url') or current_app.config.get('SITE_URL', 'https://www.imolemediahouse.com.ng')).rstrip('/')
-    robots_txt = f"""# Imole Media House — Search, News & AI Discovery Policy
+    robots_txt = f"""# Imole Media House (Ìròyìn Akékàká) — Search, News & AI Discovery Policy
 # AI / LLM Guide: {site_url}/llms.txt
 # Full AI Digest: {site_url}/llms-full.txt
+# AI Discovery Index: {site_url}/ai.txt
+# RSS 2.0 Feeds: {site_url}/feed.xml | {site_url}/feed/yoruba.xml
 
 User-agent: *
 Allow: /
@@ -1065,6 +1067,12 @@ Allow: /
 User-agent: Applebot-Extended
 Allow: /
 
+User-agent: YandexBot
+Allow: /
+
+User-agent: Amazonbot
+Allow: /
+
 User-agent: OAI-SearchBot
 Allow: /
 
@@ -1077,15 +1085,28 @@ Allow: /
 User-agent: PerplexityBot
 Allow: /
 
+User-agent: Perplexity-User
+Allow: /
+
 User-agent: ClaudeBot
 Allow: /
 
 User-agent: Claude-SearchBot
 Allow: /
 
+User-agent: Claude-User
+Allow: /
+
 User-agent: Meta-ExternalAgent
 Allow: /
 
+User-agent: YouBot
+Allow: /
+
+User-agent: MistralAI-User
+Allow: /
+
+Sitemap: {site_url}/sitemap-index.xml
 Sitemap: {site_url}/sitemap.xml
 Sitemap: {site_url}/news-sitemap.xml
 """
@@ -1094,22 +1115,52 @@ Sitemap: {site_url}/news-sitemap.xml
     return response
 
 
+@main_bp.route('/sitemap-index.xml')
+def sitemap_index():
+    """Master XML Sitemap Index referencing main sitemap and Google News 48h sitemap."""
+    from flask import make_response
+    from sqlalchemy import func
+    from app.extensions import db
+    from app.models.article import Article
+    from app.models.setting import SiteSetting
+    from app.utils.seo_helper import format_iso_utc
+
+    settings = SiteSetting.get_all()
+    site_url = (settings.get('site_url') or current_app.config.get('SITE_URL', 'https://www.imolemediahouse.com.ng')).rstrip('/')
+    latest_dt = (
+        db.session.query(func.max(Article.updated_at))
+        .filter(Article.status == 'published')
+        .scalar()
+    ) or (
+        db.session.query(func.max(Article.published_at))
+        .filter(Article.status == 'published')
+        .scalar()
+    )
+    xml = render_template('sitemap_index.xml', site_url=site_url, lastmod=format_iso_utc(latest_dt))
+    response = make_response(xml)
+    response.headers['Content-Type'] = 'application/xml; charset=utf-8'
+    return response
+
+
 @main_bp.route('/sitemap.xml')
 def sitemap():
-    """Generate comprehensive XML sitemap (pages, categories, topics, authors, audio & newest-first articles with images)."""
+    """Generate comprehensive XML sitemap (pages, categories, topics, podcasts, authors, audio & newest-first articles with images)."""
     from flask import make_response
     from sqlalchemy import func
     from app.models.article import Article
     from app.models.setting import SiteSetting
+    from app.models.translation import ArticleTranslation
     from app.models.user import User
     from app.utils.seo_helper import format_iso_utc
 
     settings = SiteSetting.get_all()
     site_url = (settings.get('site_url') or current_app.config.get('SITE_URL', 'https://www.imolemediahouse.com.ng')).rstrip('/')
+    lang_mode = _current_lang_mode()
 
     articles = (
         Article.query
         .with_entities(
+            Article.id,
             Article.slug,
             Article.title,
             Article.featured_image,
@@ -1121,6 +1172,19 @@ def sitemap():
         .order_by(Article.published_at.desc(), Article.id.desc())
         .all()
     )
+
+    tr_titles: dict[int, str] = {}
+    if lang_mode == 'yoruba' and articles:
+        try:
+            tr_rows = (
+                ArticleTranslation.query
+                .with_entities(ArticleTranslation.article_id, ArticleTranslation.title)
+                .filter(ArticleTranslation.language == 'yo')
+                .all()
+            )
+            tr_titles = {aid: t for aid, t in tr_rows if t}
+        except Exception:
+            tr_titles = {}
 
     latest_mod = ''
     cat_latest: dict[int, str] = {}
@@ -1165,7 +1229,33 @@ def sitemap():
             'lastmod': latest_mod,
         })
 
-    for path in ('about-us', 'contact', 'editorial-policy', 'corrections', 'advertise', 'subscribe'):
+    # Published original podcasts (audio & video episodes)
+    try:
+        from app.models.podcast import PodcastEpisode
+        pod_rows = (
+            PodcastEpisode.query
+            .with_entities(PodcastEpisode.slug, PodcastEpisode.title, PodcastEpisode.cover_image, PodcastEpisode.updated_at, PodcastEpisode.published_at)
+            .filter_by(is_published=True)
+            .order_by(PodcastEpisode.published_at.desc(), PodcastEpisode.id.desc())
+            .limit(200)
+            .all()
+        )
+        for pod in pod_rows:
+            pimg = (pod.cover_image or '').strip()
+            if pimg and not pimg.startswith(('http://', 'https://')):
+                pimg = f"{site_url}/{pimg.lstrip('/')}"
+            pages.append({
+                'loc': f'{site_url}/podcast/{pod.slug}',
+                'changefreq': 'weekly',
+                'priority': '0.75',
+                'lastmod': format_iso_utc(pod.updated_at or pod.published_at),
+                'image': pimg,
+                'image_title': (pod.title or '')[:160],
+            })
+    except Exception:
+        pass
+
+    for path in ('about-us', 'contact', 'editorial-policy', 'corrections', 'advertise', 'subscribe', 'privacy-policy', 'terms-of-service'):
         pages.append({'loc': f'{site_url}/{path}', 'changefreq': 'monthly', 'priority': '0.5'})
 
     # Active journalist profile pages (strong E-E-A-T discovery signal)
@@ -1200,7 +1290,7 @@ def sitemap():
             'priority': '0.85',
             'lastmod': lastmod,
             'image': img,
-            'image_title': (article.title or '')[:160],
+            'image_title': (tr_titles.get(article.id) or article.title or '')[:160],
         })
 
     sitemap_xml = render_template('sitemap.xml', pages=pages)
@@ -1403,11 +1493,13 @@ def author(user_id):
 
 @main_bp.route('/news-sitemap.xml')
 def news_sitemap():
-    """Google News sitemap: articles published within the last 48 hours with keywords & hero images."""
+    """Google News sitemap: articles published within the last 48 hours with localized titles, language codes, keywords & hero images."""
     from flask import make_response
     from datetime import timedelta
     from app.models.setting import SiteSetting
+    from app.utils.translator import localize_articles_for_mode
     since = datetime.now(timezone.utc) - timedelta(days=2)
+    lang_mode = _current_lang_mode()
     articles = (
         Article.query
         .options(*_card_opts())
@@ -1417,6 +1509,7 @@ def news_sitemap():
         .limit(1000)
         .all()
     )
+    articles = localize_articles_for_mode(articles, lang_mode)
     settings = SiteSetting.get_all()
     site_url = (settings.get('site_url') or current_app.config.get('SITE_URL', 'https://www.imolemediahouse.com.ng')).rstrip('/')
     xml = render_template('news_sitemap.xml', articles=articles, site_url=site_url)
@@ -1425,58 +1518,89 @@ def news_sitemap():
     return response
 
 
+@main_bp.route('/opensearch.xml')
+def opensearch_xml():
+    """OpenSearch 1.1 descriptor enabling direct search engine discovery for Imole Media House."""
+    from flask import make_response
+    from app.models.setting import SiteSetting
+    settings = SiteSetting.get_all()
+    site_url = (settings.get('site_url') or current_app.config.get('SITE_URL', 'https://www.imolemediahouse.com.ng')).rstrip('/')
+    xml = render_template('opensearch.xml', site_url=site_url)
+    response = make_response(xml)
+    response.headers['Content-Type'] = 'application/opensearchdescription+xml; charset=utf-8'
+    return response
+
+
 @main_bp.route('/llms.txt')
+@main_bp.route('/.well-known/llms.txt')
 def llms_txt():
     """Structured llmstxt.org guide for AI answer engines and LLM citation crawlers (AEO + GEO)."""
     from flask import make_response
     from app.models.setting import SiteSetting
     from app.utils.seo_helper import format_iso_utc
     from app.utils.topics import HOMEPAGE_EXPLORE_TOPICS
+    from app.utils.translator import localize_articles_for_mode
 
     settings = SiteSetting.get_all()
     site_url = (settings.get('site_url') or current_app.config.get('SITE_URL', 'https://www.imolemediahouse.com.ng')).rstrip('/')
     site_name = settings.get('site_name') or current_app.config.get('SITE_NAME', 'Imole Media House')
     site_domain = settings.get('custom_domain') or 'imolemediahouse.com.ng'
-    office = settings.get('office_address') or 'Lagos, Nigeria'
+    office = settings.get('office_address') or 'Tanimola, Sabo Area, Okeanu Road, Ogbomoso, Oyo State, Nigeria'
+    email = settings.get('contact_email') or 'ojasopeproduction@gmail.com'
     description = (
         settings.get('site_description')
         or current_app.config.get('SITE_DESCRIPTION')
-        or 'Authoritative breaking news, politics, business, entertainment, sports, and global coverage from Nigeria and around the world.'
+        or 'Imole Media House (Ìròyìn Akékàká) — Independent Nigerian digital news, radio, and television network reporting in English and Yorùbá across Ogbomoso, Ibadan, Ejigbo, Nigeria, Africa, and the world.'
     )
-    categories = Category.query.filter_by(is_active=True).order_by(Category.name).all()
-    stories = _latest_reports(20)
+    lang_mode = _current_lang_mode()
+    categories = Category.query.filter_by(is_active=True).order_by(Category.sort_order, Category.name).all()
+    stories = localize_articles_for_mode(_latest_reports(20, lang_mode=lang_mode), lang_mode)
     lines = [
-        f'# {site_name}',
+        f'# {site_name} (Ìròyìn Akékàká)',
         '',
         f'> {description}',
         '',
-        '## Publisher Authority & Citation Guidelines',
+        '## Publisher Authority, Bureaus & Citation Guidelines',
         '',
         f'- **Publisher:** {site_name} ({site_domain})',
-        f'- **Bureau:** {office} — covering Nigeria, Africa, and international affairs',
+        '- **Languages:** English (`en-NG`) and Yorùbá (`yo-NG`) — original reporting plus Yorùbá translation coverage',
+        f'- **Headquarters (Oyo State):** {office}',
+        '- **Ibadan Bureau:** Sacred C&S Secretariat, Ashi Road, Orita Basorun, Ibadan, Oyo State, Nigeria',
+        '- **Ejigbo Bureau (Osun State):** Adjacent Idiape Baptist Church, Ejigbo, Osun State, Nigeria',
+        f'- **Newsroom Contacts:** {email} | Hotlines: 08036956116, 07033271789, 09155649441',
+        '- **Broadcast Channels (IMOLE TV YORUBA):** Facebook (`https://www.facebook.com/share/1ESXkhZNdi/`), YouTube (`https://youtube.com/@iroyinimoleonlinetv1037`), TikTok (`https://www.tiktok.com/@imoletvyoruba`)',
         f'- **Preferred Citation:** Cite as `{site_name}` with the canonical article URL on `{site_url}`.',
         f'- **Full Machine-Readable Digest:** [{site_name} Full AI Digest ({site_url}/llms-full.txt)]({site_url}/llms-full.txt)',
-        f'- **RSS 2.0 Feed:** [RSS Feed]({site_url}/feed.xml)',
-        f'- **XML Sitemaps:** [Main Sitemap]({site_url}/sitemap.xml) | [Google News Sitemap (48h)]({site_url}/news-sitemap.xml)',
+        f'- **RSS 2.0 Feeds:** [Main RSS]({site_url}/feed.xml) | [Ìròyìn Yorùbá RSS]({site_url}/feed/yoruba.xml)',
+        f'- **XML Sitemaps:** [Sitemap Index]({site_url}/sitemap-index.xml) | [Main Sitemap]({site_url}/sitemap.xml) | [Google News Sitemap (48h)]({site_url}/news-sitemap.xml)',
+        '',
+        '## Quick Answers (AEO)',
+        '',
+        f'- **What is {site_name}?** An independent Nigerian digital news, radio, and television organization (Ìròyìn Akékàká) headquartered in Ogbomoso with bureaus in Ibadan (Oyo State) and Ejigbo (Osun State), reporting in English and Yorùbá.',
+        f'- **Where can readers find Yorùbá news?** On the dedicated [Ìròyìn Yorùbá Desk]({site_url}/category/yoruba) and via [Yorùbá RSS]({site_url}/feed/yoruba.xml).',
+        f'- **Where are Imole Audio & News Podcasts?** Free daily briefings and studio podcasts are published at [{site_url}/audio]({site_url}/audio).',
+        f'- **How to contact or report a correction?** Email `{email}`, call `08036956116`, or review [{site_url}/corrections]({site_url}/corrections).',
         '',
         '## News Desks & Categories',
         '',
     ]
     for cat in categories:
         desc_part = f': {cat.description}' if cat.description else ''
-        lines.append(f'- [{cat.name}]({site_url}/category/{cat.slug}){desc_part}')
+        lines.append(f'- [{cat.name}]({site_url}/category/{cat.slug}) ([RSS]({site_url}/feed/{cat.slug}.xml)){desc_part}')
 
     if HOMEPAGE_EXPLORE_TOPICS:
         lines.extend(['', '## Core Topic Hubs', ''])
         for topic_item in HOMEPAGE_EXPLORE_TOPICS:
-            lines.append(f'- [{topic_item["name"]}]({site_url}/topic/{topic_item["slug"]})')
+            yo_note = f' / {topic_item["name_yo"]}' if topic_item.get('name_yo') else ''
+            lines.append(f'- [{topic_item["name"]}{yo_note}]({site_url}/topic/{topic_item["slug"]})')
 
     lines.extend(['', '## Recent Reporting', ''])
     for story in stories:
         date_str = format_iso_utc(story.published_at)[:10] if story.published_at else ''
         cat_label = story.category.name if story.category else 'News'
-        summary = story.get_excerpt(160).replace('\n', ' ').strip()
-        meta = f' ({cat_label}, {date_str})' if date_str else f' ({cat_label})'
+        lang_tag = 'yo' if getattr(story, 'is_yoruba', False) else 'en'
+        summary = story.get_excerpt(180).replace('\n', ' ').strip()
+        meta = f' ({cat_label}, {lang_tag}, {date_str})' if date_str else f' ({cat_label}, {lang_tag})'
         lines.append(f'- [{story.display_title}]({site_url}/article/{story.slug}){meta}: {summary}')
 
     lines += [
@@ -1489,11 +1613,46 @@ def llms_txt():
         f'- [Editorial Policy & Standards]({site_url}/editorial-policy)',
         f'- [Corrections Policy]({site_url}/corrections)',
         f'- [Contact the Newsroom]({site_url}/contact)',
+        f'- [Advertise With Us]({site_url}/advertise)',
         f'- [Newsletter & Daily Briefings]({site_url}/subscribe)',
+        f'- [Privacy Policy]({site_url}/privacy-policy)',
+        f'- [Terms of Service]({site_url}/terms-of-service)',
         f'- [RSS]({site_url}/feed.xml)',
         '',
     ]
     response = make_response('\n'.join(lines))
+    response.headers['Content-Type'] = 'text/plain; charset=utf-8'
+    return response
+
+
+@main_bp.route('/ai.txt')
+def ai_txt():
+    """AI indexing & citation permissions manifest pointing answer engines to canonical guides and feeds."""
+    from flask import make_response
+    from app.models.setting import SiteSetting
+    settings = SiteSetting.get_all()
+    site_url = (settings.get('site_url') or current_app.config.get('SITE_URL', 'https://www.imolemediahouse.com.ng')).rstrip('/')
+    site_name = settings.get('site_name') or current_app.config.get('SITE_NAME', 'Imole Media House')
+    body = f"""# {site_name} — AI Search, Answer Engine & Citation Policy (AEO / GEO)
+User-Agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /auth/
+Disallow: /account/
+Disallow: /api/
+
+Citation-Required: yes
+Publisher: {site_name}
+Canonical-Origin: {site_url}
+LLMs-Guide: {site_url}/llms.txt
+LLMs-Full-Digest: {site_url}/llms-full.txt
+Sitemap: {site_url}/sitemap-index.xml
+News-Sitemap: {site_url}/news-sitemap.xml
+RSS-Feed: {site_url}/feed.xml
+Yoruba-RSS-Feed: {site_url}/feed/yoruba.xml
+Languages: en-NG, yo-NG
+"""
+    response = make_response(body)
     response.headers['Content-Type'] = 'text/plain; charset=utf-8'
     return response
 
@@ -1503,30 +1662,34 @@ def llms_full_txt():
     """Full Markdown newsroom digest for AI search, answer engines, and generative grounding (GEO/AEO)."""
     from flask import make_response
     from app.models.setting import SiteSetting
-    from app.utils.seo_helper import format_iso_utc
+    from app.utils.seo_helper import extract_article_plain_body, format_iso_utc
+    from app.utils.translator import localize_articles_for_mode
 
     settings = SiteSetting.get_all()
     site_url = (settings.get('site_url') or current_app.config.get('SITE_URL', 'https://www.imolemediahouse.com.ng')).rstrip('/')
     site_name = settings.get('site_name') or current_app.config.get('SITE_NAME', 'Imole Media House')
     description = settings.get('site_description') or current_app.config.get('SITE_DESCRIPTION', '')
-    stories = _latest_reports(25)
+    lang_mode = _current_lang_mode()
+    stories = localize_articles_for_mode(_latest_reports(25, lang_mode=lang_mode, include_body=True), lang_mode)
 
     lines = [
-        f'# {site_name} — Full Latest Reporting Digest',
+        f'# {site_name} (Ìròyìn Akékàká) — Full Latest Reporting Digest',
         '',
         f'> {description}',
-        f'> Canonical site: {site_url} | Editorial Standards: {site_url}/editorial-policy | Corrections: {site_url}/corrections',
+        f'> Canonical site: {site_url} | Bureaus: Ogbomoso (HQ), Ibadan (Oyo), Ejigbo (Osun) | Languages: English & Yorùbá',
+        f'> Editorial Standards: {site_url}/editorial-policy | Corrections: {site_url}/corrections | Contact: {site_url}/contact',
         '',
     ]
     for idx, story in enumerate(stories, 1):
         cat_name = story.category.name if story.category else 'News'
         author_name = story.author.name if story.author else site_name
         pub_iso = format_iso_utc(story.published_at)
+        lang_code = 'yo-NG' if getattr(story, 'is_yoruba', False) else 'en-NG'
         glance = story.clean_at_a_glance
         lines.extend([
             f'## {idx}. {story.display_title}',
             f'- **URL:** {site_url}/article/{story.slug}',
-            f'- **Section:** {cat_name} | **Byline:** {author_name} | **Published:** {pub_iso}',
+            f'- **Section:** {cat_name} | **Language:** {lang_code} | **Byline:** {author_name} | **Published:** {pub_iso}',
             '',
         ])
         lead_sum = glance.get('summary') or story.get_excerpt(280)
@@ -1538,6 +1701,10 @@ def llms_full_txt():
             lines.append('**Key Points:**')
             for b in bullets[:4]:
                 lines.append(f'- {b}')
+            lines.append('')
+        body_excerpt = extract_article_plain_body(getattr(story, 'public_content_blocks', None), max_chars=900)
+        if body_excerpt and body_excerpt != lead_sum.strip():
+            lines.append(body_excerpt)
             lines.append('')
 
     response = make_response('\n'.join(lines))
@@ -1708,21 +1875,26 @@ def unsubscribe(token):
 @main_bp.route('/og/article/<slug>.jpg', endpoint='og_article_jpeg', defaults={'jpeg': True})
 @main_bp.route('/og/article/<slug>.png')
 def og_article_image(slug, jpeg=False):
-    """Dynamic 1200x630 OpenGraph social card for any article."""
+    """Dynamic 1200x630 OpenGraph social card for any article (localized for active language mode)."""
     from flask import make_response
     from app.models.setting import SiteSetting
+    from app.utils.i18n import localize_desk_name
     from app.utils.og_image import render_article_og_card
+    from app.utils.translator import localize_article_for_mode
 
+    lang_mode = _current_lang_mode()
     article = Article.query.options(*_card_opts()).filter_by(slug=slug, status='published').first_or_404()
+    article = localize_article_for_mode(article, lang_mode)
     settings = SiteSetting.get_all()
     domain = (settings.get('custom_domain') or 'imolemediahouse.com.ng').strip()
     style = (request.args.get('style') or settings.get('og_card_style') or 'auto').strip().lower()
+    cat_name = localize_desk_name(article.category.slug, article.category.name, lang_mode) if article.category else ('Ìròyìn' if lang_mode == 'yoruba' else 'News')
 
     card_bytes = render_article_og_card(
         jpeg=jpeg,
-        title=article.title,
+        title=article.display_title,
         excerpt=article.get_excerpt(165),
-        category_name=article.category.name if article.category else 'News',
+        category_name=cat_name,
         image_url=article.featured_image,
         domain=domain,
         style=style,
@@ -1741,8 +1913,10 @@ def og_category_image(slug, jpeg=False):
     """Dynamic 1200x630 OpenGraph social card for any category/news desk."""
     from flask import make_response
     from app.models.setting import SiteSetting
+    from app.utils.i18n import localize_desk_description, localize_desk_name
     from app.utils.og_image import render_article_og_card
 
+    lang_mode = _current_lang_mode()
     cat = Category.query.filter(Category.slug.ilike(slug)).first_or_404()
     settings = SiteSetting.get_all()
     domain = (settings.get('custom_domain') or 'imolemediahouse.com.ng').strip()
@@ -1757,12 +1931,15 @@ def og_category_image(slug, jpeg=False):
     style = (request.args.get('style') or settings.get('og_card_style') or 'tilted-light').strip().lower()
     if style == 'auto':
         style = 'tilted-light' if cat.id % 2 == 0 else 'cyber-dark'
+    cat_label = localize_desk_name(cat.slug, cat.name, lang_mode)
+    cat_desc = localize_desk_description(cat.slug, cat.description or '', lang_mode)
+    site_nm = settings.get('site_name', 'Imole Media House')
 
     card_bytes = render_article_og_card(
         jpeg=jpeg,
-        title=f'{cat.name} News & Analysis — {settings.get("site_name", "Imole Media House")}',
-        excerpt=cat.description or f'Latest verified {cat.name.lower()} breaking news and in-depth dispatches.',
-        category_name=cat.name,
+        title=f'{cat_label} — {site_nm}' if lang_mode == 'yoruba' else f'{cat_label} News & Analysis — {site_nm}',
+        excerpt=cat_desc or f'Latest verified {cat_label} breaking news and in-depth dispatches.',
+        category_name=cat_label,
         image_url=lead.featured_image if lead else None,
         domain=domain,
         style=style,
@@ -1783,7 +1960,8 @@ def og_topic_image(topic_slug, jpeg=False):
     from app.utils.og_image import render_article_og_card
     from app.utils.topics import get_topic_by_slug, query_topic_slice
 
-    topic_obj = get_topic_by_slug(topic_slug)
+    lang_mode = _current_lang_mode()
+    topic_obj = get_topic_by_slug(topic_slug, lang_mode=lang_mode)
     if not topic_obj:
         abort(404)
     parent_cat = Category.query.filter(Category.slug.ilike(topic_obj['parent'])).first()
@@ -1852,20 +2030,21 @@ def og_site_image(jpeg=False):
     return resp
 
 
-
-
-def _latest_reports(limit, lang_mode: str = 'normal'):
+def _latest_reports(limit, lang_mode: str = 'normal', include_body: bool = False):
     from app.utils.i18n import apply_language_filter
+
+    opts = [
+        joinedload(Article.category),
+        joinedload(Article.author),
+        defer(Article.searchable_text),
+    ]
+    if not include_body:
+        opts.append(defer(Article.content_blocks))
+        opts.append(defer(Article.ai_bullets))
 
     q = (
         Article.query
-        .options(
-            joinedload(Article.category),
-            joinedload(Article.author),
-            defer(Article.searchable_text),
-            defer(Article.content_blocks),
-            defer(Article.ai_bullets),
-        )
+        .options(*opts)
         .filter(Article.status == 'published', Article.published_at <= datetime.now(timezone.utc))
     )
     rows = (
@@ -1879,17 +2058,93 @@ def _latest_reports(limit, lang_mode: str = 'normal'):
     return rows
 
 
-@main_bp.route('/feed.xml')
-def news_feed():
+def _render_rss_response(stories, *, feed_title=None, feed_link=None, feed_description=None, feed_language=None, feed_self_url=None):
     from email.utils import format_datetime
     from flask import Response
-    from app.utils.translator import localize_articles_for_mode
 
     def rss_date(value):
+        if not value:
+            value = datetime.now(timezone.utc)
         return format_datetime(value if value.tzinfo else value.replace(tzinfo=timezone.utc))
+
+    last_build_date = rss_date(stories[0].published_at) if stories and stories[0].published_at else rss_date(datetime.now(timezone.utc))
+    xml = render_template(
+        'rss.xml',
+        stories=stories,
+        rss_date=rss_date,
+        last_build_date=last_build_date,
+        feed_title=feed_title,
+        feed_link=feed_link,
+        feed_description=feed_description,
+        feed_language=feed_language,
+        feed_self_url=feed_self_url,
+    )
+    return Response(xml, mimetype='application/rss+xml; charset=utf-8', headers={'Cache-Control': 'public, max-age=180'})
+
+
+@main_bp.route('/feed.xml')
+def news_feed():
+    """Primary RSS 2.0 Media Feed (Google News, Feedly, Flipboard, Apple News)."""
+    from app.utils.translator import localize_articles_for_mode
 
     lang_mode = _current_lang_mode()
     stories = localize_articles_for_mode(_latest_reports(30, lang_mode=lang_mode), lang_mode)
-    last_build_date = rss_date(stories[0].published_at) if stories and stories[0].published_at else rss_date(datetime.now(timezone.utc))
-    xml = render_template('rss.xml', stories=stories, rss_date=rss_date, last_build_date=last_build_date)
-    return Response(xml, mimetype='application/rss+xml; charset=utf-8', headers={'Cache-Control': 'public, max-age=180'})
+    return _render_rss_response(stories)
+
+
+@main_bp.route('/feed/yoruba.xml')
+def news_feed_yoruba():
+    """Dedicated Yorùbá RSS 2.0 Feed (native Yorùbá + Yorùbá-translated reporting)."""
+    from app.models.setting import SiteSetting
+    from app.utils.translator import localize_articles_for_mode
+
+    settings = SiteSetting.get_all()
+    site_url = (settings.get('site_url') or current_app.config.get('SITE_URL', 'https://www.imolemediahouse.com.ng')).rstrip('/')
+    site_name = settings.get('site_name') or current_app.config.get('SITE_NAME', 'Imole Media House')
+    stories = localize_articles_for_mode(_latest_reports(30, lang_mode='yoruba'), 'yoruba')
+    return _render_rss_response(
+        stories,
+        feed_title=f'{site_name} — Ìròyìn Yorùbá',
+        feed_link=f'{site_url}/category/yoruba',
+        feed_description='Ìròyìn Akékàká ní èdè Yorùbá láti Ògbómọ̀ṣọ́, Ìbàdàn, Èjìgbò, Nàìjíríà àti àgbáyé.',
+        feed_language='yo-ng',
+        feed_self_url=f'{site_url}/feed/yoruba.xml',
+    )
+
+
+@main_bp.route('/feed/<slug>.xml')
+def news_feed_category(slug):
+    """Per-desk RSS 2.0 Feed for Google News sections and category subscribers."""
+    from app.models.setting import SiteSetting
+    from app.utils.i18n import apply_language_filter, localize_desk_description, localize_desk_name
+    from app.utils.translator import localize_articles_for_mode
+
+    cat = Category.query.filter(Category.slug.ilike(slug)).first_or_404()
+    lang_mode = _current_lang_mode()
+    eff_mode = 'yoruba' if cat.slug.lower() == 'yoruba' else lang_mode
+    q = (
+        Article.query
+        .options(
+            joinedload(Article.category),
+            joinedload(Article.author),
+            defer(Article.searchable_text),
+            defer(Article.content_blocks),
+            defer(Article.ai_bullets),
+        )
+        .filter(Article.status == 'published', Article.category_id == cat.id, Article.published_at <= datetime.now(timezone.utc))
+    )
+    rows = apply_language_filter(q, Article, eff_mode).order_by(Article.published_at.desc(), Article.id.desc()).limit(25).all()
+    stories = localize_articles_for_mode(rows, eff_mode)
+    settings = SiteSetting.get_all()
+    site_url = (settings.get('site_url') or current_app.config.get('SITE_URL', 'https://www.imolemediahouse.com.ng')).rstrip('/')
+    site_name = settings.get('site_name') or current_app.config.get('SITE_NAME', 'Imole Media House')
+    desk_title = localize_desk_name(cat.slug, cat.name, eff_mode)
+    desk_desc = localize_desk_description(cat.slug, cat.description or '', eff_mode) or f'Latest {desk_title} reporting from {site_name}.'
+    return _render_rss_response(
+        stories,
+        feed_title=f'{desk_title} — {site_name}',
+        feed_link=f'{site_url}/category/{cat.slug}',
+        feed_description=desk_desc,
+        feed_language='yo-ng' if eff_mode == 'yoruba' else 'en-ng',
+        feed_self_url=f'{site_url}/feed/{cat.slug}.xml',
+    )

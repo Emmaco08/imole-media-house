@@ -18,7 +18,6 @@
                     <article class="ed-lead" lang="{{ lead.language or 'en' }}">
                         <a href="{{ url_for('main.article', slug=lead.slug) }}" class="ed-lead-link">
                             <div class="ed-lead-media">
-                                <span class="imole-lead-label">{{ 'Ìròyìn pàtàkì' if ui_t.html_lang == 'yo' else 'Top story' }}</span>
                                 {% if lead.featured_image %}
                                 <img src="{{ lead.featured_image }}" data-psg-cover="{{ lead.featured_image|cover_image_badge }}"
                                      alt="{{ lead.featured_image_alt or lead.title }}"

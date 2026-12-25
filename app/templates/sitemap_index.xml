@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+    <sitemap>
+        <loc>{{ site_url }}/sitemap.xml</loc>
+        {% if lastmod %}<lastmod>{{ lastmod }}</lastmod>{% endif %}
+    </sitemap>
+    <sitemap>
+        <loc>{{ site_url }}/news-sitemap.xml</loc>
+        {% if lastmod %}<lastmod>{{ lastmod }}</lastmod>{% endif %}
+    </sitemap>
+</sitemapindex>

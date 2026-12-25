@@ -1,5 +1,22 @@
 {% extends 'base.html' %}
-{% block title %}Terms of Service{% endblock %}
+{% block title %}{{ ui_t.terms_of_service if ui_t.html_lang == 'yo' else 'Terms of Service' }}{% endblock %}
+{% block seo %}
+{%- set _tos_desc = site_name ~ ' Terms of Service — rules governing readership, copyright attribution, reader comments, and advertising on ' ~ site_domain ~ '.' -%}
+<meta name="description" content="{{ _tos_desc }}">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta property="og:site_name" content="{{ site_name }}">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Terms of Service | {{ site_name }}">
+<meta property="og:description" content="{{ _tos_desc }}">
+<meta property="og:url" content="{{ canonical }}">
+<meta property="og:image" content="{{ site_url }}{{ url_for('main.og_site_jpeg', v='6') }}">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"WebPage","name":{{ ('Terms of Service | ' ~ site_name)|tojson }},"description":{{ _tos_desc|tojson }},"url":{{ canonical|tojson }},"publisher":{"@id":{{ (site_url ~ '/#publisher')|tojson }}}}
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":{{ (site_url ~ '/')|tojson }}},{"@type":"ListItem","position":2,"name":"Terms of Service","item":{{ canonical|tojson }}}]}
+</script>
+{% endblock %}
 {% block content %}
 <div class="page-prose" data-reveal>
     <h1>Terms of Service</h1>
