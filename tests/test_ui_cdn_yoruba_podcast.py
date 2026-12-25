@@ -386,6 +386,7 @@ def test_bilingual_homepage_title_and_description_modes(app, client):
     title_en = _html.unescape(m_en.group(1)).strip()
     assert title_en == 'Nigeria, Yorùbá & World News | Imole Media House'
     assert 'Ìròyìn Akékàká' not in title_en
+    assert '&amp;amp;' not in html_en
     assert 'hreflang="en-NG"' in html_en
     assert 'hreflang="yo-NG"' in html_en
     assert 'hreflang="x-default"' in html_en

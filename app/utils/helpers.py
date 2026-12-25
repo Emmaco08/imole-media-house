@@ -1,3 +1,4 @@
+import html as _html
 from datetime import datetime, timezone
 from markdown import markdown
 import bleach
@@ -56,8 +57,8 @@ def make_excerpt(text_or_blocks, length=160):
     return text
 
 def strip_html(text):
-    """Remove HTML tags from text."""
-    return bleach.clean(text, tags=[], strip=True)
+    """Remove HTML tags from text and decode entities so Jinja escapes only once."""
+    return _html.unescape(bleach.clean(str(text or ''), tags=[], strip=True))
 
 def reading_time(content_blocks):
     """Calculate reading time in minutes."""
