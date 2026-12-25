@@ -458,13 +458,13 @@
                     <option value="atlas" {% if settings.og_card_style == 'atlas' %}selected{% endif %}>Atlas · midnight photo</option>
                     <option value="folio" {% if settings.og_card_style == 'folio' %}selected{% endif %}>Folio · print edition</option>
                     <option value="signal" {% if settings.og_card_style == 'signal' %}selected{% endif %}>Signal · torch gold</option>
-                    {% for key, name in [('horizon','Horizon · panoramic photo'),('dispatch','Dispatch · broadsheet'),('aperture','Aperture · studio cut')] %}
+                    {% for key, name in [('sunrise','Sunrise · Imole arch'),('horizon','Horizon · panoramic photo'),('dispatch','Dispatch · broadsheet'),('aperture','Aperture · studio cut')] %}
                     <option value="{{ key }}" {% if settings.og_card_style == key %}selected{% endif %}>{{ name }}</option>
                     {% endfor %}
                 </select>
                 <span class="nr-help">Controls news article share cards (Automatic rotates designs across stories). The homepage always uses the Imole Media House circular crest brand card.</span>
-                <a id="og-style-link" href="{{ url_for('main.og_site_image', style=settings.og_card_style or 'auto', v='4') }}" target="_blank" rel="noopener">
-                    <img id="og-style-proof" src="{{ url_for('main.og_site_image', style=settings.og_card_style or 'auto', v='4') }}"
+                <a id="og-style-link" href="{{ url_for('main.og_site_image', style=settings.og_card_style or 'auto', v='6') }}" target="_blank" rel="noopener">
+                    <img id="og-style-proof" src="{{ url_for('main.og_site_image', style=settings.og_card_style or 'auto', v='6') }}"
                          loading="lazy" width="1200" height="630" alt="Open full-size social card preview"
                          style="width:100%;max-width:600px;height:auto;display:block;margin-top:10px;border:1px solid #ddd">
                 </a>

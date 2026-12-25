@@ -224,7 +224,6 @@
                         <img id="featured-preview-img"
                              src="{{ article.featured_image if article and article.featured_image else '' }}"
                              alt=""
-                             onload="syncFeaturedPreviewFrame(this)"
                              style="position:relative;z-index:1;width:100%;height:100%;object-fit:cover;object-position:center 22%;display:block;">
                         <button type="button" onclick="openFeaturedRedactor()"
                                 style="position:absolute;top:6px;left:6px;z-index:3;background:#0D0E10;color:#fff;border:1px solid rgba(255,255,255,0.28);border-radius:2px;padding:0.24rem 0.55rem;font-size:0.72rem;font-weight:700;cursor:pointer;">
@@ -773,6 +772,7 @@ function setFeaturedImage(url) {
 }
 
 const _existingFeaturedImg = document.getElementById('featured-preview-img');
+_existingFeaturedImg?.addEventListener('load', () => syncFeaturedPreviewFrame(_existingFeaturedImg));
 if (_existingFeaturedImg && _existingFeaturedImg.complete && _existingFeaturedImg.naturalWidth > 0) {
     syncFeaturedPreviewFrame(_existingFeaturedImg);
 }

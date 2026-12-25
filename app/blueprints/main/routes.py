@@ -1612,7 +1612,7 @@ def og_article_image(slug, jpeg=False):
         domain=domain,
         style=style,
         article_id=article.id,
-        is_breaking=bool(article.is_breaking),
+        is_breaking=article.is_active_breaking,
     )
     resp = make_response(card_bytes)
     resp.headers['Content-Type'] = 'image/jpeg' if jpeg else 'image/png'

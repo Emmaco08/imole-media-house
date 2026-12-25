@@ -7,7 +7,7 @@
 {%- set _is_topic = is_topic_page is defined and is_topic_page -%}
 {%- set _parent = parent_category if (parent_category is defined and parent_category) else category -%}
 {%- set _cat_desc = category.description or ('Latest verified ' ~ category.name ~ ' breaking news, analysis, and reporting from ' ~ site_name ~ '.') -%}
-{%- set _cat_og = (site_url ~ url_for('main.og_topic_jpeg', topic_slug=category.slug, v='4')) if _is_topic else (site_url ~ url_for('main.og_category_jpeg', slug=category.slug, v='4')) -%}
+{%- set _cat_og = (site_url ~ url_for('main.og_topic_jpeg', topic_slug=category.slug, v='6')) if _is_topic else (site_url ~ url_for('main.og_category_jpeg', slug=category.slug, v='6')) -%}
 <meta name="description" content="{{ _cat_desc }}">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
 <meta property="og:site_name" content="{{ site_name }}">
@@ -20,7 +20,7 @@
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:locale" content="en_GB">
+<meta property="og:locale" content="{{ 'yo_NG' if _parent.slug == 'yoruba' or ui_t.html_lang == 'yo' else 'en_NG' }}">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ category.name }}{% if not _is_topic %} News{% endif %} | {{ site_name }}">
 <meta name="twitter:description" content="{{ _cat_desc }}">

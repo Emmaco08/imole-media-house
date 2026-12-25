@@ -1,0 +1,331 @@
+/* Full West African Latin coverage, including the tone marks above dotted vowels. */
+@font-face{font-family:ImoleText;src:url(../fonts/Inter-400-ng.woff) format("woff");font-weight:400 500;font-display:swap}
+@font-face{font-family:ImoleText;src:url(../fonts/Inter-700-ng.woff) format("woff");font-weight:600 900;font-display:swap}
+@font-face{font-family:ImoleSerif;src:url(../fonts/NotoSerif-700-ng.woff) format("woff");font-weight:600 900;font-display:swap}
+:root {
+    --im-red:#a5122c;
+    --im-gold:#ffcc45;
+    --im-ink:#221d1b;
+    --im-muted:#625b56;
+    --im-soft:#f7f4ee;
+    --im-card:#fff;
+    --im-line:#e4ded7;
+    --im-night:#24141a;
+    --im-title:ImoleSerif,Georgia,serif;
+    --im-text:ImoleText,Inter,system-ui,sans-serif;
+    --im-stripe:repeating-linear-gradient(120deg,#90142b 0 12px,#e04742 12px 15px,#811128 15px 21px,#ffcc45 21px 26px,#401421 26px 32px,#c81e36 32px 46px);
+    --im-shadow:0 5px 20px #2c101409;
+    scroll-padding-top:136px
+}
+html[data-theme=dark] {
+    --im-red:#ff8693;
+    --im-ink:#faf3eb;
+    --im-muted:#cbc2bc;
+    --im-soft:#211f20;
+    --im-card:#171617;
+    --im-line:#41393a
+}
+body[data-reader-page] {background:var(--im-card);color:var(--im-ink);font-family:var(--im-text)}
+body :is(h1,h2,h3,h4,p,figcaption) {overflow-wrap:anywhere}
+body :is(button,a,input,textarea,select):focus-visible {outline:3px solid #c47f12;outline-offset:3px}
+body[data-reader-page] :is(.ed-page,.bbc-sec-page,.bbc-article,.bbc-article-head,.bbc-article-body,.bbc-header-top) {background:var(--im-card);color:var(--im-ink)}
+#psg-header {border:0;background:var(--im-card);box-shadow:0 2px 8px #19000a09}
+#psg-header::before {background:var(--im-stripe);height:4px}
+#psg-header.is-scrolled {box-shadow:0 4px 18px #2706141f}
+#psg-header .bbc-header-top-inner {max-width:1296px;margin:auto;height:84px;padding-inline:24px}
+#psg-header .bbc-header-left {display:flex;align-items:center;gap:18px}
+#psg-header .imole-logo-crest {width:57px;height:57px}
+#psg-header .imole-logo-primary {font:900 31px/.98 Inter,var(--im-text);letter-spacing:.035em;color:var(--im-ink)}
+#psg-header .imole-logo-sub {font-size:12px!important;letter-spacing:.165em!important;color:var(--im-red)!important}
+#psg-header :is(.bbc-header-left,.bbc-header-right) {color:var(--im-ink)}
+.imole-date {border-inline-start:1px solid var(--im-line);padding-inline-start:18px;font:600 13px/1.6 var(--im-text);color:var(--im-muted)}
+#psg-header .bbc-btn-solid {border-radius:6px;background:var(--im-ink);color:var(--im-card);border:0}
+#psg-header .bbc-btn-solid:hover {background:var(--im-red)}
+#psg-header .bbc-menu-search-btn {width:44px;height:44px;color:inherit}
+#psg-header .bbc-nav-bar,.imole-sections {background:#97142b;border:0;color:white}
+#psg-header .bbc-nav-inner {height:45px;gap:2px}
+#psg-header .bbc-nav-link,.imole-sections a {
+    display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;
+    padding:0 clamp(9px,.97vw,17px);font:700 14px/1.3 var(--im-text);position:relative;color:white!important;
+    text-decoration:none;background:none;border:0;transition:background .18s
+}
+#psg-header .bbc-nav-link::after,.imole-sections a::after {
+    content:"";position:absolute;inset:auto 10px 0;height:3px;background:var(--im-gold)!important;transform:scaleX(0);
+    transition:transform .24s var(--imole-ease);display:block;width:auto
+}
+#psg-header :is(.bbc-nav-link.is-active,.bbc-nav-link:hover,.bbc-nav-link[aria-expanded=true]),.imole-sections [aria-current] {background:#64091e77}
+#psg-header :is(.bbc-nav-link.is-active,.bbc-nav-link:hover)::after,.imole-sections [aria-current]::after {transform:scaleX(1)}
+#psg-header .imole-yo-dot,.imole-sections [lang=yo]::before {content:"";width:6px;height:6px;border-radius:50%;background:var(--im-gold);margin-right:5px;box-shadow:none}
+#psg-header .bbc-nav-divider {background:#ffffff52}
+#psg-header #section-overflow:not([hidden]) {
+    display:block;opacity:1;visibility:visible;transform:none;pointer-events:auto;background:var(--im-card);
+    border:1px solid var(--im-line);border-radius:0 0 10px 10px;padding:6px;max-height:65vh;overflow:auto;box-shadow:0 14px 30px #18000726
+}
+#section-overflow a {color:var(--im-ink);padding:12px 16px}
+#section-overflow a:hover {background:var(--im-soft);color:var(--im-red)}
+.imole-sections {display:none;position:relative;overflow:auto;scrollbar-width:none}
+.imole-sections::-webkit-scrollbar {display:none}
+#psg-mobile-drawer {top:0}
+#psg-mobile-drawer .bbc-drawer-panel {width:min(405px,100vw);background:var(--im-card);padding-top:0;box-shadow:12px 0 48px #21101920}
+#psg-mobile-drawer .drawer-head {display:flex;align-items:center;justify-content:flex-end;height:62px;padding:0 16px;position:relative;background:var(--im-soft);border-top:4px solid var(--im-red)}
+#psg-mobile-drawer .drawer-head a {order:-1;display:flex;margin-right:auto}
+#psg-mobile-drawer #mobile-drawer-close {position:static;display:grid;width:40px;height:40px;background:var(--im-card);color:var(--im-ink);border-radius:50%;border:1px solid var(--im-line)}
+#psg-mobile-drawer .bbc-drawer-search {margin:16px;border-radius:8px;overflow:hidden}
+#psg-mobile-drawer .bbc-drawer-body {padding-bottom:36px}
+#psg-mobile-drawer :is(.bbc-drawer-link,.bbc-drawer-acc-row) {min-height:48px}
+@media(max-width:1119px) {
+    #psg-header .bbc-nav-bar {display:none}
+    .imole-sections {display:flex;height:42px;padding-inline:4px}
+    .imole-sections a {font-size:13px;padding-inline:13px}
+    .imole-date {display:none}
+}
+@media(max-width:767px) {
+    #psg-header .bbc-header-top-inner {height:62px;min-height:62px;padding-inline:12px}
+    #psg-header .imole-logo-crest {width:40px;height:40px}
+    #psg-header .imole-logo-primary {font-size:22px}
+    #psg-header .imole-logo-sub {font-size:8.5px!important}
+    #psg-header .bbc-header-right {gap:2px}
+    #psg-header .imole-logo {gap:7px!important}
+    #psg-header .bbc-menu-search-btn svg {width:36px}
+    #psg-header .bbc-header-right :is(.bbc-theme-toggle,.bbc-mobile-profile-btn) {width:35px;height:42px}
+}
+@media(max-width:359px) {
+    #psg-header .bbc-header-top-inner {padding-inline:7px}
+    #psg-header .imole-logo-crest {width:33px;height:33px}
+    #psg-header .imole-logo-primary {font-size:19px}
+    #psg-header .imole-logo-sub {font-size:7.3px!important}
+}
+
+/* Front page and section leads */
+.ed-page .ed-frontpage {padding-top:26px}
+.ed-page .ed-bbc-grid {gap:24px;align-items:start}
+.ed-page .ed-bbc-grid>* {min-width:0}
+@media(min-width:1080px) {
+    .ed-page .ed-bbc-grid {grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.12fr)}
+    .ed-page .ed-bbc-grid.imole-sparse {grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+}
+@media(min-width:720px) and (max-width:1079px) {
+    .ed-page .ed-bbc-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .ed-page .imole-sparse .ed-wire-rail {grid-column:1/-1}
+}
+.ed-frontpage :is(.ed-lead-media,.ed-bbc-side-media,.ed-mini-thumb,.ed-wire-thumb,.ed-ranked-thumb),
+.ed-page :is(.ed-card-media,.ed-only-media,.ed-spot-row-media),.bbc-sec-page :is(.bbc-cat-hero-media,.bbc-cat-side-thumb,.bbc-cat-card-thumb,.bbc-liverpool-thumb) {
+    border-radius:9px;overflow:hidden;background:var(--im-soft)
+}
+.ed-page .ed-lead-media {position:relative;isolation:isolate}
+.imole-lead-label {
+    position:absolute;top:16px;left:16px;z-index:3;background:#97142b;border-left:4px solid var(--im-gold);
+    color:white;font:700 11px/1.4 var(--im-text);letter-spacing:.1em;padding:7px 11px;text-transform:uppercase
+}
+.ed-page .ed-lead-headline,.bbc-sec-page .bbc-cat-lead-title,.bbc-article .bbc-article-headline {
+    font:700 clamp(30px,2.85vw,43px)/1.17 var(--im-title);letter-spacing:-.035em;color:var(--im-ink);text-wrap:pretty;margin-block:16px 12px
+}
+.ed-page .ed-bbc-side-headline,.bbc-sec-page :is(.bbc-cat-side-title,.bbc-cat-card-title),.ed-page :is(.ed-only-headline,.ed-card-headline,.ed-spot-row-headline) {
+    font:700 clamp(18px,1.46vw,22px)/1.28 var(--im-title);letter-spacing:-.023em;color:var(--im-ink)
+}
+.ed-page :is(.ed-lead-excerpt,.ed-bbc-side-deck,.ed-wire-deck),.bbc-sec-page :is(.bbc-cat-lead-summary,.bbc-cat-card-summary,.bbc-feed-summary,.bbc-cat-side-summary) {
+    font:400 14px/1.55 var(--im-text);color:var(--im-muted)
+}
+.ed-page .ed-lead-excerpt,.bbc-sec-page .bbc-cat-lead-summary {font-size:16px;line-height:1.58}
+.ed-page .ed-meta-line,.ed-page .ed-wire-meta {font:400 12px/1.5 var(--im-text);color:var(--im-muted);gap:8px;flex-wrap:wrap}
+.ed-page .ed-meta-desk {color:var(--im-red);font-weight:700}
+.ed-lead-related .ed-lead-related-title {font:700 16px/1.37 var(--im-text);color:var(--im-ink)}
+.ed-page .ed-bbc-grid .ed-wire-rail {padding:0 18px 4px;background:var(--im-soft);border:1px solid var(--im-line);border-radius:12px}
+.ed-wire-rail .ed-rail-tabs {background:none;border-bottom:1px solid var(--im-line);gap:0}
+.ed-wire-rail .ed-rail-tab {font:700 13px/1.4 var(--im-text);letter-spacing:.01em;text-transform:none;background:none;min-height:50px;color:var(--im-muted)}
+.ed-wire-rail .ed-rail-tab.is-active {color:var(--im-red);border-color:var(--im-red)}
+.ed-wire-rail .ed-rail-tab.is-active::after {background:var(--im-red)}
+.ed-wire-rail .ed-wire-item {padding-block:16px;border-color:var(--im-line)}
+.ed-wire-rail :is(.ed-wire-headline,.ed-ranked-headline) {font:700 16px/1.34 var(--im-text);letter-spacing:-.015em;color:var(--im-ink)}
+.ed-wire-rail .ed-ranked-num {color:var(--im-red)}
+.ed-page .ed-band-title,.ed-page .ed-spotlight .ed-band-title,.bbc-sec-page .bbc-sec-rule-title {
+    font:800 clamp(21px,2vw,28px)/1.22 var(--im-text);text-transform:none;letter-spacing:-.028em
+}
+.ed-page .ed-band-title::before,.bbc-sec-rule-title::before {
+    content:"";display:inline-block;width:6px;height:.82em;margin-right:10px;background:var(--im-red);box-shadow:0 -4px var(--im-gold)
+}
+.ed-page .imole-yoruba-band {position:relative;background:linear-gradient(115deg,#290f1a,#650e25);color:#fff;padding:38px 0 40px;border:0}
+.imole-yoruba-band::before {content:"";position:absolute;inset:0 0 auto;height:6px;background:var(--im-stripe)}
+.imole-yoruba-head .imole-yoruba-title {font:700 clamp(28px,3.4vw,48px)/1.3 var(--im-title);letter-spacing:-.025em;color:white}
+.imole-yoruba-head .imole-yoruba-kicker {background:transparent;color:var(--im-gold);padding:0}
+.imole-yoruba-head .imole-yoruba-sub {color:#f7dfd5;font:400 15px/1.6 var(--im-text)}
+.imole-yoruba-head .imole-yoruba-cta {background:var(--im-gold);color:#230f17;border:0;border-radius:6px}
+.imole-yoruba-grid .imole-yoruba-card {border-radius:10px;background:var(--im-card);color:var(--im-ink);border:0}
+.imole-yoruba-grid .imole-yoruba-card-title {font:700 19px/1.36 var(--im-title);color:inherit}
+.imole-yoruba-grid .imole-yoruba-card-meta {color:var(--im-muted)}
+.ed-page .imole-yoruba-card:hover .imole-yoruba-card-title {color:var(--im-red)}
+#content :is(.ed-page,.bbc-sec-page) .ed-media-placeholder {background:var(--im-soft) url(../images/imole-emblem.webp) center / auto 55% no-repeat}
+@media(max-width:719px) {
+    .ed-page .ed-frontpage {padding-top:14px}
+    .ed-page .ed-bbc-grid {gap:20px}
+    .ed-page .ed-bbc-grid .ed-lead-media,.bbc-sec-page .bbc-cat-hero .bbc-cat-hero-media {width:100%;margin-inline:0}
+    .imole-lead-label {top:12px;left:12px;font-size:10px;padding:6px 9px}
+    .ed-page .ed-lead-headline,.bbc-sec-page .bbc-cat-lead-title {font-size:clamp(25px,6.9vw,31px);margin-block:14px 10px;line-height:1.22}
+    .ed-page .ed-lead-excerpt,.bbc-sec-page .bbc-cat-lead-summary {font-size:15px}
+    .ed-page .ed-lead-related-title {font-size:15px}
+    .ed-page .ed-bbc-side-headline {line-height:1.33}
+    .ed-page .imole-yoruba-head {align-items:start;flex-direction:column;gap:14px}
+    .imole-yoruba-grid .imole-yoruba-card {display:grid;grid-template-columns:31% minmax(0,1fr);align-items:center}
+    .imole-yoruba-grid .imole-yoruba-card-media {aspect-ratio:auto;align-self:stretch;width:100%;min-width:0}
+    .imole-yoruba-card-media img {position:absolute;inset:0}
+    .imole-yoruba-grid .imole-yoruba-card-body {padding:13px;min-width:0}
+    .imole-yoruba-card-meta {flex-wrap:wrap;gap:4px}
+    .imole-yoruba-card-body .imole-lang-pill {display:none}
+    .imole-yoruba-grid .imole-yoruba-card-title {font-size:16px}
+}
+
+/* Desk navigation, search and article typography */
+.bbc-sec-page .section-mast {background:var(--im-soft);border-bottom:1px solid var(--im-line)}
+.section-mast .bbc-sec-title,.category-header .category-title {
+    font:700 clamp(30px,3.4vw,48px)/1.25 var(--im-title);letter-spacing:-.035em;color:var(--im-ink)
+}
+.section-mast .bbc-sec-subnav,.bbc-audio-page .bbc-audio-desks {background:var(--im-card);border-block:1px solid var(--im-line)}
+.section-mast .bbc-sec-subnav-link,.bbc-audio-desks .bbc-audio-desk-link {min-height:42px;display:inline-flex;align-items:center}
+.section-mast .bbc-sec-subnav-link.is-active,.bbc-audio-desks .bbc-audio-desk-link.is-active {color:var(--im-red);border-color:currentColor}
+.bbc-sr-page .bbc-sr-form {border-radius:10px;overflow:hidden;border-color:var(--im-line);background:var(--im-soft)}
+.bbc-sr-page .bbc-sr-form:focus-within {box-shadow:0 0 0 3px var(--im-gold)}
+.bbc-sr-page .bbc-sr-submit {background:#96122a;color:#fff}
+.bbc-sr-page .bbc-sr-thumb,.bbc-liverpool-list .bbc-liverpool-thumb,.audio-ep-card img,.pod-more-thumb {border-radius:8px;overflow:hidden}
+#content :is(.bbc-sr-headline,.bbc-feed-headline,.bbc-liverpool-text h3,.lib-story h3,.bbc-related-card-title,.bbc-inline-rel-title,.pod-more-title) {
+    font:700 clamp(17px,1.46vw,22px)/1.32 var(--im-title);letter-spacing:-.022em;color:var(--im-ink)
+}
+#content :is(.bbc-sr-link,.bbc-liverpool-row,.bbc-related-card,.lib-story,.pod-more-card):hover :is(h2,h3,.pod-more-title) {color:var(--im-red)}
+.imole-path {display:flex;align-items:center;gap:9px;font:700 13px/1.5 var(--im-text);color:var(--im-muted);margin-bottom:14px}
+.imole-path a:last-child {color:var(--im-red)}
+.imole-path a:hover {text-decoration:underline;text-underline-offset:4px}
+.bbc-article .bbc-article-headline {font-size:clamp(29px,4vw,51px);line-height:1.2;text-wrap:pretty;margin-block:10px 14px}
+.bbc-article:lang(yo) .bbc-article-headline,.ed-page :lang(yo) .ed-lead-headline,.bbc-article-body .bbc-h2 {line-height:1.31}
+.bbc-article .bbc-article-standfirst {font:400 clamp(17px,1.5vw,21px)/1.52 var(--im-text);color:var(--im-muted);letter-spacing:-.01em}
+.bbc-article .bbc-article-meta-row {margin-top:20px}
+.bbc-article .bbc-article-byline-wrap {gap:12px}
+.bbc-article :is(.bbc-article-role,.bbc-article-time,.bbc-article-caption) {color:var(--im-muted);font:400 13px/1.6 var(--im-text)}
+.bbc-article .bbc-article-author:hover,.bbc-article .bbc-meta-btn[aria-pressed=true] {color:var(--im-red)}
+.bbc-article .bbc-article-meta-actions {border-color:var(--im-line);gap:4px}
+.bbc-article .bbc-article-meta-actions :is(.bbc-meta-btn,.story-font-btn) {border-radius:7px}
+.bbc-article-body :is(.bbc-p,.bbc-list) {line-height:1.72}
+.bbc-article-body .bbc-p a {text-decoration-color:var(--im-red);text-underline-offset:.2em}
+.bbc-article-body .bbc-highlights {border:1px solid var(--im-line);border-inline-start:4px solid var(--im-red);background:var(--im-soft);border-radius:0 10px 10px 0;padding:18px 21px}
+.bbc-article-body .bbc-highlights-label {color:var(--im-red);font:700 12px/1.5 var(--im-text);letter-spacing:.1em}
+.bbc-article-body .bbc-highlights-lead {font:700 17px/1.5 var(--im-title);color:var(--im-ink)}
+.bbc-article-body .bbc-highlights-list {font:400 16px/1.55 var(--im-text);color:var(--im-ink)}
+.bbc-highlights-list li::marker {color:var(--im-red)}
+.bbc-article-body :is(.bbc-quote,.bbc-pullquote) {border-inline-start:4px solid var(--im-gold);padding:6px 0 6px 22px;margin-block:32px;font-family:var(--im-title);color:var(--im-ink)}
+.story-comments .story-comment-item {border-color:var(--im-line)}
+.story-comments :is(textarea,input),.briefing-page .briefing-fields input,.bbc-sub-body .bbc-sub-inputs input {
+    font:400 16px/1.5 var(--im-text);background:var(--im-card);color:var(--im-ink);border:1px solid var(--im-muted);border-radius:7px
+}
+.bbc-audio-page .bbc-audio-hero,#content .pod-stage {
+    color:white;background:radial-gradient(ellipse at right top,#88182f 0%,transparent 70%),#25131a;border-bottom:4px solid var(--im-gold)
+}
+.bbc-audio-hero .bbc-audio-hero-copy h1,.pod-stage .pod-stage-inner h1 {font-family:var(--im-title);letter-spacing:-.035em;line-height:1.2;color:#fff}
+.bbc-audio-hero .bbc-audio-playall {background:var(--im-gold);color:#24141a;border-radius:8px}
+.bbc-audio-page .audio-ep-card {border-color:var(--im-line)}
+body[data-reader-page] input:is([type=radio],[type=checkbox]) {accent-color:var(--im-red)}
+
+/* Newsroom information, newsletters and member journeys */
+#content :is(.page-prose,.company-page,.briefing-page,.my-library,.bbc-empty-desk) h1 {
+    font:700 clamp(32px,4.4vw,56px)/1.16 var(--im-title);letter-spacing:-.04em;color:var(--im-ink);text-wrap:balance
+}
+#content :is(.page-prose,.company-page,.briefing-page) :is(h2,h3) {font-family:var(--im-title);line-height:1.3;letter-spacing:-.02em}
+#content :is(.page-prose,.company-section) p {line-height:1.72}
+#content :is(.company-section,.briefing-form,.lib-panel) {border-top:2px solid var(--im-red)}
+#content :is(.psg-contact-card,.imole-bureau-card,.lib-identity,.briefing-preview),.bbc-footer .imole-bureau-card {
+    background:var(--im-soft);color:var(--im-ink);border:1px solid var(--im-line);border-left:4px solid var(--im-red);border-radius:8px
+}
+#content :is(.psg-contact-card-label,.imole-bureau-label),.bbc-footer .imole-bureau-label {color:var(--im-red)}
+#content .psg-contact-card:hover {border-color:var(--im-red)}
+.briefing-page .briefing-header {max-width:780px}
+.briefing-page .briefing-header p:first-child {font:700 12px/1.55 var(--im-text);letter-spacing:.09em;color:var(--im-red)}
+.briefing-page .briefing-form {background:var(--im-soft);border-radius:0 0 12px 12px}
+.briefing-page .briefing-topics label {border:1px solid var(--im-line);color:var(--im-ink);background:var(--im-card);border-radius:7px;min-height:45px}
+.briefing-page .briefing-topics label:has(input:checked) {border-color:var(--im-red);color:var(--im-red)}
+#content :is(.briefing-submit,.company-action a,.story-comment-submit,.bbc-empty-desk .bbc-btn-solid),#psg-sub-popup .bbc-auth-primary-btn {
+    border-radius:7px;background:#98142b;color:white;border:0;font-family:var(--im-text)
+}
+#psg-sub-popup .bbc-sub-dialog {border-radius:16px;overflow-x:hidden;border-top:4px solid var(--im-gold)}
+#psg-sub-popup .bbc-sub-heading {font-family:var(--im-title);line-height:1.18;letter-spacing:-.035em}
+.my-library .lib-heading {border-color:var(--im-line)}
+.my-library .lib-avatar {background:#76122a;color:white}
+.my-library .lib-tools {border-color:var(--im-line)}
+#content .bbc-auth-screen {
+    background:radial-gradient(ellipse at 55% -25%,#7d1731,transparent 70%),#200f16;
+    padding:clamp(28px,5vw,72px) 14px;min-height:100dvh
+}
+#content .bbc-auth-screen .bbc-auth-container {padding:0;max-width:500px}
+#content .bbc-auth-container .bbc-auth-panel {
+    background:#1c1519;border-radius:16px;box-shadow:0 18px 70px #16070c66;
+    padding:clamp(25px,4vw,46px) clamp(17px,4vw,36px);border:1px solid #ffffff2b;border-top:4px solid var(--im-gold)
+}
+#content .bbc-auth-panel :is(.bbc-auth-title,legend) {font:700 clamp(22px,3vw,28px)/1.26 var(--im-title);color:white;text-wrap:balance}
+#content .bbc-auth-panel .bbc-auth-form input:not([type=radio],[type=checkbox]) {border-radius:7px;background:#30272c;color:white;border:1px solid #938a8c}
+#content .bbc-auth-panel :is(.bbc-auth-primary-btn,.bbc-auth-primary-btn:hover) {color:#250f18;background:var(--im-gold);border-radius:7px}
+#content .bbc-auth-panel :is(summary,.bbc-link-btn,.bbc-auth-switch a,a.account-help) {color:#ffda80;text-decoration-color:currentColor}
+.bbc-auth-panel .choice-row input {accent-color:var(--im-gold)}
+.bbc-footer {position:relative}
+.bbc-footer::before {content:"";position:absolute;inset:0 0 auto;height:5px;background:var(--im-stripe)}
+.bbc-footer .bbc-footer-nav a:hover,.bbc-footer .bbc-footer-legal a:hover {color:var(--im-red)}
+@media(max-width:600px) {
+    .bbc-article .bbc-article-headline {font-size:clamp(26px,7.2vw,34px);letter-spacing:-.03em}
+    .bbc-article-body .bbc-highlights {padding:14px 16px}
+    .briefing-page .briefing-form {padding:16px}
+    #content .bbc-auth-screen {padding-top:56px}
+    #content .bbc-auth-screen .bbc-auth-container {width:100%}
+}
+
+/* Studio shares the masthead colours but keeps the working area light and quiet. */
+body[data-studio-page] {--studio-accent:#9b132b;--font-sans:var(--im-text);font-family:var(--im-text);background:#f7f5f1}
+.nr-shell :is(.nr-content,.nr-main) {background:#f7f5f1}
+.nr-shell .nr-sidebar {background:linear-gradient(162deg,#3b1421,#1e161a 44%);color:#fff}
+.nr-shell .nr-sidebar-head {border-top:4px solid var(--im-gold);border-bottom:1px solid #ffffff25}
+.nr-sidebar-head .nr-brand-sub,.nr-shell .nr-nav-group {color:#d7bbb7}
+.nr-shell .nr-write-btn {background:var(--im-gold);border:0;color:#291317;border-radius:8px}
+.nr-shell .nr-write-btn:hover {background:#ffde85}
+.nr-shell .nr-nav-link {border-radius:7px;color:#f6f1eb}
+.nr-shell .nr-nav-link:hover {background:#ffffff16;color:#fff}
+.nr-shell .nr-nav-link.is-active {background:#fff6e6;color:#76112b;box-shadow:inset 4px 0 var(--im-gold);font-weight:700}
+.nr-shell .nr-topbar {background:#fff;border-bottom:1px solid #e4ded7;box-shadow:var(--im-shadow)}
+.nr-shell .nr-page-title {font-family:var(--im-text);letter-spacing:-.025em}
+.nr-shell .nr-btn,.nr-shell :is(.nr-input,.nr-select,.nr-textarea) {border-radius:7px}
+.nr-shell .nr-btn--primary,.nr-shell .nr-btn--dark,.nr-shell .nr-btn--primary:hover {
+    background:#97142b;color:#fff;border-color:#97142b
+}
+.nr-shell :is(.nr-btn--primary,.nr-btn--dark):hover {background:#721126}
+.nr-content :is(.nr-card,.nr-desk-panel,.nr-settings-section,.audience-panel,.evening-panel,.delivery-log,.comment-desk) {
+    background:white;border:1px solid #e4ded7;border-radius:12px;box-shadow:var(--im-shadow)
+}
+.nr-content .nr-card-head {border-color:#e4ded7;border-radius:12px 12px 0 0}
+.nr-content .nr-card-title,.nr-content .desk-mast h1 {font-family:var(--im-title);letter-spacing:-.028em;line-height:1.28}
+.nr-shell .nr-table th,.nr-content .nr-settings-section .nr-card-head {background:#fbf9f6;color:#554445}
+.nr-shell .nr-table tbody tr:hover {background:#fffaf1}
+.nr-shell :is(.nr-subtab,.nr-tab).is-active {color:#90142b;border-color:#90142b}
+.nr-content .ed-studio-bar {background:#fff;border-color:#e4ded7}
+.nr-content .ed-workspace {background:#f6f3ee}
+.nr-content .ed-canvas-inner {color:#241d1c;background:white}
+.nr-content .ed-canvas-inner :is(textarea,[contenteditable=true]) {line-height:1.55}
+.nr-content .ed-type-opt.is-active {background:#811329;color:white}
+.nr-shell :is(.nr-input,.nr-select,.nr-textarea):focus-visible {outline:2px solid #97142b!important;outline-offset:1px!important}
+@media(max-width:700px) {
+    .nr-shell .nr-nav-link {min-height:45px}
+    .nr-shell :is(.nr-input,.nr-select,.nr-textarea) {font-size:16px}
+    .nr-content .nr-table td {overflow-wrap:anywhere}
+}
+
+/* Gentle entrances keep the reading line stationary. No hidden initial state. */
+@keyframes imole-in {from {opacity:.35;translate:0 7px} to {opacity:1;translate:0 0}}
+@keyframes imole-wipe {from {clip-path:inset(0 100% 0 0)} to {clip-path:inset(0)}}
+@media(prefers-reduced-motion:no-preference) {
+    .ed-rail-panel.is-active,.imole-path,#section-overflow:not([hidden]),.lib-panel:not([hidden]),.bbc-auth-panel,
+    .bbc-sec-header .bbc-sec-title,.briefing-header h1,.company-page h1,.nr-topbar .nr-page-title {animation:imole-in .32s ease-out}
+    .imole-lead-label {animation:imole-wipe .48s cubic-bezier(.2,.75,.25,1)}
+    .nr-shell .nr-nav-link svg,#psg-header .bbc-theme-toggle svg {transition:rotate .24s,translate .24s}
+    .nr-shell .nr-nav-link:hover svg {translate:2px 0}
+    #psg-header .bbc-theme-toggle:hover svg {rotate:18deg}
+    :is(.bbc-sr-thumb,.bbc-liverpool-thumb,.bbc-cat-hero-media,.ed-lead-media) img {transition:transform .5s cubic-bezier(.21,.8,.27,1)}
+    @media(hover:hover) {
+        :is(.bbc-sr-link,.bbc-liverpool-row,.bbc-cat-hero-media,.ed-lead-media):hover img {transform:scale(1.025)}
+    }
+}
+@media(prefers-reduced-motion:reduce) {
+    html {scroll-behavior:auto!important}
+    .nr-shell *,.imole-sections a::after,#psg-header .bbc-nav-link::after {animation:none!important;transition:none!important}
+}

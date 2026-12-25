@@ -10,7 +10,7 @@
 {%- set _active_topic_slug = active_topic.slug if (active_topic is defined and active_topic) else '' -%}
 <header class="bbc-header" id="psg-header" role="banner">
 
-    <!-- TIER 1: Exact BBC Centered Monochrome Masthead Bar (80px desktop / 54px mobile) -->
+    <!-- Imole masthead -->
     <div class="bbc-header-top">
         <div class="bbc-header-top-inner">
 
@@ -31,6 +31,7 @@
                         <path d="M18 6L6 18M6 6l12 12"/>
                     </svg>
                 </button>
+                <time class="imole-date" data-edition-date></time>
             </div>
 
             <!-- Center Brand: Imole Media House Circular Crest & Wordmark -->
@@ -108,7 +109,14 @@
         </div>
     </div>
 
-    <!-- TIER 2: Centered Single-Line Category Navigation Bar (Desktop 1024px+) -->
+    <nav class="imole-sections" aria-label="{{ 'Àwọn ẹ̀ka' if ui_t.html_lang == 'yo' else 'News sections' }}">
+        <a href="{{ url_for('main.index') }}" {% if request.endpoint == 'main.index' %}aria-current="page"{% endif %}>{{ ui_t.home }}</a>
+        {% for cat in categories %}
+        <a href="{{ url_for('main.category', slug=cat.slug) }}" {% if _active_slug == cat.slug %}aria-current="page"{% endif %}
+           {% if cat.slug == 'yoruba' %}lang="yo"{% endif %}>{{ cat.name }}</a>
+        {% endfor %}
+        {% if enable_audio_briefing %}<a href="{{ url_for('main.audio') }}" {% if request.endpoint == 'main.audio' %}aria-current="page"{% endif %}>{{ ui_t.audio }}</a>{% endif %}
+    </nav>
     <nav class="bbc-nav-bar" aria-label="Primary sections">
         <div class="bbc-nav-inner">
             <a href="{{ url_for('main.index') }}"
@@ -139,11 +147,11 @@
             {% endif %}
             {% if categories|length > 10 %}
             <div class="psg-nav-more">
-                <button type="button" class="bbc-nav-link bbc-nav-more-btn" aria-haspopup="true">
+                <button type="button" class="bbc-nav-link bbc-nav-more-btn" aria-expanded="false" aria-controls="section-overflow">
                     <span>{{ ui_t.more }}</span>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                 </button>
-                <div class="psg-dropdown">
+                <div class="psg-dropdown" id="section-overflow">
                     {% for cat in categories[10:] %}
                     <a href="{{ url_for('main.category', slug=cat.slug) }}" class="{% if _active_slug|lower == cat.slug|lower %}is-active{% endif %}">{{ cat.name }}</a>
                     {% endfor %}
@@ -174,7 +182,7 @@
     {% include 'partials/breaking_banner.html' %}
 </header>
 
-<!-- Left Slide-Out Accordion Menu Drawer (Opens below sticky masthead, 312px desktop / 100vw mobile) -->
+<!-- Menu and search drawer -->
 <div class="bbc-drawer" id="psg-mobile-drawer" aria-hidden="true">
     <div class="bbc-drawer-backdrop" id="mobile-drawer-backdrop"></div>
     <aside class="bbc-drawer-panel" role="dialog" aria-modal="true" aria-label="Menu and search">

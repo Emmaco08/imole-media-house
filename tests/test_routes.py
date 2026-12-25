@@ -1385,21 +1385,22 @@ def test_whatsapp_card(client, monkeypatch):
     assert b'/og/site.jpg' in client.get('/').data
 
 
-def test_homepage_monochrome_logo_og_card(client):
+def test_homepage_imole_logo_og_card(client):
     home_html = client.get('/').get_data(as_text=True)
     assert home_html.count('property="og:image"') == 1
-    assert '/og/site.jpg?v=5' in home_html
+    assert '/og/site.jpg?v=6' in home_html
 
-    response = client.get('/og/site.jpg?v=5')
+    response = client.get('/og/site.jpg?v=6')
     assert response.status_code == 200
     assert response.mimetype == 'image/jpeg'
     assert len(response.data) <= 80_000
     with Image.open(io.BytesIO(response.data)) as im:
         assert im.format == 'JPEG' and im.size == (1200, 630)
-        # Imole Obsidian Ink (#0D0D0D) corners and bright high-contrast central crest
-        assert all(c <= 22 for c in im.getpixel((20, 20)))
-        assert all(c <= 22 for c in im.getpixel((1180, 610)))
-        center = im.crop((320, 120, 880, 500)).convert('RGB')
+        # Crimson studio background, light lettering on the left, candle crest at right.
+        r, g, b = im.getpixel((20, 20))
+        assert r > g + 20 and r > b and max(r, g, b) < 80
+        assert im.crop((45, 160, 610, 370)).convert('L').getextrema()[1] > 235
+        center = im.crop((740, 130, 1110, 500)).convert('RGB')
         extrema = center.getextrema()
         assert extrema[0][1] > 220 and extrema[1][1] > 200
 

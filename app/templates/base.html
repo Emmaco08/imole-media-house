@@ -33,18 +33,18 @@
     <meta property="og:title" content="{{ self.title() | striptags }} | {{ site_name }}">
     <meta property="og:description" content="{{ site_description }}">
     <meta property="og:url" content="{{ canonical }}">
-    <meta property="og:image" content="{{ site_url }}{{ url_for('main.og_site_jpeg',v='5') }}">
-    <meta property="og:image:secure_url" content="{{ site_url }}{{ url_for('main.og_site_jpeg',v='5') }}">
+    <meta property="og:image" content="{{ site_url }}{{ url_for('main.og_site_jpeg',v='6') }}">
+    <meta property="og:image:secure_url" content="{{ site_url }}{{ url_for('main.og_site_jpeg',v='6') }}">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="{{ site_name }}">
-    <meta property="og:locale" content="{{ 'yo_NG' if (ui_t is defined and ui_t.html_lang == 'yo') else 'en_GB' }}">
+    <meta property="og:locale" content="{{ 'yo_NG' if (ui_t is defined and ui_t.html_lang == 'yo') else 'en_NG' }}">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{{ self.title() | striptags }} | {{ site_name }}">
     <meta name="twitter:description" content="{{ site_description }}">
-    <meta name="twitter:image:src" content="{{ site_url }}{{ url_for('main.og_site_jpeg',v='5') }}">
-    <meta name="twitter:image" content="{{ site_url }}{{ url_for('main.og_site_jpeg',v='5') }}">
+    <meta name="twitter:image:src" content="{{ site_url }}{{ url_for('main.og_site_jpeg',v='6') }}">
+    <meta name="twitter:image" content="{{ site_url }}{{ url_for('main.og_site_jpeg',v='6') }}">
     <meta name="twitter:image:alt" content="{{ site_name }}">
     <script type="application/ld+json">
     {
@@ -150,6 +150,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/edition.css', v='imole-v4') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/reader.css', v='12') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-theme.css', v='imole-v4') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-edition.css', v='1') }}">
     <script defer src="{{ url_for('static', filename='js/reader.js', v='4') }}"></script>
 </head>
 <body data-reader-page="{{ request.endpoint.split('.')[-1] if request.blueprint == 'main' else '' }}" id="top" class="antialiased min-h-screen flex flex-col">
@@ -241,7 +242,7 @@
     {% endif %}
 
     <!-- Core Scripts -->
-    <script src="{{ url_for('static', filename='js/main.js', v='reader-3') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js', v='imole-6') }}"></script>
     <script defer src="{{ url_for('static', filename='js/edition.js', v='bbc-v12') }}"></script>
     {% if request.endpoint in ('main.article','main.audio','main.podcast_detail') or (enable_audio_briefing and request.endpoint == 'main.index') %}
     <script defer src="{{ url_for('static', filename='js/player.js', v='studio-16') }}"></script>

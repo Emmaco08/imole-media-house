@@ -306,10 +306,18 @@ class Article(db.Model):
         """Get plain text excerpt from ai_summary or content blocks, stripped of HTML and boilerplate."""
         from app.utils.story_quality import scrub_editorial_paragraph
 
+        def shorten(value):
+            value = value.strip()
+            if len(value) <= length:
+                return value
+            # Keep complete words, including Yoruba combining marks.
+            cut = value[:max(0, length - 1)].rsplit(' ', 1)[0].rstrip('.,;:')
+            return cut + '…'
+
         if self.ai_summary:
             clean_sum = scrub_editorial_paragraph(self.ai_summary)
             if clean_sum:
-                return clean_sum[:length]
+                return shorten(clean_sum)
         from sqlalchemy import inspect as _sa_inspect
         blocks_unloaded = False
         try:
@@ -328,9 +336,7 @@ class Article(db.Model):
             from bleach import clean
             text = clean(text, tags=[], strip=True)
         
-        if len(text) > length:
-            return text[:length].rsplit(' ', 1)[0] + '...'
-        return text.strip() or self.display_subtitle or ''
+        return shorten(text.strip() or self.display_subtitle or '')
     
     def get_word_count(self):
         """Return total editorial word count across title, subtitle, and public content blocks."""

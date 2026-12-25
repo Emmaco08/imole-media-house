@@ -21,7 +21,9 @@ from app.models.user import User
 
 @pytest.fixture()
 def imole_app(tmp_path):
-    app = create_app('testing')
+    # Bind SQLAlchemy to the test database before extensions initialise.
+    with patch.dict('os.environ', DATABASE_URL='sqlite:///:memory:'):
+        app = create_app('testing')
     app.config.update(
         SQLALCHEMY_DATABASE_URI='sqlite:///:memory:',
         UPLOAD_FOLDER=str(tmp_path / 'uploads'),
@@ -141,6 +143,8 @@ def test_yoruba_desk_article_and_homepage_showcase(imole_client):
     assert art_resp.status_code == 200
     art_html = art_resp.get_data(as_text=True)
     assert 'lang="yo"' in art_html
+    assert 'property="og:locale" content="yo_NG"' in art_html
+    assert 'class="imole-sections"' in yo_page
     assert 'Kókó Ìròyìn' in art_html
     assert 'YORÙBÁ' in art_html
 

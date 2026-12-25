@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import math
 import os
 from functools import lru_cache
 from urllib.parse import urlsplit
@@ -22,6 +23,7 @@ OG_STYLES = (
     'horizon',
     'dispatch',
     'aperture',
+    'sunrise',
 )
 _AUTO_ROTATE_STYLES = (
     'tilted-light',
@@ -35,6 +37,7 @@ _AUTO_ROTATE_STYLES = (
     'horizon',
     'dispatch',
     'aperture',
+    'sunrise',
 )
 
 _STATIC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'static'))
@@ -255,17 +258,18 @@ def _wrap_lines(draw: ImageDraw.ImageDraw, text: str, font, max_w: int, max_line
 # Paper, ink, section rule — tuned for Imole Media House (Obsidian, Crimson, Torch Gold, Warm Newsprint).
 PALETTES = {
     'tilted-light': ('#faf6ee', '#141210', '#c8102e'),
-    'cyber-dark': ('#0d0d0d', '#ffffff', '#f4ce14'),
-    'bbc-broadcast': ('#111111', '#ffffff', '#f4ce14'),
+    'cyber-dark': ('#0d0d0d', '#ffffff', '#ffcc45'),
+    'bbc-broadcast': ('#111111', '#ffffff', '#ffcc45'),
     'editorial-split': ('#faf9f6', '#0d0d0d', '#c8102e'),
-    'crimson-breaking': ('#b10f26', '#ffffff', '#f4ce14'),
-    'atlas': ('#131720', '#fefbf4', '#f4ce14'),
-    'horizon': ('#0d0d0d', '#ffffff', '#f4ce14'),
+    'crimson-breaking': ('#b10f26', '#ffffff', '#ffcc45'),
+    'sunrise': ('#640d22', '#fffaf0', '#ffcc45'),
+    'atlas': ('#131720', '#fefbf4', '#ffcc45'),
+    'horizon': ('#0d0d0d', '#ffffff', '#ffcc45'),
     'dispatch': ('#faf9f6', '#141316', '#c8102e'),
-    'aperture': ('#161215', '#fffdf9', '#f4ce14'),
+    'aperture': ('#161215', '#fffdf9', '#ffcc45'),
     'folio': ('#f8eee1', '#1c120b', '#b91c1c'),
-    'signal': ('#f4ce14', '#0d0d0d', '#c8102e'),
-    'glass-spotlight': ('#14110f', '#ffffff', '#f4ce14'),
+    'signal': ('#ffcc45', '#0d0d0d', '#c8102e'),
+    'glass-spotlight': ('#14110f', '#ffffff', '#ffcc45'),
 }
 
 
@@ -275,7 +279,7 @@ def _headline(draw, title, kind, x, width, ink, *, top=150, bottom=506, align_bo
     height = bottom - top
     for size in range(74, 35, -2):
         font = _load_font(kind, size)
-        step = round(size * 1.19)
+        step = round(size * 1.26)
         lines = _wrap_lines(draw, title, font, width, max(1, height // step))
         if not lines:
             return
@@ -337,6 +341,38 @@ def _fit_photo_editorial(photo: Image.Image, target_size: tuple[int, int]) -> Im
     return ImageOps.fit(rgb, (tw, th), method=Image.Resampling.LANCZOS, centering=(0.5, 0.25))
 
 
+def _woven_trim(draw):
+    """The masthead's diagonal crimson, ochre and plum bands."""
+    for x in range(-64, OG_W + 64, 64):
+        for offset, width, color in [(0, 32, '#a5122c'), (32, 9, '#ef5550'),
+                                     (41, 13, '#ffcc45'), (54, 10, '#481121')]:
+            left = x + offset
+            draw.polygon([(left, 0), (left + width, 0), (left + width - 8, 12),
+                          (left - 8, 12)], fill=color)
+
+
+def _crest_panel(img, left, diameter):
+    """Sun rays frame the original candle crest when there is no press photo."""
+    draw = ImageDraw.Draw(img)
+    draw.rectangle((left, 0, OG_W, OG_H), fill='#500f21')
+    cx, cy = (left + OG_W) // 2, OG_H // 2
+    radius = diameter // 2
+    for n in range(60):
+        angle = math.tau * n / 60
+        dx, dy = math.cos(angle), math.sin(angle)
+        length = min((cx - left - 2) / max(abs(dx), .01), OG_H)
+        draw.line((cx, cy, cx + dx * length, cy + dy * length), fill='#791731', width=4)
+        start = radius + 19
+        end = start + (42 if n % 3 == 0 else 19)
+        draw.line((cx + dx * start, cy + dy * start, cx + dx * end, cy + dy * end),
+                  fill='#ffc955', width=3)
+    r = radius + 7
+    draw.ellipse((cx-r, cy-r, cx+r, cy+r), fill='#fffaf0', outline='#ffcc45', width=4)
+    emblem = _load_imole_emblem(diameter)
+    if emblem is not None:
+        img.paste(emblem, (cx-radius, cy-radius), emblem)
+
+
 def render_article_og_card(
     *,
     title: str,
@@ -389,6 +425,7 @@ def render_article_og_card(
             width = 680
     elif photo:
         frames = {
+            'sunrise': (649, 61, 505, 569, 46, 552),
             'folio': (700, 48, 452, 534, 54, 596),
             'atlas': (653, 0, 547, 630, 50, 553),
             'tilted-light': (662, 32, 506, 566, 48, 566),
@@ -399,7 +436,14 @@ def render_article_og_card(
         }
         px, py, pw, ph, x, width = frames.get(chosen, (672, 0, 528, 630, 48, 576))
         fitted = _fit_photo_editorial(photo, (pw, ph))
-        if chosen == 'aperture':
+        if chosen == 'sunrise':
+            mask = Image.new('L', fitted.size, 0)
+            arch = ImageDraw.Draw(mask)
+            arch.ellipse((0, 0, pw-1, pw-1), fill=255)
+            arch.rectangle((0, pw//2, pw, ph), fill=255)
+            ImageDraw.Draw(img).arc((px-9, py-9, px+pw+8, py+pw+8), 180, 360, fill=accent, width=4)
+            img.paste(fitted, (px, py), mask)
+        elif chosen == 'aperture':
             mask = Image.new('L', fitted.size, 255)
             ImageDraw.Draw(mask).polygon([(0, 0), (82, 0), (0, ph)], fill=0)
             img.paste(fitted, (px, py), mask)
@@ -413,16 +457,18 @@ def render_article_og_card(
         elif chosen == 'folio':
             pen.rectangle((px - 7, py - 7, px + pw + 6, py + ph + 6), outline=accent, width=2)
 
-    draw = ImageDraw.Draw(img)
-    # Broadcast top accent bar (Crimson + Gold)
-    draw.rectangle((0, 0, OG_W, 6), fill='#C8102E')
-    draw.rectangle((0, 6, OG_W // 3, 9), fill='#F4CE14')
+    else:
+        width = 635
+        _crest_panel(img, 734, 300)
 
+    draw = ImageDraw.Draw(img)
+    _woven_trim(draw)
     label = 'BREAKING NEWS' if is_breaking else (category_name or 'News').upper()
     small = _load_font('sans_bold', 22)
-    face = 'serif_bold' if chosen in ('editorial-split', 'tilted-light', 'bbc-broadcast', 'folio', 'atlas', 'dispatch') else 'sans_extrabold'
+    face = 'serif_bold' if chosen in ('sunrise', 'editorial-split', 'tilted-light', 'bbc-broadcast', 'folio', 'atlas', 'dispatch') else 'sans_extrabold'
 
     if chosen == 'horizon' and photo:
+        draw.rounded_rectangle((39, 35, 303, 107), radius=9, fill='#251019')
         mark_w = _draw_imole_mark(img, 52, 46, height=50, ink='#ffffff', accent='#F4CE14')
         label_trim = (_wrap_lines(draw, label, small, max(120, width - mark_w - 60), 1) or ['NEWS'])[0]
         pill_x1 = 52 + mark_w + 18
@@ -432,8 +478,10 @@ def render_article_og_card(
         _headline(draw, title, face, x, width, ink, top=228, bottom=545, align_bottom=True)
     else:
         mark_w = _draw_imole_mark(img, x, 46, height=50, ink=ink, accent=accent)
-        label_x = x + mark_w + 18
-        avail_label_w = max(100, width - mark_w - 22)
+        divider = x + mark_w + 17
+        draw.line((divider, 53, divider, 89), fill=accent, width=3)
+        label_x = divider + 17
+        avail_label_w = max(100, width - mark_w - 36)
         label_trim = (_wrap_lines(draw, label, small, avail_label_w, 1) or ['NEWS'])[0]
         draw.text((label_x, 71), label_trim, font=small, fill=accent, anchor='lm')
         draw.rectangle((x, 118, x + width, 123), fill=accent)
@@ -461,71 +509,33 @@ def render_site_logo_og_card(
     site_name: str = 'Imole Media House',
     jpeg: bool = False,
 ) -> bytes:
-    """Render an authoritative 1200x630 Imole Media House brand OpenGraph card with the circular emblem."""
-    img = Image.new('RGB', (OG_W, OG_H), (13, 13, 13))
-
-    # Subtle crimson + torch-gold ambient studio halo behind emblem
-    glow = Image.new('RGBA', (OG_W, OG_H), (0, 0, 0, 0))
-    gdraw = ImageDraw.Draw(glow)
-    cx, cy = OG_W // 2, 232
-    gdraw.ellipse((cx - 210, cy - 210, cx + 210, cy + 210), fill=(200, 16, 46, 54))
-    gdraw.ellipse((cx - 140, cy - 140, cx + 140, cy + 140), fill=(244, 206, 20, 40))
-    glow = glow.filter(ImageFilter.GaussianBlur(radius=62))
-    img = Image.alpha_composite(img.convert('RGBA'), glow).convert('RGB')
-
+    """Imole broadcast cover, with the same woven trim as the web edition."""
+    img = Image.new('RGB', (OG_W, OG_H), '#32101b')
+    _crest_panel(img, 650, 390)
     draw = ImageDraw.Draw(img)
-    # Top & bottom broadcast hairline bars
-    draw.rectangle((0, 0, OG_W, 8), fill='#C8102E')
-    draw.rectangle((0, 8, OG_W, 12), fill='#F4CE14')
-    draw.rectangle((0, OG_H - 8, OG_W, OG_H), fill='#C8102E')
-
-    emblem_size = 256
-    emblem = _load_imole_emblem(emblem_size)
-    emblem_y = 92
-    if emblem is not None:
-        img.paste(emblem, ((OG_W - emblem_size) // 2, emblem_y), emblem)
-
-    cleaned = ' '.join((site_name or 'Imole Media House').strip().split()).upper()
-    name_font = _load_font('sans_extrabold', 46 if len(cleaned) <= 22 else 36)
-    nbb = draw.textbbox((0, 0), cleaned, font=name_font)
-    nw = nbb[2] - nbb[0]
-    name_y = emblem_y + emblem_size + 32
-    draw.text(((OG_W - nw) / 2 - nbb[0], name_y - nbb[1]), cleaned, font=name_font, fill='#FFFFFF')
-
-    # Crimson & Gold subtitle pill
-    sub_text = 'ÌRÒYÌN AKÉKÀKÁ   ·   NEWS · RADIO · TV'
-    sub_font = _load_font('sans_bold', 22)
-    sbb = draw.textbbox((0, 0), sub_text, font=sub_font)
-    sw, sh = sbb[2] - sbb[0], sbb[3] - sbb[1]
-    pill_pad_x, pill_pad_y = 26, 10
-    pill_w = sw + pill_pad_x * 2
-    pill_h = sh + pill_pad_y * 2
-    pill_x = (OG_W - pill_w) // 2
-    pill_y = name_y + (nbb[3] - nbb[1]) + 22
-    draw.rounded_rectangle(
-        (pill_x, pill_y, pill_x + pill_w, pill_y + pill_h),
-        radius=4,
-        fill='#C8102E',
-        outline='#F4CE14',
-        width=2,
-    )
-    draw.text(
-        (pill_x + pill_pad_x - sbb[0], pill_y + pill_pad_y - sbb[1]),
-        sub_text,
-        font=sub_font,
-        fill='#F4CE14',
-    )
-
-    # Bottom domain strip
-    dom_text = 'IMOLEMEDIAHOUSE.COM.NG  ·  NIGERIA, YORÙBÁ & WORLD'
-    dom_font = _load_font('sans_semibold', 17)
-    dbb = draw.textbbox((0, 0), dom_text, font=dom_font)
-    dw = dbb[2] - dbb[0]
-    draw.text(((OG_W - dw) / 2 - dbb[0], OG_H - 46 - dbb[1]), dom_text, font=dom_font, fill='#B5B5B5')
+    _woven_trim(draw)
+    gold = '#ffcc45'
+    draw.text((58, 85), 'NEWS    /    RADIO    /    TV', font=_load_font('sans_bold', 25),
+              fill=gold, anchor='lm')
+    name = ' '.join((site_name or 'Imole Media House').split()).upper()
+    if name == 'IMOLE MEDIA HOUSE':
+        draw.text((48, 165), 'IMOLE', font=_load_font('sans_extrabold', 164), fill='white', anchor='lt')
+        draw.text((56, 309), 'MEDIA HOUSE', font=_load_font('sans_extrabold', 73), fill=gold, anchor='lt')
+    else:
+        _headline(draw, name, 'sans_extrabold', 58, 536, '#ffffff', top=130, bottom=390)
+    draw.text((58, 445), 'Ìròyìn Akékàká', font=_load_font('serif_bold', 47), fill='white', anchor='lm')
+    draw.line((58, 519, 583, 519), fill='#ab6068', width=2)
+    draw.text((58, 560), 'imolemediahouse.com.ng', font=_load_font('sans_semibold', 28),
+              fill='#ffeedb', anchor='lm')
 
     buf = io.BytesIO()
     if jpeg:
-        img.save(buf, format='JPEG', quality=84, optimize=True)
+        for quality in (80, 74, 68, 62, 56, 50, 44):
+            buf.seek(0)
+            buf.truncate()
+            img.save(buf, format='JPEG', quality=quality, optimize=True)
+            if buf.tell() <= 80_000:
+                break
     else:
         img.save(buf, format='PNG', optimize=True)
     return buf.getvalue()

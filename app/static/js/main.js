@@ -9,6 +9,38 @@
 document.addEventListener('DOMContentLoaded', function () {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    const date = document.querySelector('[data-edition-date]');
+    if (date) {
+        const now = new Date();
+        const zone = {timeZone:'Africa/Lagos'};
+        date.dateTime = now.toISOString();
+        date.textContent = new Intl.DateTimeFormat(document.documentElement.lang === 'yo' ? 'yo-NG' : 'en-NG',
+            {...zone, weekday:'short', day:'numeric', month:'short', year:'numeric'}).format(now);
+    }
+    const strip = document.querySelector('.imole-sections');
+    const selected = strip?.querySelector('[aria-current]');
+    if (selected) {
+        const center = () => { strip.scrollLeft = selected.offsetLeft - (strip.clientWidth - selected.offsetWidth) / 2; };
+        document.fonts.ready.then(center);
+        window.addEventListener('resize', center);
+    }
+    const more = document.querySelector('.psg-nav-more');
+    if (more) {
+        const button = more.querySelector('button');
+        const panel = more.querySelector('.psg-dropdown');
+        function open(value) {
+            button.setAttribute('aria-expanded', String(value));
+            panel.hidden = !value;
+        }
+        open(false);
+        button.addEventListener('click', () => open(panel.hidden));
+        more.addEventListener('keydown', e => {
+            if (e.key === 'Escape') { open(false); button.focus(); }
+        });
+        document.addEventListener('click', e => { if (!more.contains(e.target)) open(false); });
+        more.addEventListener('focusout', e => { if (!more.contains(e.relatedTarget)) open(false); });
+    }
+
     /* ---------- 1. Sticky Header Elevation + Floating Back-to-Top ---------- */
     const siteHeader = document.getElementById('psg-header');
     const scrollTopBtn = document.getElementById('psg-scroll-top');

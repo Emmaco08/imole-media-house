@@ -8,53 +8,17 @@
 
 <div class="ed-page">
 
-    <!-- ==================== EXACT BBC 1:2:1 THREE-COLUMN FRONT PAGE HERO ==================== -->
+    <!-- Top stories -->
     {% if lead %}
     <section class="ed-frontpage" aria-label="Top stories">
         <div class="psg-container ed-frontpage-container">
-            <div class="ed-bbc-grid">
+            <div class="ed-bbc-grid{% if not left_stories %} imole-sparse{% endif %}">
 
-                <!-- LEFT COLUMN (25%): 2 Stacked Visual BBC Secondary Cards -->
-                {% if left_stories %}
-                <div class="ed-bbc-left" data-reveal>
-                    {% for story in left_stories %}
-                    <article class="ed-bbc-side-story">
-                        <a href="{{ url_for('main.article', slug=story.slug) }}" class="ed-bbc-side-link">
-                            <div class="ed-bbc-side-media">
-                                {% if story.featured_image %}
-                                <img src="{{ story.featured_image }}" data-psg-cover="{{ story.featured_image|cover_image_badge }}" alt="{{ story.featured_image_alt or story.title }}" loading="eager">
-                                {% else %}
-                                <div class="ed-media-placeholder"></div>
-                                {% endif %}
-                                {% if story.has_video %}
-                                <span class="bbc-video-pill" aria-label="Contains video"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg> Video</span>
-                                {% endif %}
-                            </div>
-                            <div class="ed-bbc-side-body">
-                                {% if story.is_active_breaking %}
-                                <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
-                                {% endif %}
-                                <h2 class="ed-bbc-side-headline">{{ story.title }}</h2>
-                                <p class="ed-bbc-side-deck">{{ story.get_excerpt(115) | safe }}</p>
-                                <div class="ed-meta-line">
-                                    <span>{{ story.published_at|timeago }}</span>
-                                    {% if story.category %}
-                                    <span class="ed-meta-sep">|</span>
-                                    <span class="ed-meta-desk">{{ story.category.name }}</span>
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </a>
-                    </article>
-                    {% endfor %}
-                </div>
-                {% endif %}
-
-                <!-- CENTER COLUMN (50%): Commanding BBC Lead Story + Related Headlines -->
                 <div class="ed-bbc-center">
-                    <article class="ed-lead">
+                    <article class="ed-lead" lang="{{ lead.language or 'en' }}">
                         <a href="{{ url_for('main.article', slug=lead.slug) }}" class="ed-lead-link">
                             <div class="ed-lead-media">
+                                <span class="imole-lead-label">{{ 'Ìròyìn pàtàkì' if ui_t.html_lang == 'yo' else 'Top story' }}</span>
                                 {% if lead.featured_image %}
                                 <img src="{{ lead.featured_image }}" data-psg-cover="{{ lead.featured_image|cover_image_badge }}"
                                      alt="{{ lead.featured_image_alt or lead.title }}"
@@ -106,13 +70,47 @@
                     </article>
                 </div>
 
-                <!-- RIGHT COLUMN (25%): BBC Headlines & Most Read Tabs — Every Story With Thumbnail -->
+                {% if left_stories %}
+                <div class="ed-bbc-left" data-reveal>
+                    {% for story in left_stories %}
+                    <article class="ed-bbc-side-story" lang="{{ story.language or 'en' }}">
+                        <a href="{{ url_for('main.article', slug=story.slug) }}" class="ed-bbc-side-link">
+                            <div class="ed-bbc-side-media">
+                                {% if story.featured_image %}
+                                <img src="{{ story.featured_image }}" data-psg-cover="{{ story.featured_image|cover_image_badge }}" alt="{{ story.featured_image_alt or story.title }}" loading="eager">
+                                {% else %}
+                                <div class="ed-media-placeholder"></div>
+                                {% endif %}
+                                {% if story.has_video %}
+                                <span class="bbc-video-pill" aria-label="Contains video"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg> Video</span>
+                                {% endif %}
+                            </div>
+                            <div class="ed-bbc-side-body">
+                                {% if story.is_active_breaking %}
+                                <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+                                {% endif %}
+                                <h2 class="ed-bbc-side-headline">{{ story.title }}</h2>
+                                <p class="ed-bbc-side-deck">{{ story.get_excerpt(115) | safe }}</p>
+                                <div class="ed-meta-line">
+                                    <span>{{ story.published_at|timeago }}</span>
+                                    {% if story.category %}
+                                    <span class="ed-meta-sep">|</span>
+                                    <span class="ed-meta-desk">{{ story.category.name }}</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </a>
+                    </article>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
                 <aside class="ed-wire-rail" aria-label="Latest headlines and Most Read" data-reveal>
-                    <div class="ed-rail-tabs" role="tablist">
+                    <div class="ed-rail-tabs" role="tablist" aria-label="Headlines">
                         <button type="button" class="ed-rail-tab is-active" role="tab" aria-selected="true" aria-controls="rail-latest" data-rail-tab="rail-latest">
                             {{ ui_t.latest }}
                         </button>
-                        <button type="button" class="ed-rail-tab" role="tab" aria-selected="false" aria-controls="rail-most-read" data-rail-tab="rail-most-read">
+                        <button type="button" class="ed-rail-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="rail-most-read" data-rail-tab="rail-most-read">
                             {{ ui_t.most_read }}
                         </button>
                     </div>
@@ -126,7 +124,7 @@
                                         {% if story.is_active_breaking %}
                                         <span class="bbc-breaking-badge bbc-breaking-badge--xs">{{ ui_t.breaking }}</span>
                                         {% endif %}
-                                        <h3 class="ed-wire-headline">{{ story.title }}</h3>
+                                        <h3 lang="{{ story.language or 'en' }}" class="ed-wire-headline">{{ story.title }}</h3>
                                         {% if loop.index <= 2 %}
                                         <p class="ed-wire-deck">{{ story.get_excerpt(88) | safe }}</p>
                                         {% endif %}
@@ -161,7 +159,7 @@
                                         {% if story.is_active_breaking %}
                                         <span class="bbc-breaking-badge bbc-breaking-badge--xs">{{ ui_t.breaking }}</span>
                                         {% endif %}
-                                        <h3 class="ed-wire-headline">{{ story.title }}</h3>
+                                        <h3 lang="{{ story.language or 'en' }}" class="ed-wire-headline">{{ story.title }}</h3>
                                         <div class="ed-wire-meta">
                                             {% if story.category %}
                                             <span class="ed-meta-desk">{{ story.category.name }}</span>
@@ -218,7 +216,7 @@
                         <span>ÌRÒYÌN AKÉKÀKÁ &middot; IMOLE TV YORÙBÁ</span>
                     </div>
                     <h2 class="imole-yoruba-title">Ìròyìn ní Èdè Yorùbá</h2>
-                    <p class="imole-yoruba-sub">Ìròyìn tuntun láti Ogbomoso, Ìbàdàn, Èjìgbò, Nàìjíríà àti àgbáyé.</p>
+                    <p class="imole-yoruba-sub">Ìròyìn tuntun láti Ògbómọ̀ṣọ́, Ìbàdàn, Èjìgbò, Nàìjíríà àti àgbáyé.</p>
                 </div>
                 <a href="{{ url_for('main.category', slug='yoruba') }}" class="imole-yoruba-cta">
                     <span>Ka gbogbo Ìròyìn Yorùbá</span>
@@ -690,11 +688,21 @@
 (function () {
     const tabs = document.querySelectorAll('[data-rail-tab]');
     if (!tabs.length) return;
-    tabs.forEach((tab) => {
+    tabs.forEach((tab, index) => {
+        tab.tabIndex = index ? -1 : 0;
+        tab.addEventListener('keydown', event => {
+            const next = {ArrowLeft:index - 1, ArrowRight:index + 1, Home:0, End:tabs.length - 1}[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            const target = tabs[(next + tabs.length) % tabs.length];
+            target.click();
+            target.focus();
+        });
         tab.addEventListener('click', () => {
             const targetId = tab.getAttribute('data-rail-tab');
             tabs.forEach((t) => {
                 const active = t === tab;
+                t.tabIndex = active ? 0 : -1;
                 t.classList.toggle('is-active', active);
                 t.setAttribute('aria-selected', active ? 'true' : 'false');
             });

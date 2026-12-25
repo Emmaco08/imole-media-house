@@ -2,7 +2,7 @@
 {% block title %}{{ author.name }}{% endblock %}
 {% block seo %}
 {%- set _auth_desc = author.bio or ('Read reporting and analysis by ' ~ author.name ~ ', ' ~ author.get_role_display() ~ ' at ' ~ site_name ~ '.') -%}
-{%- set _auth_img = author.avatar if author.avatar and author.avatar.startswith(('http://', 'https://')) else (site_url ~ author.avatar if author.avatar else (site_url ~ url_for('main.og_site_jpeg', v='5'))) -%}
+{%- set _auth_img = author.avatar if author.avatar and author.avatar.startswith(('http://', 'https://')) else (site_url ~ author.avatar if author.avatar else (site_url ~ url_for('main.og_site_jpeg', v='6'))) -%}
 <meta name="description" content="{{ _auth_desc[:160] }}">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
 <meta property="og:site_name" content="{{ site_name }}">
