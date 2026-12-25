@@ -2,13 +2,16 @@
 // Conservative by design: fires ZERO extra requests on initial load (bots/bounces cost nothing),
 // then pre-fetches lightweight ?partial=1 JSON (~4 KB, CDN-cached) 750px before the reader reaches
 // the bottom once scrolling starts so pagination feels completely continuous and invisible.
+const _imoleInfiniteBound = new WeakSet();
+const _imoleClearBound = new WeakSet();
+
 function initSeamlessInfiniteScroll() {
     const sentinels = document.querySelectorAll('[data-infinite-sentinel]');
     if (!sentinels.length) return;
 
     sentinels.forEach((sentinel) => {
-        if (sentinel.dataset.infiniteBound === '1') return;
-        sentinel.dataset.infiniteBound = '1';
+        if (_imoleInfiniteBound.has(sentinel)) return;
+        _imoleInfiniteBound.add(sentinel);
         const targetSel = sentinel.getAttribute('data-feed-target');
         const feed = targetSel ? document.querySelector(targetSel) : null;
         if (!feed) return;
@@ -164,18 +167,21 @@ document.addEventListener('keydown', event => {
 function mountReadingViewButton() {
     const story = document.getElementById('story-body');
     const actions = document.querySelector('.bbc-article-meta-actions');
-    if (!story || !actions || actions.querySelector('.reading-view')) return;
-    const focus = document.createElement('button');
-    focus.type = 'button';
-    focus.className = 'reading-view';
-    focus.title = 'Reading view';
-    focus.setAttribute('aria-label', focus.title);
-    focus.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>';
+    if (!story || !actions) return;
+    let focus = actions.querySelector('.reading-view');
+    if (!focus) {
+        focus = document.createElement('button');
+        focus.type = 'button';
+        focus.className = 'reading-view';
+        focus.title = 'Reading view';
+        focus.setAttribute('aria-label', focus.title);
+        focus.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>';
+        actions.append(focus);
+    }
     focus.ariaPressed = String(document.body.classList.contains('reading'));
     focus.onclick = () => {
         focus.ariaPressed = String(document.body.classList.toggle('reading'));
     };
-    actions.append(focus);
 }
 mountReadingViewButton();
 
@@ -255,8 +261,8 @@ mountReadingViewButton();
 function initBbcSearchClear() {
     const input = document.getElementById('bbc-sr-input');
     const clearBtn = document.getElementById('bbc-sr-clear');
-    if (!input || !clearBtn || clearBtn.dataset.clearBound === '1') return;
-    clearBtn.dataset.clearBound = '1';
+    if (!input || !clearBtn || _imoleClearBound.has(clearBtn)) return;
+    _imoleClearBound.add(clearBtn);
 
     function sync() {
         clearBtn.hidden = input.value.trim().length === 0;

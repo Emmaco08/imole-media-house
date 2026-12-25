@@ -441,28 +441,39 @@ html[data-theme="dark"] .imole-lang-switch--drawer,
   text-align: center;
 }
 
-/* 3. Article Details Reading Language Switcher (Compact Inline Above Share / Save / Like Actions) */
-.bbc-article-meta-right {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.55rem;
+/* 3. Article Details Reading Language Switcher (Compact Full-Width Row Directly Above Share / Save / Like Actions) */
+.bbc-article .bbc-article-meta-row {
+  display: block;
+  margin: 18px 0 18px;
 }
 
-.imole-article-langbar {
-  display: inline-flex;
+.bbc-article .bbc-article-meta-right {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  margin-top: 14px;
+  gap: 0;
+}
+
+.bbc-article .imole-article-langbar {
+  display: flex;
   flex-direction: row;
   align-items: center;
+  justify-content: flex-start;
   flex-wrap: nowrap;
-  gap: 8px;
+  gap: 10px;
+  width: 100%;
   margin: 0;
+  padding: 9px 0;
+  border-top: 1px solid var(--im-line, var(--bbc-border, #e4ded7));
 }
 
 .imole-article-lang-label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 0.64rem;
+  gap: 5px;
+  font-size: 0.66rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -485,15 +496,41 @@ html[data-theme="dark"] .imole-lang-switch--drawer,
 
 .imole-lang-switch--article a {
   min-height: 28px;
-  padding: 0 0.62rem;
-  font-size: 0.67rem;
+  padding: 0 0.68rem;
+  font-size: 0.7rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   text-transform: none;
 }
 
 .imole-lang-switch--article a.is-active {
   box-shadow: inset 0 -2px 0 #ffcc45;
+}
+
+.bbc-article .bbc-article-meta-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  margin-top: 0 !important;
+  padding: 5px 0;
+  gap: 6px;
+  border-top: 1px solid var(--im-line, var(--bbc-border, #e4ded7));
+  border-bottom: 1px solid var(--im-line, var(--bbc-border, #e4ded7));
+}
+
+.bbc-article .bbc-article-meta-actions .story-font-controls {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+html[data-theme="dark"] .bbc-article .imole-article-langbar,
+[data-theme="dark"] .bbc-article .imole-article-langbar,
+html[data-theme="dark"] .bbc-article .bbc-article-meta-actions,
+[data-theme="dark"] .bbc-article .bbc-article-meta-actions {
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 #content {
@@ -512,16 +549,13 @@ html[data-theme="dark"] .imole-lang-switch--drawer,
 }
 
 @media (max-width: 767px) {
-  .bbc-article-meta-right {
-    align-items: flex-start;
-    width: 100%;
+  .bbc-article .bbc-article-meta-right {
+    margin-top: 12px;
   }
 
-  .imole-article-langbar {
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: nowrap;
-    gap: 7px;
+  .bbc-article .imole-article-langbar {
+    padding: 8px 0;
+    gap: 8px;
   }
 
   .imole-lang-switch--article {
@@ -530,8 +564,13 @@ html[data-theme="dark"] .imole-lang-switch--drawer,
 
   .imole-lang-switch--article a {
     min-height: 28px;
-    padding: 0 0.58rem;
-    font-size: 0.67rem;
+    padding: 0 0.62rem;
+    font-size: 0.68rem;
+  }
+
+  .bbc-article .bbc-article-meta-actions {
+    gap: 2px;
+    padding: 4px 0;
   }
 }
 

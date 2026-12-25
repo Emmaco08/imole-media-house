@@ -4,10 +4,18 @@
     const RATES = [1, 1.25, 1.5, 1.75, 2, 0.85];
     const BAR_COUNT = 96;
     const RATE_STORAGE_KEY = 'psg_audio_rate';
-    const IS_YO_PAGE = (document.documentElement.lang || '').toLowerCase() === 'yo';
-    const LBL_LISTEN = IS_YO_PAGE ? 'Gbọ́' : 'Listen';
-    const LBL_PAUSE = IS_YO_PAGE ? 'Dádúró' : 'Pause';
-    const LBL_LOADING = IS_YO_PAGE ? 'Ń gbé e wọlé…' : 'Loading…';
+    const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+    const mountedVoiceNodes = new WeakSet();
+    const mountedDirectNodes = new WeakSet();
+    const mountedVideoNodes = new WeakSet();
+    function getLabels() {
+        const yo = (document.documentElement.lang || '').toLowerCase() === 'yo';
+        return {
+            listen: yo ? 'Gbọ́' : 'Listen',
+            pause: yo ? 'Dádúró' : 'Pause',
+            loading: yo ? 'Ń gbé e wọlé…' : 'Loading…',
+        };
+    }
     const audioCache = new Map();
     const inflight = new Map();
     const introCache = new Map();
@@ -244,8 +252,8 @@
     }
 
     function mountVoice(root) {
-        if (!root || root.dataset.voiceMounted === '1') return;
-        root.dataset.voiceMounted = '1';
+        if (!root || mountedVoiceNodes.has(root)) return;
+        mountedVoiceNodes.add(root);
         const supportsRoundup = root.dataset.roundup === '1';
         const deskSlug = (root.dataset.desk || '').trim();
         let audioLang = normLang(root.dataset.lang);
@@ -289,6 +297,35 @@
 
         const audio = new Audio();
         audio.preload = 'auto';
+        let audioUnlocked = false;
+
+        function unlockAudioForGesture() {
+            if (audioUnlocked) return;
+            audioUnlocked = true;
+            try {
+                if (!audio.getAttribute('src')) {
+                    audio.muted = true;
+                    audio.src = SILENT_WAV;
+                    const p = audio.play();
+                    if (p && typeof p.then === 'function') {
+                        p.then(() => {
+                            if (audio.src === SILENT_WAV) {
+                                audio.pause();
+                                audio.muted = false;
+                            }
+                        }).catch(() => {
+                            audio.muted = false;
+                            audioUnlocked = false;
+                        });
+                    } else {
+                        audio.muted = false;
+                    }
+                }
+            } catch {
+                audio.muted = false;
+                audioUnlocked = false;
+            }
+        }
 
         let playingRoundup = supportsRoundup;
         let activeOriginal = null;
@@ -313,6 +350,7 @@
         let isSeeking = false;
         let preloadedIdx = -1;
 
+        barsWrap.innerHTML = '';
         const barElements = Array.from({length: BAR_COUNT}, () => {
             const bar = document.createElement('i');
             barsWrap.appendChild(bar);
@@ -472,7 +510,7 @@
             card.querySelector('.audio-ep-time').textContent = item.published_ago;
             card.querySelector('.audio-ep-dur-pill').hidden = true;
             card.querySelector('.audio-ep-progress-fill').style.width = '0%';
-            card.querySelector('.ep-btn-label').textContent = LBL_LISTEN;
+            card.querySelector('.ep-btn-label').textContent = getLabels().listen;
             const cover = card.querySelector('.audio-ep-thumb');
             cover.querySelector('img, .audio-ep-thumb-fallback')?.remove();
             if (item.image) {
@@ -653,6 +691,7 @@
             const daily = document.getElementById('audio-play-all-btn');
             if (daily) daily.hidden = playingRoundup && !activeOriginal;
 
+            const labels = getLabels();
             trackButtons.forEach(btn => {
                 const idx = Number(btn.dataset.track);
                 const isActiveAi = !activeOriginal && !playingRoundup && idx === currentIdx;
@@ -664,7 +703,7 @@
                 card.classList.toggle('is-playing', isThisPlaying);
                 if (!isActiveAi) card.querySelector('.audio-ep-progress-fill').style.width = '0%';
                 const lbl = btn.querySelector('.ep-btn-label');
-                if (lbl) lbl.textContent = isThisLoading ? LBL_LOADING : isThisPlaying ? LBL_PAUSE : LBL_LISTEN;
+                if (lbl) lbl.textContent = isThisLoading ? labels.loading : isThisPlaying ? labels.pause : labels.listen;
             });
 
             origButtons.forEach(btn => {
@@ -683,7 +722,7 @@
                     }
                 }
                 const lbl = btn.querySelector('.orig-btn-label');
-                if (lbl) lbl.textContent = isThisLoading ? LBL_LOADING : isThisPlaying ? LBL_PAUSE : LBL_LISTEN;
+                if (lbl) lbl.textContent = isThisLoading ? labels.loading : isThisPlaying ? labels.pause : labels.listen;
             });
 
             updateProgressUI();
@@ -753,16 +792,52 @@
             const isLocalScheme = url.startsWith('data:') || url.startsWith('blob:');
             const targetSrc = isLocalScheme ? url : new URL(url, window.location.origin).href;
             const needsLoad = audio.src !== targetSrc;
+            audio.muted = false;
             if (needsLoad) {
                 audio.src = url;
             }
             audio.playbackRate = RATES[rateIdx];
+
+            // Fast mobile-friendly start from 0:00: invoke audio.play() directly without waiting on a separate load/loadedmetadata roundtrip
+            if (targetTime <= 0.05 && shouldPlay) {
+                try {
+                    await audio.play();
+                } catch (err) {
+                    if (myTrackGen !== loadGen || myPlayGen !== playOpGen) return;
+                    if (url.startsWith('blob:') && activeRemoteUrl && activeRemoteUrl !== url) {
+                        blobCache.delete(activeRemoteUrl);
+                        activeBlobUrl = '';
+                        audio.src = activeRemoteUrl;
+                        audio.playbackRate = RATES[rateIdx];
+                        await audio.play();
+                    } else {
+                        throw err;
+                    }
+                }
+                if (myTrackGen !== loadGen || myPlayGen !== playOpGen) {
+                    audio.pause();
+                    return;
+                }
+                audioUnlocked = true;
+                activeSeekTarget = null;
+                root.classList.remove('is-buffering');
+                state = 'playing';
+                statusEl.textContent = '';
+                syncUI();
+                startRaf();
+                return;
+            }
 
             if (needsLoad || audio.readyState < 1) {
                 audio.load();
                 await waitForEvent(audio, ['loadedmetadata', 'canplay'], 14000);
                 if (myTrackGen !== loadGen || myPlayGen !== playOpGen) return;
                 if (audio.readyState < 1 && audio.error) {
+                    if (url.startsWith('blob:') && activeRemoteUrl && activeRemoteUrl !== url) {
+                        blobCache.delete(activeRemoteUrl);
+                        activeBlobUrl = '';
+                        return startAudioAt(activeRemoteUrl, targetTime, shouldPlay, myTrackGen, myPlayGen);
+                    }
                     activeSeekTarget = null;
                     throw new Error('Audio stream could not be loaded');
                 }
@@ -787,6 +862,7 @@
                     audio.pause();
                     return;
                 }
+                audioUnlocked = true;
                 // Mobile Chrome anti-reset guard: if play() snapped currentTime back to 0 on a non-zero target, re-apply once
                 if (clampedTarget > 1.0 && audio.currentTime < clampedTarget - 1.5) {
                     try { audio.currentTime = clampedTarget; } catch {}
@@ -939,6 +1015,11 @@
             const introEntry = introCache.get(cacheKey);
             const hasIntroCached = Boolean(introEntry && Date.now() < introEntry.until);
 
+            // Unlock mobile Chrome/Safari media element synchronously only when a network fetch precedes audio.play()
+            if (!hasFullCached) {
+                unlockAudioForGesture();
+            }
+
             state = 'loading';
             statusEl.textContent = (hasFullCached || hasIntroCached) ? '' : (langNow === 'yo' ? 'Ń bẹ̀rẹ̀ ìgbóhùnsáfẹ́fẹ́ Yorùbá…' : (isRoundupNow ? 'Tuning into studio show…' : 'Starting podcast…'));
             syncUI();
@@ -946,9 +1027,11 @@
             try {
                 // Fast path 1: Full episode is already cached in memory / CDN -> plays in ~0.05s from RAM Blob
                 if (hasFullCached || resumeTime > 0) {
-                    const payload = isRoundupNow
-                        ? await fetchRoundupShow(deskNow, false, langNow)
-                        : await fetchPodcastTrack(slugNow, 'full', false, langNow);
+                    const payload = hasFullCached
+                        ? cachedEntry.data
+                        : (isRoundupNow
+                            ? await fetchRoundupShow(deskNow, false, langNow)
+                            : await fetchPodcastTrack(slugNow, 'full', false, langNow));
                     if (myTrackGen !== loadGen || myPlayGen !== playOpGen) return;
                     await swapToFull(payload, resumeTime, true, myTrackGen, myPlayGen);
                     return;
@@ -1000,8 +1083,14 @@
                 }).catch(() => {});
 
                 await startAudioAt(introPayload.audio_url, 0, true, myTrackGen, myPlayGen);
-            } catch {
+            } catch (err) {
                 if (myTrackGen !== loadGen) return;
+                if (err && err.name === 'NotAllowedError' && audio.getAttribute('src') && audio.getAttribute('src') !== SILENT_WAV) {
+                    state = 'paused';
+                    statusEl.textContent = 'Tap play once more to start audio.';
+                    syncUI();
+                    return;
+                }
                 resetIntroState();
                 state = 'idle';
                 statusEl.textContent = 'Podcast audio could not load right now. Tap play to try again.';
@@ -1029,7 +1118,8 @@
                 transitionIntroToFull(pendingSeekTarget, true);
                 return;
             }
-            if (audio.src && audio.readyState >= 1) {
+            if (audio.src && audio.src !== SILENT_WAV && audio.readyState >= 1) {
+                audio.muted = false;
                 audio.playbackRate = RATES[rateIdx];
                 audio.play().then(() => {
                     if (myPlayGen !== playOpGen) return;
@@ -1297,7 +1387,17 @@
         });
 
         audio.addEventListener('error', () => {
-            if (!audio.getAttribute('src')) return;
+            const curSrc = audio.getAttribute('src') || '';
+            if (!curSrc || curSrc === SILENT_WAV) return;
+            if (curSrc.startsWith('blob:') && activeRemoteUrl) {
+                blobCache.delete(activeRemoteUrl);
+                activeBlobUrl = '';
+                const resumeAt = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+                const myTrackGen = loadGen;
+                const myPlayGen = ++playOpGen;
+                startAudioAt(activeRemoteUrl, resumeAt, state === 'playing' || state === 'loading', myTrackGen, myPlayGen).catch(() => {});
+                return;
+            }
             if (state === 'playing' || state === 'loading') {
                 resetIntroState();
                 stopRaf();
@@ -1455,7 +1555,7 @@
                     setRecording();
                     updateProgressUI();
                     if (wasPlaying) {
-                        loadAndPlay(0);
+                        playCurrent(0);
                     }
                 });
             });
@@ -1464,25 +1564,8 @@
         // Quota-safe viewport cache probe:
         // 1. Checks lightweight ?cached=1 when entering viewport -> if CDN MP3 already exists, hydrates waveform & duration instantly.
         // 2. Never auto-synthesizes unclicked episodes on article scroll (saves ~75% of Vercel compute & Supabase storage);
-        //    starts immediately on Play click / Play button focus with ~1.8s instant intro!
+        //    starts immediately on Play click with ~1.8s instant intro!
         let prefetched = false;
-        const prefetchPrimary = () => {
-            if (prefetched) return;
-            prefetched = true;
-            const req = supportsRoundup
-                ? fetchRoundupShow(deskSlug, true, audioLang)
-                : (tracks[0]?.slug ? fetchPodcastTrack(tracks[0].slug, 'full', true, audioLang) : null);
-            if (!req) return;
-            req.then(payload => {
-                if (payload?.audio_url && !payload.audio_url.startsWith('data:')) {
-                    hydrateBlobUrl(payload.audio_url).catch(() => {});
-                }
-                if (state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0) return;
-                setRecording(payload);
-                if (payload?.hosts) currentHosts = payload.hosts;
-                if (state === 'idle') updateProgressUI();
-            }).catch(() => { prefetched = false; });
-        };
         const prewarmUncached = () => {
             if (state !== 'idle' || playingRoundup !== supportsRoundup || currentIdx !== 0) return;
             const introReq = supportsRoundup
@@ -1534,7 +1617,6 @@
                 warm.observe(root);
             }
         }
-        if (playBtn) playBtn.addEventListener('focus', prefetchPrimary, { once: true });
     }
 
     function mountDirectAudio(root) {
@@ -1571,6 +1653,7 @@
         let isSeeking = false;
         let sleepTimer = null;
 
+        barsWrap.innerHTML = '';
         const levels = buildStudioWaveform(`${episodeId}:${title}`);
         const barElements = levels.map(level => {
             const bar = document.createElement('i');
@@ -2132,7 +2215,8 @@
                     }
                 }
                 const lbl = btn.querySelector('.orig-btn-label');
-                if (lbl) lbl.textContent = (isThis && state === 'loading') ? LBL_LOADING : playing ? LBL_PAUSE : LBL_LISTEN;
+                const labels = getLabels();
+                if (lbl) lbl.textContent = (isThis && state === 'loading') ? labels.loading : playing ? labels.pause : labels.listen;
             });
             const show = Boolean(current && state !== 'idle');
             stickyBar.hidden = !show;
@@ -2203,13 +2287,13 @@
     function boot() {
         document.querySelectorAll('.voice[data-slug], .voice[data-briefing], .voice[data-roundup]').forEach(mountVoice);
         document.querySelectorAll('.voice[data-direct-audio]').forEach(el => {
-            if (el.dataset.directMounted === '1') return;
-            el.dataset.directMounted = '1';
+            if (mountedDirectNodes.has(el)) return;
+            mountedDirectNodes.add(el);
             mountDirectAudio(el);
         });
         document.querySelectorAll('[data-studio-video]').forEach(el => {
-            if (el.dataset.vidMounted === '1') return;
-            el.dataset.vidMounted = '1';
+            if (mountedVideoNodes.has(el)) return;
+            mountedVideoNodes.add(el);
             mountStudioVideo(el);
         });
         if (!document.querySelector('.voice[data-briefing]')) {

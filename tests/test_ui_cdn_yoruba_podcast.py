@@ -188,10 +188,15 @@ def test_fluent_yoruba_podcast_normalizer_and_api(app, client):
     assert len(roundup_open) == 2
     assert 'Imole' in roundup_open[0]['text']
 
-    # API endpoints accept ?lang=yo&cached=1 cleanly
+    # API endpoints accept ?lang=yo&cached=1 and cross-language requests cleanly (no NameError: current_app)
     _seed_story(app, slug='yoruba-podcast-api-test', language='yo')
+    _seed_story(app, slug='english-podcast-api-test', language='en')
     r1 = client.get('/api/audio/article/yoruba-podcast-api-test?lang=yo&cached=1')
     assert r1.status_code == 200
+    r1_cross_yo = client.get('/api/audio/article/english-podcast-api-test?lang=yo&cached=1')
+    assert r1_cross_yo.status_code == 200
+    r1_cross_en = client.get('/api/audio/article/yoruba-podcast-api-test?lang=en&cached=1')
+    assert r1_cross_en.status_code == 200
     r2 = client.get('/api/audio/roundup?lang=yo&cached=1')
     assert r2.status_code == 200
 
@@ -201,3 +206,18 @@ def test_fluent_yoruba_podcast_normalizer_and_api(app, client):
     ahtml = ra.get_data(as_text=True)
     assert 'data-audio-lang="en"' in ahtml
     assert 'data-audio-lang="yo"' in ahtml
+
+    # Player JS uses WeakSet remount guards (never dead after cached DOM restore) and has zero loadAndPlay typos
+    player_path = os.path.join(os.path.dirname(__file__), '..', 'app', 'static', 'js', 'player.js')
+    with open(player_path, encoding='utf-8') as f:
+        pjs = f.read()
+    assert 'loadAndPlay(' not in pjs
+    assert 'mountedVoiceNodes = new WeakSet()' in pjs
+    assert 'barsWrap.innerHTML = \'\'' in pjs
+
+    # Article meta bar spans full width cleanly above Share/Save/Like actions
+    theme_path = os.path.join(os.path.dirname(__file__), '..', 'app', 'static', 'css', 'imole-theme.css')
+    with open(theme_path, encoding='utf-8') as f:
+        tcss = f.read()
+    assert 'align-items: stretch;' in tcss
+    assert 'margin-top: 0 !important;' in tcss

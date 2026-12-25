@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user, login_required
 from app.extensions import db
 from app.models.article import Article
@@ -679,18 +679,21 @@ def api_audio_article(slug):
     audio_lang = _resolve_audio_lang(article=article)
 
     # Localize story prose into Yorùbá (cached in ArticleTranslation) when Yorùbá podcast is requested on an English article
-    if audio_lang == 'yo' and not getattr(article, 'is_yoruba', False):
-        article = localize_article_for_mode(
-            article,
-            'yoruba',
-            translate_if_missing=(not cache_only and not current_app.config.get('TESTING')),
-        )
-    elif audio_lang == 'en' and getattr(article, 'is_yoruba', False):
-        article = localize_article_for_mode(
-            article,
-            'english',
-            translate_if_missing=(not cache_only and not current_app.config.get('TESTING')),
-        )
+    try:
+        if audio_lang == 'yo' and not getattr(article, 'is_yoruba', False):
+            article = localize_article_for_mode(
+                article,
+                'yoruba',
+                translate_if_missing=(not cache_only and not current_app.config.get('TESTING')),
+            )
+        elif audio_lang == 'en' and getattr(article, 'is_yoruba', False):
+            article = localize_article_for_mode(
+                article,
+                'english',
+                translate_if_missing=(not cache_only and not current_app.config.get('TESTING')),
+            )
+    except Exception:
+        db.session.rollback()
 
     try:
         options = {'language': audio_lang}
