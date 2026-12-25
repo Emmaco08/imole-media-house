@@ -1,5 +1,5 @@
 import json
-from flask import Blueprint, render_template, Response, request, current_app
+from flask import Blueprint, render_template, Response, request, stream_with_context
 from flask_login import current_user
 from app.models.article import Article
 from app.utils.sse import sse_manager
@@ -27,6 +27,7 @@ def live_stream(slug):
     article = Article.query.filter_by(slug=slug).first_or_404()
     channel = f'live:{article.id}'
     
+    @stream_with_context
     def generate():
         pubsub = sse_manager.subscribe(channel)
         
@@ -37,7 +38,7 @@ def live_stream(slug):
             for message in pubsub.listen():
                 if message['type'] == 'message':
                     yield f'data: {message["data"]}\n\n'
-        except GeneratorExit:
+        finally:
             pubsub.close()
     
     return Response(

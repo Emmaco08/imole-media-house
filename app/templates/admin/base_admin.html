@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/desk.css', v='desk-ai-v22') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/studio.css', v='6') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-theme.css', v='imole-v1') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-edition.css', v='2') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/imole-edition.css', v='6') }}">
     <script defer src="{{ url_for('static', filename='js/studio.js', v='8') }}"></script>
     <meta name="studio-csrf" content="{{ csrf_token() }}">
 </head>
@@ -211,6 +211,7 @@
     const main = document.querySelector('.nr-main');
     function setOpen(open) {
         if (!sidebar || !backdrop) return;
+        const wasOpen = sidebar.classList.contains('is-open');
         sidebar.classList.toggle('is-open', open);
         backdrop.classList.toggle('is-open', open);
         toggle.setAttribute('aria-expanded', String(open));
@@ -218,7 +219,14 @@
         main.inert = open;
         document.body.style.overflow = open ? 'hidden' : '';
         if (open) close.focus();
-        else if (compact.matches) toggle.focus({preventScroll:true});
+        else if (wasOpen && compact.matches) toggle.focus({preventScroll:true});
+    }
+    // The toolbar can wrap on phones. Keep sticky editing controls below it.
+    const topbar = document.querySelector('.nr-topbar');
+    if (topbar && 'ResizeObserver' in window) {
+        new ResizeObserver(() => {
+            main.style.setProperty('--studio-header-height', topbar.offsetHeight + 'px');
+        }).observe(topbar);
     }
     sidebar.inert = compact.matches;
     compact.addEventListener('change', () => setOpen(false));

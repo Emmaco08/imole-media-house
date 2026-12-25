@@ -739,3 +739,29 @@ def test_article_detail_language_switcher_and_bidirectional_translation(imole_ap
 
 
 
+
+
+def test_live_desk_stream_keeps_application_context(imole_client, monkeypatch):
+    from flask import current_app
+    from app.utils.sse import sse_manager
+
+    stream = MagicMock()
+    stream.listen.return_value = [
+        {'type': 'subscribe', 'data': 1},
+        {'type': 'message', 'data': '{"content":"Ibadan update"}'},
+    ]
+
+    def subscribe(channel):
+        # The Redis connection is resolved lazily, after the view returns.
+        assert current_app.testing
+        assert channel.startswith('live:')
+        return stream
+
+    monkeypatch.setattr(sse_manager, 'subscribe', subscribe)
+    response = imole_client.get('/live/oyo-state-unveils-ogbomoso-ibadan-corridor/stream')
+    assert response.mimetype == 'text/event-stream'
+    events = response.get_data(as_text=True).strip().split('\n\n')
+    assert len(events) == 2
+    assert json.loads(events[0].removeprefix('data: '))['type'] == 'connected'
+    assert json.loads(events[1].removeprefix('data: '))['content'] == 'Ibadan update'
+    stream.close.assert_called_once()

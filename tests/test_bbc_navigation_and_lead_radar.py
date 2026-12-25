@@ -1019,7 +1019,7 @@ def test_five_upgrades_breaking_pulse_fast_audio_and_desk_ai_corroboration(bbc_a
     assert d_intro["audio_url"].startswith("data:audio/mpeg;base64,")
     assert d_intro["intro_duration_seconds"] > 0
     assert "no-store" in r_intro.headers.get("Cache-Control", "")
-    assert "Vercel-CDN-Cache-Control" not in r_intro.headers
+    assert r_intro.headers.get("Vercel-CDN-Cache-Control") == "no-store"
     assert synth_calls == [2]
 
     # Now full episode synthesizes seamlessly continuing from Turn 1 -> Turn 2 and caches!

@@ -994,7 +994,7 @@ async function restoreRevision(btn) {
 // ============ MOBILE INSPECTOR DRAWER ============
 function toggleMobileInspector(open) {
     const insp = document.getElementById('ed-inspector');
-    if (!insp || (open && !document.querySelector('.ed-mobile-insp-btn')?.offsetWidth)) return;
+    if (!insp || (!open && !insp.classList.contains("is-mobile-open")) || (open && !document.querySelector('.ed-mobile-insp-btn')?.offsetWidth)) return;
     insp.classList.toggle('is-mobile-open', !!open);
     document.querySelector(open ? '.ed-insp-mobile-close' : '.ed-mobile-insp-btn')?.focus();
     document.body.style.overflow = open ? 'hidden' : '';
