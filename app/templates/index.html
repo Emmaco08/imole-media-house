@@ -87,7 +87,7 @@
                             </div>
                             <div class="ed-bbc-side-body">
                                 {% if story.is_active_breaking %}
-                                <span class="bbc-breaking-badge bbc-breaking-badge--sm">Breaking</span>
+                                <span class="bbc-breaking-badge bbc-breaking-badge--sm">{{ ui_t.breaking }}</span>
                                 {% endif %}
                                 <h2 class="ed-bbc-side-headline">{{ story.title }}</h2>
                                 <p class="ed-bbc-side-deck">{{ story.get_excerpt(115) | safe }}</p>

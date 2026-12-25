@@ -151,7 +151,7 @@
                     <span>{{ ui_t.more }}</span>
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
                 </button>
-                <div class="psg-dropdown" id="section-overflow">
+                <div class="psg-dropdown" id="section-overflow" hidden>
                     {% for cat in categories[10:] %}
                     <a href="{{ url_for('main.category', slug=cat.slug) }}" class="{% if _active_slug|lower == cat.slug|lower %}is-active{% endif %}">{{ cat.name }}</a>
                     {% endfor %}
