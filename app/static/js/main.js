@@ -458,21 +458,61 @@ document.addEventListener('DOMContentLoaded', function () {
             .catch(() => {});
     }
 
-    /* ---------- 14. Zero-Reload Instant Language Switcher (Article, Menu Drawer & Desktop Masthead) ---------- */
+    /* ---------- 14. Zero-Reload Instant Language Switcher & Cross-Page Persistence ---------- */
     const langHtmlCache = new Map();
     let langSwitchCtrl = null;
     let langSwitchSeq = 0;
 
-    function getCurrentLangMode() {
-        const urlLang = (new URLSearchParams(window.location.search).get('lang') || '').trim().toLowerCase();
-        if (urlLang === 'en') return 'english';
-        if (urlLang === 'yo') return 'yoruba';
-        if (['normal', 'english', 'yoruba'].includes(urlLang)) return urlLang;
+    function normLangMode(raw) {
+        const v = String(raw || '').trim().toLowerCase();
+        if (v === 'en' || v === 'english') return 'english';
+        if (v === 'yo' || v === 'yoruba') return 'yoruba';
+        if (v === 'normal') return 'normal';
+        return '';
+    }
+
+    function readCookieVal(name) {
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const m = document.cookie.match(new RegExp('(?:^|;\\s*)' + escaped + '=([^;]*)'));
+        return m ? decodeURIComponent(m[1]) : '';
+    }
+
+    function getDefaultLangMode() {
+        return normLangMode(document.documentElement.dataset.defaultLang) || 'normal';
+    }
+
+    function getRenderedLangMode() {
+        const ds = normLangMode(document.documentElement.dataset.langMode);
+        if (ds) return ds;
         const active = document.querySelector('.imole-lang-switch--drawer a.is-active, .imole-lang-switch--desktop a.is-active');
-        if (active && active.dataset.langSwitch) return active.dataset.langSwitch;
-        if (document.documentElement.lang === 'yo') return 'yoruba';
-        const m = document.cookie.match(/(?:^|;\s*)imole_lang=(normal|english|yoruba)\b/);
-        return m ? m[1] : 'normal';
+        if (active && active.dataset.langSwitch) return normLangMode(active.dataset.langSwitch) || 'normal';
+        return document.documentElement.lang === 'yo' ? 'yoruba' : 'normal';
+    }
+
+    function getSavedCookieLang() {
+        const cLang = normLangMode(readCookieVal('imole_lang'));
+        if (!cLang) return '';
+        const curVer = (document.documentElement.dataset.langVer || '1').trim();
+        const cVer = readCookieVal('imole_lang_v').trim();
+        if ((curVer === '1' && !cVer) || (cVer && cVer === curVer)) {
+            return cLang;
+        }
+        return '';
+    }
+
+    function getCurrentLangMode() {
+        const urlLang = normLangMode(new URLSearchParams(window.location.search).get('lang'));
+        if (urlLang) return urlLang;
+        return getRenderedLangMode();
+    }
+
+    function getStickyLangMode() {
+        if (!document.querySelector('.imole-lang-switch')) return '';
+        const urlLang = normLangMode(new URLSearchParams(window.location.search).get('lang'));
+        if (urlLang) return urlLang;
+        const saved = getSavedCookieLang();
+        if (saved && saved !== getDefaultLangMode()) return saved;
+        return '';
     }
 
     function buildLangUrl(mode, extraParams) {
@@ -498,6 +538,56 @@ document.addEventListener('DOMContentLoaded', function () {
         const ver = (document.documentElement.dataset.langVer || '1').trim();
         document.cookie = `imole_lang=${encodeURIComponent(mode)}; path=/; max-age=2592000; SameSite=Lax${secure}`;
         document.cookie = `imole_lang_v=${encodeURIComponent(ver)}; path=/; max-age=2592000; SameSite=Lax${secure}`;
+    }
+
+    function isPublicNavPath(pathname) {
+        const p = String(pathname || '/');
+        if (p === '/') return true;
+        if (/^\/(?:admin|auth|account|api|static|uploads|set-language|feed|sitemap|og|live|robots\.txt|ads\.txt|llms|ai\.txt|opensearch)/i.test(p)) {
+            return false;
+        }
+        return /^\/(?:article|category|topic|author|audio|podcast|search|about-us|contact|privacy-policy|terms-of-service|editorial-policy|corrections|advertise|subscribe)(?:\/|$)/i.test(p);
+    }
+
+    function applyLangToAnchor(a, mode, forceStamp) {
+        if (!a || a.hasAttribute('data-lang-switch') || a.hasAttribute('download')) return;
+        const rawHref = a.getAttribute('href');
+        if (!rawHref || rawHref.startsWith('#') || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:') || rawHref.startsWith('javascript:')) return;
+        try {
+            const u = new URL(rawHref, window.location.origin);
+            if (u.origin !== window.location.origin || !isPublicNavPath(u.pathname)) return;
+            if (forceStamp && mode) {
+                if (u.searchParams.get('lang') !== mode) {
+                    u.searchParams.set('lang', mode);
+                    a.setAttribute('href', u.pathname + u.search + u.hash);
+                }
+            } else if (!forceStamp && u.searchParams.has('lang')) {
+                u.searchParams.delete('lang');
+                a.setAttribute('href', u.pathname + u.search + u.hash);
+            }
+        } catch (err) {}
+    }
+
+    function syncInternalLinksLang(mode) {
+        const clean = normLangMode(mode);
+        const defLang = getDefaultLangMode();
+        const urlHasLang = Boolean(normLangMode(new URLSearchParams(window.location.search).get('lang')));
+        const shouldStamp = Boolean(clean && (clean !== defLang || urlHasLang));
+        document.querySelectorAll('a[href]').forEach((a) => applyLangToAnchor(a, clean, shouldStamp));
+        document.querySelectorAll('form[action*="/search"]').forEach((form) => {
+            let inp = form.querySelector('input[type="hidden"][name="lang"]');
+            if (shouldStamp) {
+                if (!inp) {
+                    inp = document.createElement('input');
+                    inp.type = 'hidden';
+                    inp.name = 'lang';
+                    form.appendChild(inp);
+                }
+                inp.value = clean;
+            } else if (inp) {
+                inp.remove();
+            }
+        });
     }
 
     function replaceNodeBySelector(targetRoot, nextDoc, selector) {
@@ -533,6 +623,14 @@ document.addEventListener('DOMContentLoaded', function () {
             document.documentElement.lang = nextDoc.documentElement.lang;
         } else {
             document.documentElement.lang = mode === 'yoruba' ? 'yo' : 'en';
+        }
+        document.documentElement.dataset.langMode =
+            (nextDoc.documentElement && nextDoc.documentElement.dataset.langMode) || mode;
+        if (nextDoc.documentElement && nextDoc.documentElement.dataset.defaultLang) {
+            document.documentElement.dataset.defaultLang = nextDoc.documentElement.dataset.defaultLang;
+        }
+        if (nextDoc.documentElement && nextDoc.documentElement.dataset.langVer) {
+            document.documentElement.dataset.langVer = nextDoc.documentElement.dataset.langVer;
         }
         if (nextDoc.title) {
             document.title = nextDoc.title;
@@ -628,6 +726,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } catch (e) {}
 
         syncInfiniteScrollLang(mode);
+        syncInternalLinksLang(mode);
 
         // Re-bind all interactive widgets on freshly swapped nodes
         renderEditionDate();
@@ -643,52 +742,20 @@ document.addEventListener('DOMContentLoaded', function () {
         window.imoleInitPlacements?.();
     }
 
-    document.addEventListener('click', (e) => {
-        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        const link = e.target.closest('a[data-lang-switch]');
-        if (!link) return;
-        const mode = (link.dataset.langSwitch || '').trim().toLowerCase();
-        if (!mode || !['normal', 'english', 'yoruba'].includes(mode)) return;
-
-        e.preventDefault();
-        const fromDrawer = Boolean(link.closest('#psg-mobile-drawer'));
-        const isArticleSwitch = Boolean(link.closest('.imole-lang-switch--article'));
-        const currentMode = getCurrentLangMode();
-        const alreadySame = isArticleSwitch
-            ? (link.classList.contains('is-active') && currentMode === mode)
-            : (currentMode === mode);
-        if (alreadySame) {
-            if (fromDrawer && mobileDrawer?.classList.contains('is-open')) setDrawerOpen(false);
-            return;
-        }
-
-        // Close slide-out drawer immediately so the reader watches the news page transition cleanly
-        if (fromDrawer && mobileDrawer?.classList.contains('is-open')) {
-            setDrawerOpen(false);
-        }
-
-        // Immediate optimistic highlight on matching site/article switchers
-        document.querySelectorAll('.imole-lang-switch a[data-lang-switch]').forEach((a) => {
-            const grp = a.closest('.imole-lang-switch');
-            if (!grp) return;
-            if (grp.classList.contains('imole-lang-switch--article') && mode === 'normal') return;
-            const isAct = (a.dataset.langSwitch || '').toLowerCase() === mode;
-            a.classList.toggle('is-active', isAct);
-            if (isAct) a.setAttribute('aria-current', 'true');
-            else a.removeAttribute('aria-current');
-        });
-
-        setLangCookie(mode);
-        const targetUrl = buildLangUrl(mode);
-        const fetchUrl = isLoggedInSession() ? buildLangUrl(mode, { _nc: '1' }) : targetUrl;
-        const nextKey = cacheKeyFor(mode);
+    function switchPageLanguage(mode, fallbackHref) {
+        const clean = normLangMode(mode);
+        if (!clean) return;
+        setLangCookie(clean);
+        const targetUrl = buildLangUrl(clean);
+        const fetchUrl = isLoggedInSession() ? buildLangUrl(clean, { _nc: '1' }) : targetUrl;
+        const nextKey = cacheKeyFor(clean);
         const mainEl = document.getElementById('content');
         const seq = ++langSwitchSeq;
 
         if (langHtmlCache.has(nextKey)) {
             const cachedHtml = langHtmlCache.get(nextKey);
             const nextDoc = new DOMParser().parseFromString(cachedHtml, 'text/html');
-            applySwappedDocument(nextDoc, mode, targetUrl);
+            applySwappedDocument(nextDoc, clean, targetUrl);
             return;
         }
 
@@ -718,17 +785,91 @@ document.addEventListener('DOMContentLoaded', function () {
                     langHtmlCache.delete(langHtmlCache.keys().next().value);
                 }
                 langHtmlCache.set(nextKey, html);
-                applySwappedDocument(nextDoc, mode, targetUrl);
+                applySwappedDocument(nextDoc, clean, targetUrl);
             })
             .catch((err) => {
                 if (err && err.name === 'AbortError') return;
-                // Graceful fallback to standard link navigation if network/parse fails
-                window.location.assign(link.href);
+                if (fallbackHref) window.location.assign(fallbackHref);
             })
             .finally(() => {
                 if (seq === langSwitchSeq && mainEl) {
                     mainEl.classList.remove('is-lang-switching');
                 }
             });
+    }
+
+    function reconcilePersistedLanguage() {
+        if (!document.querySelector('.imole-lang-switch')) return;
+        const urlLang = normLangMode(new URLSearchParams(window.location.search).get('lang'));
+        if (urlLang) {
+            setLangCookie(urlLang);
+            syncInternalLinksLang(urlLang);
+            syncInfiniteScrollLang(urlLang);
+            return;
+        }
+        const saved = getSavedCookieLang();
+        if (!saved) return;
+        const rendered = getRenderedLangMode();
+        if (saved !== rendered && isPublicNavPath(window.location.pathname)) {
+            switchPageLanguage(saved, null);
+        } else if (saved !== getDefaultLangMode()) {
+            syncInternalLinksLang(saved);
+            syncInfiniteScrollLang(saved);
+        }
+    }
+
+    reconcilePersistedLanguage();
+    window.addEventListener('pageshow', (ev) => {
+        if (ev.persisted) reconcilePersistedLanguage();
+    });
+
+    // Propagate active language preference onto dynamically added links (infinite scroll, search results, etc.) before navigation
+    document.addEventListener('click', (e) => {
+        const a = e.target.closest('a[href]');
+        if (!a || a.hasAttribute('data-lang-switch')) return;
+        const sticky = getStickyLangMode();
+        if (sticky) {
+            applyLangToAnchor(a, sticky, true);
+        }
+    }, true);
+
+    document.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        const link = e.target.closest('a[data-lang-switch]');
+        if (!link) return;
+        const mode = normLangMode(link.dataset.langSwitch);
+        if (!mode) return;
+
+        e.preventDefault();
+        const fromDrawer = Boolean(link.closest('#psg-mobile-drawer'));
+        const isArticleSwitch = Boolean(link.closest('.imole-lang-switch--article'));
+        const currentMode = getCurrentLangMode();
+        const alreadySame = isArticleSwitch
+            ? (link.classList.contains('is-active') && currentMode === mode)
+            : (currentMode === mode);
+        if (alreadySame) {
+            setLangCookie(mode);
+            syncInternalLinksLang(mode);
+            if (fromDrawer && mobileDrawer?.classList.contains('is-open')) setDrawerOpen(false);
+            return;
+        }
+
+        // Close slide-out drawer immediately so the reader watches the news page transition cleanly
+        if (fromDrawer && mobileDrawer?.classList.contains('is-open')) {
+            setDrawerOpen(false);
+        }
+
+        // Immediate optimistic highlight on matching site/article switchers
+        document.querySelectorAll('.imole-lang-switch a[data-lang-switch]').forEach((a) => {
+            const grp = a.closest('.imole-lang-switch');
+            if (!grp) return;
+            if (grp.classList.contains('imole-lang-switch--article') && mode === 'normal') return;
+            const isAct = normLangMode(a.dataset.langSwitch) === mode;
+            a.classList.toggle('is-active', isAct);
+            if (isAct) a.setAttribute('aria-current', 'true');
+            else a.removeAttribute('aria-current');
+        });
+
+        switchPageLanguage(mode, link.href);
     });
 });

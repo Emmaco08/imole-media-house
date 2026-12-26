@@ -320,7 +320,11 @@ def test_chunked_native_yoruba_podcast_assembly(app, client, tmp_path, monkeypat
 
     monkeypatch.setattr(ytts, 'is_native_yoruba_tts_available', lambda: True)
     monkeypatch.setattr(ytts, 'synthesize_yoruba_turn_pcm', _fake_pcm)
-    monkeypatch.setattr(narr, 'build_yoruba_article_opening_exchange', lambda art, duo: fake_turns[:2])
+    monkeypatch.setattr(
+        narr,
+        'build_yoruba_article_opening_exchange',
+        lambda art, duo, first_turn_only=False: fake_turns[:1] if first_turn_only else fake_turns[:2],
+    )
     monkeypatch.setattr(narr, 'generate_yoruba_podcast_dialogue', lambda art, duo, mode='full': list(fake_turns))
 
     # 1. Stage=intro synthesizes ONLY Turn 0 and persists t0.mp3
@@ -330,6 +334,7 @@ def test_chunked_native_yoruba_podcast_assembly(app, client, tmp_path, monkeypat
     d_intro = r_intro.get_json()
     assert d_intro['ok'] is True
     assert d_intro['stage'] == 'intro'
+    assert d_intro['intro_turns_count'] == 1
     assert d_intro['audio_url'].startswith('data:audio/mpeg;base64,')
     assert d_intro['intro_duration_seconds'] > 0.5
     assert len(synth_calls) == 1
@@ -639,7 +644,11 @@ def test_yoruba_podcast_fast_startup_progressive_chunks_and_canonical_cache(app,
     monkeypatch.setattr(ytts, 'is_native_yoruba_tts_available', lambda: True)
     monkeypatch.setattr(ytts, 'synthesize_yoruba_turn_pcm', _fake_pcm)
     monkeypatch.setattr(ytts, 'prewarm_yoruba_models_parallel', lambda background=False: None)
-    monkeypatch.setattr(narr, 'build_yoruba_article_opening_exchange', lambda art, duo: fake_turns[:2])
+    monkeypatch.setattr(
+        narr,
+        'build_yoruba_article_opening_exchange',
+        lambda art, duo, first_turn_only=False: fake_turns[:1] if first_turn_only else fake_turns[:2],
+    )
     monkeypatch.setattr(narr, 'generate_yoruba_podcast_dialogue', lambda art, duo, mode='full': list(fake_turns))
 
     # Spy on _read_part_bytes to verify fresh=1 skips t0.mp3 lookup on stage=intro
@@ -656,6 +665,7 @@ def test_yoruba_podcast_fast_startup_progressive_chunks_and_canonical_cache(app,
     assert r_intro.status_code == 200
     d_intro = r_intro.get_json()
     assert d_intro['stage'] == 'intro'
+    assert d_intro['intro_turns_count'] == 1
     assert d_intro['audio_url'].startswith('data:audio/mpeg;base64,')
     assert all(flag is False for flag in seen_translate_flags)
     assert not any(k.endswith('/t0.mp3') for k in read_keys)
@@ -705,7 +715,7 @@ def test_yoruba_podcast_fast_startup_progressive_chunks_and_canonical_cache(app,
     assert r_cloud_fresh.status_code == 200
     assert head_calls == []
 
-    # Verify player.js progressive streaming & quota-safe click-intent pre-warming markers
+    # Verify player.js progressive streaming, dual-deck Blob pre-staging & click-intent pre-warming markers
     player_path = os.path.join(os.path.dirname(__file__), '..', 'app', 'static', 'js', 'player.js')
     with open(player_path, encoding='utf-8') as f:
         pjs = f.read()
@@ -714,8 +724,262 @@ def test_yoruba_podcast_fast_startup_progressive_chunks_and_canonical_cache(app,
     assert 'chunk_audio_url' in pjs
     assert 'turn_starts' in pjs
     assert '&fresh=1' in pjs
+    assert 'dataUriToBlobUrl' in pjs
+    assert 'const decks = [new Audio(), new Audio()]' in pjs
+    assert 'prestageNextChunk' in pjs
+    assert 'clearStandbyDeck' in pjs
+    assert 'introTurnsCount' in pjs
+    assert 'intro_turns_count' in pjs
     assert "playBtn.addEventListener('pointerenter'" in pjs
     assert "playBtn.addEventListener('touchstart'" in pjs
+
+
+def test_cross_page_language_persistence_and_edge_cache(app, client):
+    """
+    Verify reader-chosen language persists from Home -> Article -> Category -> Audio while preserving
+    full Vercel/Cloudflare Edge CDN cacheability (zero Vary: Cookie, clean SEO canonical URLs).
+    """
+    _seed_story(app, slug='cross-page-lang-story', language='en')
+    with app.app_context():
+        ver = SiteSetting.get_all().get('site_language_version', '1')
+
+    # 1. Default homepage (mode=normal, no override cookie): internal links remain clean without ?lang=
+    r_def = client.get('/')
+    assert r_def.status_code == 200
+    html_def = r_def.get_data(as_text=True)
+    assert 'data-lang-mode="normal"' in html_def
+    assert 'data-default-lang="normal"' in html_def
+    assert '/article/cross-page-lang-story"' in html_def
+    assert '/article/cross-page-lang-story?lang=' not in html_def
+    assert 'cookie' not in (r_def.headers.get('Vary') or '').lower()
+
+    # 2. Explicit /?lang=yoruba propagates ?lang=yoruba onto internal links while keeping clean SEO canonical & CDN cache!
+    r_yo = client.get('/?lang=yoruba')
+    assert r_yo.status_code == 200
+    html_yo = r_yo.get_data(as_text=True)
+    assert 'data-lang-mode="yoruba"' in html_yo
+    assert 'data-default-lang="normal"' in html_yo
+    assert '/article/cross-page-lang-story?lang=yoruba' in html_yo
+    assert '/audio?lang=yoruba' in html_yo
+    # Canonical link must stay clean (no ?lang=) for Google/Bing SEO
+    m_canon = re.search(r'<link\s+rel="canonical"\s+href="([^"]+)"', html_yo)
+    assert m_canon is not None
+    assert '?lang=' not in m_canon.group(1)
+    assert 's-maxage=' in (r_yo.headers.get('Vercel-CDN-Cache-Control') or '')
+    assert 'cookie' not in (r_yo.headers.get('Vary') or '').lower()
+
+    # 3. Navigating to the propagated article URL renders full Yorùbá mode cleanly
+    r_art = client.get('/article/cross-page-lang-story?lang=yoruba')
+    assert r_art.status_code == 200
+    html_art = r_art.get_data(as_text=True)
+    assert '<html lang="yo"' in html_art
+    assert 'data-lang-mode="yoruba"' in html_art
+    m_art_canon = re.search(r'<link\s+rel="canonical"\s+href="([^"]+)"', html_art)
+    assert m_art_canon is not None
+    assert '?lang=' not in m_art_canon.group(1)
+
+    # 4. Active cookie override (imole_lang=yoruba with matching epoch) also stamps ?lang=yoruba onto links
+    client.set_cookie('imole_lang', 'yoruba')
+    client.set_cookie('imole_lang_v', ver)
+    r_cookie_home = client.get('/')
+    assert r_cookie_home.status_code == 200
+    assert '/article/cross-page-lang-story?lang=yoruba' in r_cookie_home.get_data(as_text=True)
+
+    # 5. main.js implements client-side link sync, capture-phase click stamping, and CDN-cache self-healing
+    main_js_path = os.path.join(os.path.dirname(__file__), '..', 'app', 'static', 'js', 'main.js')
+    with open(main_js_path, encoding='utf-8') as f:
+        mjs = f.read()
+    for marker in (
+        'syncInternalLinksLang',
+        'reconcilePersistedLanguage',
+        'getStickyLangMode',
+        'applyLangToAnchor',
+        "window.addEventListener('pageshow'",
+    ):
+        assert marker in mjs
+
+
+def test_yoruba_lexicon_vigesimal_numbers_and_cloud_studio_tts(app, client, tmp_path, monkeypatch):
+    """
+    Verify:
+    1) Authentic mid-tone radio phrases ('Èmi ni', 'Orúkọ mi ni') are NOT over-marked as high-tone 'ní'.
+    2) Vigesimal numbers (2026, 208%) & Nigerian agencies (NigComSat, NCC, NITDA) convert cleanly to spoken Yorùbá.
+    3) 4-provider studio cloud Yorùbá TTS cascade (Spitch > YarnGPT > ElevenLabs > Gemini 3.8) works cleanly
+       and bypasses the 8-chunk ONNX loop when active.
+    """
+    import array
+    import base64
+    import json as _json
+    import math
+    import urllib.request
+    import app.utils.audio_narrator as narr
+    import app.utils.yoruba_tts as ytts
+
+    # 1. Lexicon, mid-tone phrase lock & vigesimal number expansion
+    sample_txt = 'Èmi ni Fúnkẹ́! Orúkọ mi ni Kúnlé. NigComSat revenue rose 208% in 2026 with NCC and NITDA.'
+    local_out = ytts.prepare_yoruba_broadcast_text(sample_txt, use_neural_diacritics=True, phonetic_fallback=True)
+    assert not any(ch.isdigit() for ch in local_out), f'Digits leaked into Yorùbá TTS text: {local_out}'
+    assert 'Èmi ni' in local_out and 'Èmi ní' not in local_out
+    assert 'Orúkọ mi ni' in local_out and 'Orúkọ mi ní' not in local_out
+    assert 'ìdá igba ó lé mẹ́jọ nínú ọgọ́rùn-ún' in local_out
+    assert 'ẹgbẹ̀rún méjì ó lé mẹ́rìndínlọ́gbọ̀n' in local_out
+    assert 'Nàígíkọ́m̀sáàtì' in local_out
+    assert 'Ẹ́n Sí Sí' in local_out
+    assert 'Nítídà' in local_out
+
+    # Cloud TTS keeps natural proper names unmangled when phonetic_fallback=False
+    cloud_out = ytts.prepare_yoruba_broadcast_text('Charlie visited Zurich with Victoria.', use_neural_diacritics=False, phonetic_fallback=False)
+    assert 'Charlie' in cloud_out and 'Zurich' in cloud_out and 'Victoria' in cloud_out
+
+    # 2. Provider cascade priority: spitch > yarngpt > elevenlabs > gemini > ''
+    for k in ('SPITCH_API_KEY', 'YARNGPT_API_KEY', 'ELEVENLABS_API_KEY', 'GEMINI_API_KEY'):
+        monkeypatch.delenv(k, raising=False)
+    assert ytts.get_active_cloud_yoruba_provider() == ''
+    assert ytts.has_cloud_studio_yoruba_tts() is False
+
+    monkeypatch.setenv('GEMINI_API_KEY', 'gem-key')
+    assert ytts.get_active_cloud_yoruba_provider() == 'gemini'
+    monkeypatch.setenv('ELEVENLABS_API_KEY', 'el-key')
+    assert ytts.get_active_cloud_yoruba_provider() == 'elevenlabs'
+    monkeypatch.setenv('YARNGPT_API_KEY', 'yg-key')
+    assert ytts.get_active_cloud_yoruba_provider() == 'yarngpt'
+    monkeypatch.setenv('SPITCH_API_KEY', 'sp-key')
+    assert ytts.get_active_cloud_yoruba_provider() == 'spitch'
+    assert ytts.has_cloud_studio_yoruba_tts() is True
+
+    # 3. Verify all 4 HTTP adapters produce valid studio PCM when mocked
+    sr = 24000
+    tone_pcm = array.array('h', (int(6500 * math.sin(2.0 * math.pi * 290.0 * i / sr)) for i in range(int(sr * 0.6)))).tobytes()
+    tone_mp3 = narr._encode_mono_pcm_mp3(tone_pcm)
+    assert len(tone_mp3) > 800
+
+    seen_urls = []
+
+    class _FakeHttpResp:
+        def __init__(self, body: bytes, status: int = 200):
+            self._body = body
+            self.status = status
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return self._body
+
+    def _fake_urlopen(req, timeout=20):
+        seen_urls.append(req.full_url)
+        if 'generativelanguage.googleapis.com' in req.full_url:
+            payload = {
+                'candidates': [{
+                    'content': {
+                        'parts': [{
+                            'inlineData': {
+                                'mimeType': 'audio/L16;codec=pcm;rate=24000',
+                                'data': base64.b64encode(tone_pcm).decode('ascii'),
+                            }
+                        }]
+                    }
+                }]
+            }
+            return _FakeHttpResp(_json.dumps(payload).encode('utf-8'))
+        return _FakeHttpResp(tone_mp3)
+
+    monkeypatch.setattr(urllib.request, 'urlopen', _fake_urlopen)
+
+    assert len(ytts._synth_spitch_yoruba_pcm('Ẹ káàbọ̀.', 'A', 'sp-key') or b'') >= 400
+    assert len(ytts._synth_yarngpt_yoruba_pcm('Ẹ káàbọ̀.', 'B', 'yg-key') or b'') >= 400
+    assert len(ytts._synth_elevenlabs_yoruba_pcm('Ẹ káàbọ̀.', 'A', 'el-key') or b'') >= 400
+    assert len(ytts._synth_gemini_yoruba_pcm('Ẹ káàbọ̀.', 'B', 'gem-key') or b'') >= 400
+    assert any('api.spitch.app/v1/speech' in u for u in seen_urls)
+    assert any('yarngpt.ai/api/v1/tts' in u for u in seen_urls)
+    assert any('api.elevenlabs.io/v1/text-to-speech/' in u for u in seen_urls)
+    assert any('gemini-3.8-flash-tts:generateContent' in u for u in seen_urls)
+
+    # 4. When cloud studio Yorùbá TTS is configured, stage=intro sends 2 turns & chunked=1 bypasses chunk loop -> stage='full'!
+    app.config['UPLOAD_FOLDER'] = str(tmp_path / 'uploads_cloud_yo')
+    _seed_story(app, slug='yoruba-cloud-studio-test', language='yo')
+    fake_turns = [
+        {'speaker': 'A', 'text': 'Ẹ káàbọ̀ sí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀.'},
+        {'speaker': 'B', 'text': 'Bẹ́ẹ̀ gẹ́gẹ́ ni, Fúnkẹ́! Èmi ni Kúnlé.'},
+        {'speaker': 'A', 'text': 'Ìjọba Ọ̀yọ́ ti bẹ̀rẹ̀ iṣẹ́ ọ̀nà tuntun.'},
+        {'speaker': 'B', 'text': 'Ẹ ṣeun tí ẹ bá wa gbọ́. Ó dàbọ̀!'},
+    ]
+    monkeypatch.setattr(
+        narr,
+        'build_yoruba_article_opening_exchange',
+        lambda art, duo, first_turn_only=False: fake_turns[:1] if first_turn_only else fake_turns[:2],
+    )
+    monkeypatch.setattr(narr, 'generate_yoruba_podcast_dialogue', lambda art, duo, mode='full': list(fake_turns))
+
+    r_ci = client.get('/api/audio/article/yoruba-cloud-studio-test?lang=yo&stage=intro')
+    assert r_ci.status_code == 200
+    d_ci = r_ci.get_json()
+    assert d_ci['stage'] == 'intro'
+    assert d_ci['intro_turns_count'] == 2
+
+    r_cf = client.get('/api/audio/article/yoruba-cloud-studio-test?lang=yo&chunked=1&chunk=1')
+    assert r_cf.status_code == 200
+    d_cf = r_cf.get_json()
+    assert d_cf['stage'] == 'full'
+    assert d_cf['audio_url'].startswith('/uploads/audio/podcast/')
+    assert '-v23-yo-spitch|' == narr._yoruba_cache_version_tag('podcast').replace('podcast', '')
+
+
+def test_yoruba_chunk1_parallel_turn1_overlap(app, client, tmp_path, monkeypatch):
+    """Verify chunk=1 overlaps Turn 1 ONNX synthesis with turns_builder() and never synthesizes Turn 1 twice."""
+    import array
+    import math
+    import threading
+    import time
+    import app.utils.audio_narrator as narr
+    import app.utils.yoruba_tts as ytts
+
+    for k in ('SPITCH_API_KEY', 'YARNGPT_API_KEY', 'ELEVENLABS_API_KEY', 'GEMINI_API_KEY'):
+        monkeypatch.delenv(k, raising=False)
+
+    app.config['UPLOAD_FOLDER'] = str(tmp_path / 'uploads_overlap')
+    _seed_story(app, slug='yoruba-overlap-test', language='yo')
+
+    fake_turns = [
+        {'speaker': 'A', 'text': 'Ẹ káàbọ̀ sí Ilé-Iṣẹ́ Ìròyìn Ìmọ́lẹ̀.'},
+        {'speaker': 'B', 'text': 'Bẹ́ẹ̀ gẹ́gẹ́ ni, Fúnkẹ́! Èmi ni Kúnlé.'},
+        {'speaker': 'A', 'text': 'Ìjọba Ọ̀yọ́ ti bẹ̀rẹ̀ iṣẹ́ ọ̀nà tuntun.'},
+        {'speaker': 'B', 'text': 'Ẹ ṣeun tí ẹ bá wa gbọ́. Ó dàbọ̀!'},
+    ]
+
+    t1_started = threading.Event()
+    overlap_observed = {'hit': False}
+    synth_texts = []
+
+    def _fake_pcm(text: str, speaker: str = 'A') -> bytes:
+        synth_texts.append((speaker, text))
+        if text == fake_turns[1]['text']:
+            t1_started.set()
+            time.sleep(0.08)
+        sr = 24000
+        return array.array('h', (int(6500 * math.sin(2.0 * math.pi * 260.0 * i / sr)) for i in range(int(sr * 0.8)))).tobytes()
+
+    def _fake_dialogue(art, duo, mode='full'):
+        # Confirm Turn 1 worker thread is already running concurrently while dialogue LLM runs!
+        if t1_started.wait(timeout=1.5):
+            overlap_observed['hit'] = True
+        return list(fake_turns)
+
+    monkeypatch.setattr(ytts, 'is_native_yoruba_tts_available', lambda: True)
+    monkeypatch.setattr(ytts, 'synthesize_yoruba_turn_pcm', _fake_pcm)
+    monkeypatch.setattr(
+        narr,
+        'build_yoruba_article_opening_exchange',
+        lambda art, duo, first_turn_only=False: fake_turns[:1] if first_turn_only else fake_turns[:2],
+    )
+    monkeypatch.setattr(narr, 'generate_yoruba_podcast_dialogue', _fake_dialogue)
+
+    r_c1 = client.get('/api/audio/article/yoruba-overlap-test?lang=yo&chunked=1&chunk=1')
+    assert r_c1.status_code == 200
+    d_c1 = r_c1.get_json()
+    assert d_c1['stage'] == 'chunk'
+    assert d_c1['chunk'] == 1
+    assert d_c1['chunk_audio_url'].startswith('data:audio/mpeg;base64,')
+    assert overlap_observed['hit'] is True, 'Turn 1 synthesis did not overlap concurrently with dialogue generation!'
+    assert synth_texts == [('B', fake_turns[1]['text'])], f'Expected Turn 1 synthesized exactly once, got: {synth_texts}'
+
 
 
 

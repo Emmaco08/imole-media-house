@@ -114,8 +114,12 @@ _YO_TONED_UNITS: dict[int, str] = {
     5: 'márùn-ún', 6: 'mẹ́fà', 7: 'méje', 8: 'mẹ́jọ', 9: 'mẹ́sàn-án',
     10: 'mẹ́wàá', 11: 'mọ́kànlá', 12: 'méjìlá', 13: 'mẹ́tàlá', 14: 'mẹ́rìnlá',
     15: 'mẹ́ẹ̀ẹ́dógún', 16: 'mẹ́rìndínlógún', 17: 'mẹ́tàdínlógún', 18: 'méjìdínlógún', 19: 'mọ́kàndínlógún',
-    20: 'ogún', 30: 'ọgbọ̀n', 40: 'ogójì', 50: 'àádọ́ta', 60: 'ọgọ́ta',
+    20: 'ogún', 21: 'mọ́kànlélógún', 22: 'méjìlélógún', 23: 'mẹ́tàlélógún', 24: 'mẹ́rìnlélógún',
+    25: 'mẹ́ẹ̀ẹ́dọ́gbọ̀n', 26: 'mẹ́rìndínlọ́gbọ̀n', 27: 'mẹ́tàdínlọ́gbọ̀n', 28: 'méjìdínlọ́gbọ̀n', 29: 'mọ́kàndínlọ́gbọ̀n',
+    30: 'ọgbọ̀n', 31: 'mọ́kànlélọ́gbọ̀n', 32: 'méjìlélọ́gbọ̀n', 33: 'mẹ́tàlélọ́gbọ̀n', 34: 'mẹ́rìnlélọ́gbọ̀n',
+    35: 'márùndínlógójì', 40: 'ogójì', 50: 'àádọ́ta', 60: 'ọgọ́ta',
     70: 'àádọ́rin', 80: 'ọgọ́rin', 90: 'àádọ́rùn-ún', 100: 'ọgọ́rùn-ún',
+    200: 'igba', 300: 'ọ̀ọ́dúnrún', 400: 'irinwó', 500: 'ẹ̀ẹ́dẹ́gbẹ̀ta',
 }
 
 _YO_TONED_CURRENCY: dict[str, str] = {
@@ -156,8 +160,15 @@ _PRE_AMI_REPLACEMENTS: list[tuple[re.Pattern, str]] = [
     (re.compile(r'\bPodcast\b', re.IGNORECASE), 'ìgbóhùnsáfẹ́fẹ́'),
     (re.compile(r'\bFederal\s+Government\b', re.IGNORECASE), 'Ìjọba Àpapọ̀'),
     (re.compile(r'\bNational\s+Assembly\b', re.IGNORECASE), 'Ilé Ìgbìmọ̀ Aṣòfin Àpapọ̀'),
+    (re.compile(r'\bHouse\s+of\s+Representatives\b', re.IGNORECASE), 'Ilé Ìgbìmọ̀ Aṣòfin Kékeré'),
     (re.compile(r'\bSupreme\s+Court\b', re.IGNORECASE), 'Ilé-ẹjọ́ Gíga Jù Lọ'),
+    (re.compile(r'\bCentral\s+Bank\b', re.IGNORECASE), 'Báńkì Àpapọ̀'),
+    (re.compile(r'\bManaging\s+Director\b', re.IGNORECASE), 'Olùdarí Àgbà'),
+    (re.compile(r'\bChief\s+Executive\b', re.IGNORECASE), 'Olórí Ilé-Iṣẹ́'),
+    (re.compile(r'\bPremier\s+League\b', re.IGNORECASE), 'Pírímíà Líìgì'),
+    (re.compile(r'\bChampions\s+League\b', re.IGNORECASE), 'Ṣáḿpíọ̀nsì Líìgì'),
     (re.compile(r'\bSuper\s+Eagles\b', re.IGNORECASE), 'Súpà Ígùsì'),
+    (re.compile(r'\bSuper\s+Falcons\b', re.IGNORECASE), 'Súpà Fálíkọ́nsì'),
     (re.compile(r'\bCross\s+River\b', re.IGNORECASE), 'Kúrọ́sì Rífà'),
     (re.compile(r'\bAkwa\s+Ibom\b', re.IGNORECASE), 'Àkwá Íbọ̀mù'),
     (re.compile(r'\bPort\s+Harcourt\b', re.IGNORECASE), 'Pọ́tàkọ́ọ̀tì'),
@@ -167,15 +178,48 @@ _PRE_AMI_REPLACEMENTS: list[tuple[re.Pattern, str]] = [
     (re.compile(r'\bGovernor\b', re.IGNORECASE), 'Gómìnà'),
     (re.compile(r'\bMinister\b', re.IGNORECASE), 'Mínísítà'),
     (re.compile(r'\bSenator\b', re.IGNORECASE), 'Sẹ́nẹ́tọ̀'),
+    (re.compile(r'\bSenate\b', re.IGNORECASE), 'Ilé Ìgbìmọ̀ Aṣòfin Àgbà'),
+    (re.compile(r'\bNigComSat\b', re.IGNORECASE), 'Nàígíkọ́m̀sáàtì'),
+    (re.compile(r'\bsatellites?\b', re.IGNORECASE), 'sátẹ́láìtì'),
+    (re.compile(r'\btelecom(?:s|munications?)?\b', re.IGNORECASE), 'ìbánisọ̀rọ̀'),
+    (re.compile(r'\bbroadband\b', re.IGNORECASE), 'ìkànnì ayélujára'),
+    (re.compile(r'\bbandwidth\b', re.IGNORECASE), 'agbára ayélujára'),
+    (re.compile(r'\binternet\b', re.IGNORECASE), 'ẹ̀rọ ayélujára'),
+    (re.compile(r'\btechnology\b', re.IGNORECASE), 'ìmọ̀-ẹ̀rọ'),
+    (re.compile(r'\bdigital\b', re.IGNORECASE), 'ìgbàlódé'),
+    (re.compile(r'\brefinery\b', re.IGNORECASE), 'ilé-iṣẹ́ ìfọpo'),
+    (re.compile(r'\buniversity\b', re.IGNORECASE), 'yunifásítì'),
+    (re.compile(r'\bhospital\b', re.IGNORECASE), 'ilé-ìwòsàn'),
     (re.compile(r'\bNNPCL\b'), 'Ẹ́n Ẹ́n Pí Sí'),
     (re.compile(r'\bNNPC\b'), 'Ẹ́n Ẹ́n Pí Sí'),
     (re.compile(r'\bCBN\b'), 'Sí Bí Ẹ́n'),
+    (re.compile(r'\bNCC\b'), 'Ẹ́n Sí Sí'),
+    (re.compile(r'\bNITDA\b'), 'Nítídà'),
+    (re.compile(r'\bNBS\b'), 'Ẹ́n Bí Ẹ́sì'),
+    (re.compile(r'\bNCDC\b'), 'Ẹ́n Sí Dí Sí'),
+    (re.compile(r'\bNDLEA\b'), 'Ẹ́n Dí Ẹ́lù Ì É'),
+    (re.compile(r'\bFRSC\b'), 'àjọ ààbò ojú-ọ̀nà'),
+    (re.compile(r'\bDSS\b'), 'Dí Ẹ́sì Ẹ́sì'),
+    (re.compile(r'\bFIRS\b'), 'àjọ owó-orí àpapọ̀'),
+    (re.compile(r'\bNLC\b'), 'ẹgbẹ́ àwọn òṣìṣẹ́ Nàìjíríà'),
+    (re.compile(r'\bTUC\b'), 'Tí Yú Sí'),
+    (re.compile(r'\bNYSC\b'), 'àgọ́ agbánirọ̀'),
+    (re.compile(r'\bNECO\b'), 'Nẹ́kò'),
+    (re.compile(r'\bFCT\b'), 'Àbújá'),
+    (re.compile(r'\bGDP\b'), 'ìdàgbàsókè ọrọ̀-ajé'),
+    (re.compile(r'\bVAT\b'), 'owó-orí Fáàtì'),
+    (re.compile(r'\bCEO\b'), 'olórí ilé-iṣẹ́'),
+    (re.compile(r'\bMD\b'), 'olùdarí àgbà'),
     (re.compile(r'\bINEC\b'), 'Àínẹ́kì'),
     (re.compile(r'\bEFCC\b'), 'Ì Ẹ́fù Sí Sí'),
     (re.compile(r'\bICPC\b'), 'Àì Sí Pí Sí'),
     (re.compile(r'\bNAFDAC\b'), 'Náfídáàkì'),
     (re.compile(r'\bECOWAS\b'), 'Ẹ́kówáàsì'),
     (re.compile(r'\bAFCON\b'), 'Áfíkọ́ọ̀nù'),
+    (re.compile(r'\bNPFL\b'), 'líìgì bọ́ọ̀lù Nàìjíríà'),
+    (re.compile(r'\bUEFA\b'), 'Yúẹ́fà'),
+    (re.compile(r'\bFIFA\b'), 'Fífà'),
+    (re.compile(r'\bCAF\b'), 'Káàfù'),
     (re.compile(r'\bASUU\b'), 'Ásùú'),
     (re.compile(r'\bWAEC\b'), 'Wáyẹ́ẹ̀kì'),
     (re.compile(r'\bJAMB\b'), 'Jám̀bù'),
@@ -233,6 +277,11 @@ _YO_AUTHORITATIVE_PHRASE_TOKENS: list[tuple[tuple[str, ...], str, bool]] = [
     (('peter', 'obi'), 'Pítà Óbí', False),
     (('olusegun', 'obasanjo'), 'Olúṣẹ́gun Ọbásanjọ́', False),
     (('wole', 'soyinka'), 'Wọlé Ṣóyínká', False),
+    (('oruko', 'mi', 'ni'), 'orúkọ mi ni', True),
+    (('emi', 'ni'), 'èmi ni', True),
+    (('se', 'e', 'ri', 'i'), 'ṣé ẹ rí i', True),
+    (('e', 'je', 'ka'), 'ẹ jẹ́ ká', True),
+    (('o', 'seeni', 'laaanu'), 'ó ṣeeni láàánú', True),
     (('bee', 'gege', 'ni'), 'bẹ́ẹ̀ gẹ́gẹ́ ni', True),
     (('e', 'ku', 'igbadun'), 'ẹ kú ìgbàdùn', True),
     (('e', 'ku', 'ikale'), 'ẹ kú ìkàlẹ̀', True),
@@ -427,7 +476,11 @@ def _int_to_toned_yoruba(n: int) -> str:
     if n < 1000:
         h = n // 100
         rem = n % 100
-        base = 'ọgọ́rùn-ún' if h == 1 else f'ọgọ́rùn-ún {_YO_TONED_UNITS.get(h, str(h))}'
+        h_val = h * 100
+        if h_val in _YO_TONED_UNITS:
+            base = _YO_TONED_UNITS[h_val]
+        else:
+            base = f'ọgọ́rùn-ún {_YO_TONED_UNITS.get(h, str(h))}'
         return base if rem == 0 else f'{base} ó lé {_int_to_toned_yoruba(rem)}'
     if n < 1_000_000:
         th = n // 1000
@@ -866,13 +919,17 @@ def restore_yoruba_diacritics(text: str, use_neural: bool = True) -> str:
     return _apply_authoritative_yoruba_lexicon(result)
 
 
-def prepare_yoruba_broadcast_text(text: str, use_neural_diacritics: bool = True) -> str:
+def prepare_yoruba_broadcast_text(
+    text: str,
+    use_neural_diacritics: bool = True,
+    phonetic_fallback: bool = True,
+) -> str:
     """
     Prepare Yorùbá broadcast copy with 100% tone-marked accuracy:
     1) Strip URLs/stage directions and expand currencies, percentages, and digits to toned Yorùbá words.
     2) Expand English acronyms/institutions into native Yorùbá broadcast forms.
     3) Restore missing Yorùbá tones via AMI BiLSTM ONNX + Authoritative Nigerian Broadcast Lexicon.
-    4) Normalize non-Yorùbá Latin digraphs cleanly while preserving all punctuation (`, . ? !`).
+    4) Optionally normalize non-Yorùbá Latin digraphs cleanly for local ONNX G2P while preserving punctuation.
     """
     if not text:
         return ''
@@ -921,16 +978,17 @@ def prepare_yoruba_broadcast_text(text: str, use_neural_diacritics: bool = True)
     # Restore contextual Yorùbá tone marks & lock Nigerian proper nouns
     out = restore_yoruba_diacritics(out, use_neural=use_neural_diacritics)
 
-    # Map remaining non-Yorùbá Latin digraphs/letters phonetically (Yorùbá alphabet has no c, q, v, x, z)
-    out = re.sub(r'sh', 'ṣ', out, flags=re.IGNORECASE)
-    out = re.sub(r'ch', 'ṣ', out, flags=re.IGNORECASE)
-    out = re.sub(r'ph', 'f', out, flags=re.IGNORECASE)
-    out = re.sub(r'th', 't', out, flags=re.IGNORECASE)
-    out = re.sub(r'qu', 'kw', out, flags=re.IGNORECASE)
-    out = re.sub(r'ck', 'k', out, flags=re.IGNORECASE)
-    # Soft 'c' before e/i/ẹ/y in loanwords (telemedicine -> telemedisine, office -> ofise, service -> safise)
-    out = re.sub(r'c(?=[eiẹèéìíy])', 's', out, flags=re.IGNORECASE)
-    out = out.translate(str.maketrans({'c': 'k', 'C': 'K', 'q': 'k', 'Q': 'K', 'v': 'f', 'V': 'F', 'x': 's', 'X': 'S', 'z': 's', 'Z': 'S'}))
+    if phonetic_fallback:
+        # Map remaining non-Yorùbá Latin digraphs/letters phonetically for local ONNX G2P
+        out = re.sub(r'sh', 'ṣ', out, flags=re.IGNORECASE)
+        out = re.sub(r'ch', 'ṣ', out, flags=re.IGNORECASE)
+        out = re.sub(r'ph', 'f', out, flags=re.IGNORECASE)
+        out = re.sub(r'th', 't', out, flags=re.IGNORECASE)
+        out = re.sub(r'qu', 'kw', out, flags=re.IGNORECASE)
+        out = re.sub(r'ck', 'k', out, flags=re.IGNORECASE)
+        # Soft 'c' before e/i/ẹ/y in loanwords (telemedicine -> telemedisine, office -> ofise, service -> safise)
+        out = re.sub(r'c(?=[eiẹèéìíy])', 's', out, flags=re.IGNORECASE)
+        out = out.translate(str.maketrans({'c': 'k', 'C': 'K', 'q': 'k', 'Q': 'K', 'v': 'f', 'V': 'F', 'x': 's', 'X': 'S', 'z': 's', 'Z': 'S'}))
 
     out = unicodedata.normalize('NFC', out)
     out = re.sub(r'\s+([,.;:!?])', r'\1', out)
@@ -1189,86 +1247,245 @@ def _split_clauses_for_mms(text: str) -> list[tuple[str, int]]:
 
 
 # ---------------------------------------------------------------------------
-# Optional Commercial Studio Yorùbá Cloud API Adapter (Spitch / YarnGPT)
+# Studio Cloud Yorùbá TTS Engine (Spitch / YarnGPT / ElevenLabs / Gemini 3.8)
 # ---------------------------------------------------------------------------
-def _try_cloud_studio_yoruba_pcm(normalized_text: str, speaker: str = 'A') -> bytes | None:
-    """
-    Optional commercial studio Nigerian Yorùbá TTS hook when SPITCH_API_KEY or
-    YARNGPT_API_KEY is explicitly configured in environment variables.
-    Returns 24 kHz mono 16-bit PCM bytes, or None to fall straight through to Ohùn ONNX.
-    """
-    spitch_key = (os.environ.get('SPITCH_API_KEY') or '').strip()
-    yarngpt_key = (os.environ.get('YARNGPT_API_KEY') or '').strip()
-    if not spitch_key and not yarngpt_key:
-        return None
+def get_active_cloud_yoruba_provider() -> str:
+    """Return active studio cloud Yorùbá TTS provider name, or '' when running built-in local ONNX."""
+    if (os.environ.get('SPITCH_API_KEY') or '').strip():
+        return 'spitch'
+    if (os.environ.get('YARNGPT_API_KEY') or '').strip():
+        return 'yarngpt'
+    if (os.environ.get('ELEVENLABS_API_KEY') or '').strip():
+        return 'elevenlabs'
+    if (os.environ.get('GEMINI_API_KEY') or '').strip():
+        return 'gemini'
+    return ''
 
+
+def has_cloud_studio_yoruba_tts() -> bool:
+    """Return True when any studio cloud Yorùbá TTS provider API key is configured."""
+    return bool(get_active_cloud_yoruba_provider())
+
+
+def _decode_audio_to_studio_pcm(raw_audio: bytes, mime_type: str = '') -> bytes | None:
+    """Decode MP3/WAV or raw 24 kHz mono L16 PCM bytes into 24 kHz mono signed 16-bit PCM."""
+    if not raw_audio or len(raw_audio) < 400:
+        return None
+    mt = (mime_type or '').lower()
+    if (not raw_audio[:4] == b'RIFF') and ('l16' in mt or 'pcm' in mt):
+        usable = len(raw_audio) - (len(raw_audio) % 2)
+        return raw_audio[:usable] if usable >= 400 else None
     try:
         import miniaudio
-    except Exception:
-        return None
-
-    raw_audio: bytes = b''
-    if spitch_key:
-        try:
-            voice = 'sade' if speaker != 'B' else 'segun'
-            payload = json.dumps({
-                'text': normalized_text,
-                'language': 'yo',
-                'voice': voice,
-                'format': 'mp3',
-            }).encode('utf-8')
-            req = urllib.request.Request(
-                'https://api.spitch.app/v1/speech',
-                data=payload,
-                headers={
-                    'Authorization': f'Bearer {spitch_key}',
-                    'Content-Type': 'application/json',
-                    'User-Agent': 'ImoleMediaHouse-YorubaTTS/2.0',
-                },
-                method='POST',
-            )
-            with urllib.request.urlopen(req, timeout=18) as resp:
-                if resp.status == 200:
-                    raw_audio = resp.read()
-        except Exception:
-            raw_audio = b''
-
-    if not raw_audio and yarngpt_key:
-        try:
-            voice = 'Idera' if speaker != 'B' else 'Femi'
-            payload = json.dumps({
-                'text': normalized_text,
-                'voice': voice,
-                'response_format': 'mp3',
-            }).encode('utf-8')
-            req = urllib.request.Request(
-                'https://yarngpt.ai/api/v1/tts',
-                data=payload,
-                headers={
-                    'Authorization': f'Bearer {yarngpt_key}',
-                    'Content-Type': 'application/json',
-                    'User-Agent': 'ImoleMediaHouse-YorubaTTS/2.0',
-                },
-                method='POST',
-            )
-            with urllib.request.urlopen(req, timeout=20) as resp:
-                if resp.status == 200:
-                    raw_audio = resp.read()
-        except Exception:
-            raw_audio = b''
-
-    if len(raw_audio) < 500:
-        return None
-    try:
         dec = miniaudio.decode(
             raw_audio,
             output_format=miniaudio.SampleFormat.SIGNED16,
             nchannels=1,
             sample_rate=_STUDIO_SR,
         )
-        return bytes(dec.samples.tobytes())
+        out = bytes(dec.samples.tobytes())
+        return out if len(out) >= 400 else None
     except Exception:
         return None
+
+
+def _synth_spitch_yoruba_pcm(text: str, speaker: str, api_key: str) -> bytes | None:
+    """Spitch Lagos Studio Nigerian Yorùbá TTS (`sade` female / `segun` male, native 24 kHz)."""
+    voice = (os.environ.get('SPITCH_YO_VOICE_B') or 'segun').strip() if speaker == 'B' else (os.environ.get('SPITCH_YO_VOICE_A') or 'sade').strip()
+    payload = json.dumps({
+        'text': text,
+        'language': 'yo',
+        'voice': voice,
+        'format': 'mp3',
+        'sample_rate': _STUDIO_SR,
+        'speed': 1.0,
+    }).encode('utf-8')
+    req = urllib.request.Request(
+        'https://api.spitch.app/v1/speech',
+        data=payload,
+        headers={
+            'Authorization': f'Bearer {api_key}',
+            'Content-Type': 'application/json',
+            'User-Agent': 'ImoleMediaHouse-YorubaTTS/3.0',
+        },
+        method='POST',
+    )
+    with urllib.request.urlopen(req, timeout=18) as resp:
+        if resp.status == 200:
+            return _decode_audio_to_studio_pcm(resp.read(), 'audio/mpeg')
+    return None
+
+
+def _synth_yarngpt_yoruba_pcm(text: str, speaker: str, api_key: str) -> bytes | None:
+    """YarnGPT Lagos/UNILAG Studio Nigerian Yorùbá TTS (`Idera` female / `Femi` male)."""
+    voice = (os.environ.get('YARNGPT_YO_VOICE_B') or 'Femi').strip() if speaker == 'B' else (os.environ.get('YARNGPT_YO_VOICE_A') or 'Idera').strip()
+    payload = json.dumps({
+        'text': text,
+        'voice': voice,
+        'response_format': 'mp3',
+    }).encode('utf-8')
+    req = urllib.request.Request(
+        'https://yarngpt.ai/api/v1/tts',
+        data=payload,
+        headers={
+            'Authorization': f'Bearer {api_key}',
+            'Content-Type': 'application/json',
+            'User-Agent': 'ImoleMediaHouse-YorubaTTS/3.0',
+        },
+        method='POST',
+    )
+    with urllib.request.urlopen(req, timeout=22) as resp:
+        if resp.status == 200:
+            return _decode_audio_to_studio_pcm(resp.read(), 'audio/mpeg')
+    return None
+
+
+def _synth_elevenlabs_yoruba_pcm(text: str, speaker: str, api_key: str) -> bytes | None:
+    """ElevenLabs Eleven v4 / v3 Studio Yorùbá TTS (`language_code='yo'`)."""
+    voice_id = (
+        (os.environ.get('ELEVENLABS_YO_VOICE_B') or 'JBFqnCBsd6RMkjVDRZzb').strip()
+        if speaker == 'B'
+        else (os.environ.get('ELEVENLABS_YO_VOICE_A') or 'EXAVITQu4vr4xnSDxMaL').strip()
+    )
+    for model_id in ('eleven_v4', 'eleven_v3'):
+        try:
+            payload = json.dumps({
+                'text': text,
+                'model_id': model_id,
+                'language_code': 'yo',
+            }).encode('utf-8')
+            req = urllib.request.Request(
+                f'https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128',
+                data=payload,
+                headers={
+                    'xi-api-key': api_key,
+                    'Content-Type': 'application/json',
+                    'Accept': 'audio/mpeg',
+                    'User-Agent': 'ImoleMediaHouse-YorubaTTS/3.0',
+                },
+                method='POST',
+            )
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                if resp.status == 200:
+                    pcm = _decode_audio_to_studio_pcm(resp.read(), 'audio/mpeg')
+                    if pcm:
+                        return pcm
+        except Exception:
+            continue
+    return None
+
+
+def _synth_gemini_yoruba_pcm(text: str, speaker: str, api_key: str) -> bytes | None:
+    """Google Gemini 3.8 Flash TTS (Studio-grade multi-accent TTS, free tier available via Google AI Studio)."""
+    import base64
+    import urllib.error
+
+    voice_name = (
+        (os.environ.get('GEMINI_YO_VOICE_B') or 'Charon').strip()
+        if speaker == 'B'
+        else (os.environ.get('GEMINI_YO_VOICE_A') or 'Sulafat').strip()
+    )
+    is_solemn = bool(_YO_SOLEMN_RE.search(text))
+    style = (
+        'Calm, compassionate native Nigerian Yorùbá radio journalist speaking Standard Yorùbá with authentic dò-re-mí tonal inflection and natural dignity.'
+        if is_solemn
+        else 'Warm, lively native Nigerian Yorùbá radio broadcaster in Ibadan and Lagos speaking Standard Yorùbá with natural dò-re-mí tonal cadence and conversational warmth.'
+    )
+
+    for model_id in ('gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'):
+        for use_lang_code in (True, False):
+            speech_cfg: dict[str, Any] = {
+                'voiceConfig': {'prebuiltVoiceConfig': {'voiceName': voice_name}},
+            }
+            if use_lang_code:
+                speech_cfg['languageCode'] = 'yo-NG'
+            body = json.dumps({
+                'contents': [{
+                    'role': 'user',
+                    'parts': [{
+                        'text': text,
+                        'speechMetadata': {'style': style},
+                    }],
+                }],
+                'generationConfig': {
+                    'responseModalities': ['AUDIO'],
+                    'speechConfig': speech_cfg,
+                },
+            }).encode('utf-8')
+            req = urllib.request.Request(
+                f'https://generativelanguage.googleapis.com/v1beta/models/{model_id}:generateContent?key={api_key}',
+                data=body,
+                headers={
+                    'Content-Type': 'application/json',
+                    'User-Agent': 'ImoleMediaHouse-YorubaTTS/3.0',
+                },
+                method='POST',
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=22) as resp:
+                    data = json.loads(resp.read().decode('utf-8'))
+                for cand in (data.get('candidates') or []):
+                    for part in ((cand.get('content') or {}).get('parts') or []):
+                        inline = part.get('inlineData') or part.get('inline_data') or {}
+                        b64 = inline.get('data')
+                        if b64:
+                            raw = base64.b64decode(b64)
+                            mime = inline.get('mimeType') or inline.get('mime_type') or 'audio/wav'
+                            pcm = _decode_audio_to_studio_pcm(raw, mime)
+                            if pcm:
+                                return pcm
+                break
+            except urllib.error.HTTPError as he:
+                if he.code == 400 and use_lang_code:
+                    continue  # Retry same model with automatic language detection
+                break
+            except Exception:
+                break
+    return None
+
+
+def _try_cloud_studio_yoruba_pcm(text: str, speaker: str = 'A') -> bytes | None:
+    """
+    Studio cloud Nigerian Yorùbá TTS cascade:
+    Spitch (Lagos) -> YarnGPT (Lagos/UNILAG) -> ElevenLabs v4/v3 -> Google Gemini 3.8 Flash TTS.
+    Returns 24 kHz mono 16-bit PCM bytes, or None to fall straight through to built-in Ohùn ONNX.
+    """
+    spitch_key = (os.environ.get('SPITCH_API_KEY') or '').strip()
+    yarngpt_key = (os.environ.get('YARNGPT_API_KEY') or '').strip()
+    eleven_key = (os.environ.get('ELEVENLABS_API_KEY') or '').strip()
+    gemini_key = (os.environ.get('GEMINI_API_KEY') or '').strip()
+    if not (spitch_key or yarngpt_key or eleven_key or gemini_key):
+        return None
+
+    for key, fn in (
+        (spitch_key, _synth_spitch_yoruba_pcm),
+        (yarngpt_key, _synth_yarngpt_yoruba_pcm),
+        (eleven_key, _synth_elevenlabs_yoruba_pcm),
+        (gemini_key, _synth_gemini_yoruba_pcm),
+    ):
+        if not key:
+            continue
+        try:
+            pcm = fn(text, speaker, key)
+            if pcm:
+                return pcm
+        except Exception:
+            continue
+    return None
+
+
+def synthesize_yoruba_turns_cloud_parallel(turns: list[dict[str, str]], max_workers: int = 4) -> list[bytes]:
+    """Synthesize a list of Yorùbá dialogue turns concurrently via configured cloud studio TTS (24 kHz mono PCM)."""
+    if not turns:
+        return []
+
+    def _one(t: dict[str, str]) -> bytes:
+        spk = 'B' if t.get('speaker') == 'B' else 'A'
+        return synthesize_yoruba_turn_pcm(t.get('text') or '', speaker=spk)
+
+    workers = max(1, min(max_workers, len(turns)))
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        return list(ex.map(_one, turns))
 
 
 # ---------------------------------------------------------------------------
@@ -1287,7 +1504,9 @@ def _synthesize_ohun_pcm(normalized: str, speaker: str = 'A') -> bytes:
     pad = pmap.get('_', [0])
     eos = pmap.get('$', [2])
     sid = _OHUN_SPEAKER_A if speaker != 'B' else _OHUN_SPEAKER_B
-    base_len_scale = 0.91 if speaker != 'B' else 0.89
+    # Match Ohùn-Yorùbá's trained OpenSLR-86 Lagos native tempo (length_scale ~1.0, noise_scale 0.667, noise_w 0.80)
+    # so Yorùbá dò-re-mí tonal contours have full room to land without sounding clipped or rushed.
+    base_len_scale = 1.00 if speaker != 'B' else 0.98
 
     sentences = _split_sentences_for_ohun(normalized)
     if not sentences:
@@ -1308,25 +1527,25 @@ def _synthesize_ohun_pcm(normalized: str, speaker: str = 'A') -> bytes:
         if len(ids) < 5:
             continue
 
-        # Expressive Nigerian broadcast micro-prosody per sentence
+        # Expressive Nigerian broadcast micro-prosody anchored around Ohùn's trained defaults
         is_solemn = bool(_YO_SOLEMN_RE.search(sent))
         is_lively = (not is_solemn) and bool(_YO_LIVELY_RE.search(sent))
         if is_solemn:
-            len_scale = base_len_scale + 0.07
-            noise_scale = 0.54
-            noise_w = 0.68
-        elif is_lively:
-            len_scale = base_len_scale - 0.03
+            len_scale = base_len_scale + 0.06
             noise_scale = 0.62
-            noise_w = 0.75
+            noise_w = 0.76
+        elif is_lively:
+            len_scale = base_len_scale - 0.02
+            noise_scale = 0.68
+            noise_w = 0.82
         elif sent.endswith('?'):
             len_scale = base_len_scale - 0.01
-            noise_scale = 0.60
-            noise_w = 0.74
+            noise_scale = 0.67
+            noise_w = 0.81
         else:
             len_scale = base_len_scale
-            noise_scale = 0.58
-            noise_w = 0.72
+            noise_scale = 0.667
+            noise_w = 0.80
 
         with _INFER_LOCK:
             wav = session.run(
@@ -1406,17 +1625,21 @@ def synthesize_yoruba_turn_pcm(text: str, speaker: str = 'A') -> bytes:
     """
     Synthesize one Yorùbá podcast turn with authentic Nigerian Yorùbá intonation & pronunciation.
     Returns studio-ready 24 kHz mono signed 16-bit PCM bytes:
-    - speaker 'A' (Fúnkẹ́): native Nigerian female lead news anchor (`Ohùn sid=8`)
-    - speaker 'B' (Kúnlé): native Nigerian male senior analyst (`Ohùn sid=25`)
+    - When a studio cloud API key is configured (SPITCH_API_KEY / YARNGPT_API_KEY /
+      ELEVENLABS_API_KEY / GEMINI_API_KEY), uses studio cloud Nigerian Yorùbá speech.
+    - Otherwise uses built-in Ohùn-Yorùbá 22.05 kHz multi-speaker ONNX (`sid=8` Fúnkẹ́ / `sid=25` Kúnlé)
+      with Meta MMS-TTS-YOR automatic fallback.
     """
-    normalized = prepare_yoruba_broadcast_text(text, use_neural_diacritics=True)
+    if has_cloud_studio_yoruba_tts():
+        cloud_text = prepare_yoruba_broadcast_text(text, use_neural_diacritics=True, phonetic_fallback=False)
+        if cloud_text:
+            cloud_pcm = _try_cloud_studio_yoruba_pcm(cloud_text, speaker=speaker)
+            if cloud_pcm:
+                return cloud_pcm
+
+    normalized = prepare_yoruba_broadcast_text(text, use_neural_diacritics=True, phonetic_fallback=True)
     if not normalized:
         return b''
-
-    # Optional commercial studio provider if explicitly configured via env
-    cloud_pcm = _try_cloud_studio_yoruba_pcm(normalized, speaker=speaker)
-    if cloud_pcm:
-        return cloud_pcm
 
     # Primary built-in engine: Ohùn-Yorùbá 22.05 kHz multi-speaker native Nigerian female & male
     ohun_pcm = _synthesize_ohun_pcm(normalized, speaker=speaker)

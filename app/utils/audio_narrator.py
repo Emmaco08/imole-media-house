@@ -1402,22 +1402,21 @@ def _yoruba_story_lead(article, max_chars: int = 210) -> str:
     return ''
 
 
-def build_yoruba_article_opening_exchange(article, duo: dict[str, Any]) -> list[dict[str, str]]:
+def build_yoruba_article_opening_exchange(
+    article,
+    duo: dict[str, Any],
+    first_turn_only: bool = False,
+) -> list[dict[str, str]]:
     """Fast, authentic 2-turn native Nigerian Yorùbá radio opening between Fúnkẹ́ & Kúnlé (full `àmì ohùn`)."""
     host_a = duo['A']['name']
     host_b = duo['B']['name']
     raw_title = _yoruba_story_title(article)
     spoken_title = _yoruba_spoken_headline(article, allow_translate=True, max_words=9)
     raw_lead = _yoruba_story_lead(article, max_chars=150)
-    spoken_lead = (
-        _polish_yoruba_broadcast_turn(_cap_turn_words(raw_lead, max_words=18))
-        if _is_clean_yoruba_turn(raw_lead)
-        else ''
-    )
     serious = any(sig in f"{raw_title} {raw_lead}".lower() for sig in _SERIOUS_TONE_SIGNALS)
     seed = _story_seed_int(f"yo-open-v6:{getattr(article, 'id', 0)}:{raw_title}")
 
-    # Keep Turn 0 punchy (~19–25 words, 2 short sentences -> ~7–8.5s warm speech, fast ONNX pass!)
+    # Keep Turn 0 punchy (~19–25 words, 2 short sentences -> ~7.5–9.5s warm speech, fast ONNX pass!)
     tail_phrase = f": {spoken_title}" if spoken_title else " tó ṣẹ̀ṣẹ̀ wọlé lónìí"
     if serious:
         t1_variants = [
@@ -1432,6 +1431,14 @@ def build_yoruba_article_opening_exchange(article, duo: dict[str, Any]) -> list[
         ]
 
     s1, t1_text = t1_variants[seed % len(t1_variants)]
+    if first_turn_only:
+        return [{'speaker': s1, 'text': _cap_turn_words(t1_text, max_words=30)}]
+
+    spoken_lead = (
+        _polish_yoruba_broadcast_turn(_cap_turn_words(raw_lead, max_words=18))
+        if _is_clean_yoruba_turn(raw_lead)
+        else ''
+    )
     s2 = 'B' if s1 == 'A' else 'A'
     n1 = host_a if s1 == 'A' else host_b
     n2 = host_b if s1 == 'A' else host_a
@@ -1544,14 +1551,16 @@ def generate_yoruba_podcast_dialogue(article, duo: dict[str, Any], mode: str = '
         f"HOSTS: {host_a} (speaker 'A', lively, warm female anchor) and {host_b} (speaker 'B', perceptive, authoritative male co-host).\n"
         f"{tone_note}\n\n"
         "IMPORTANT: Your lines will be translated directly into spoken Standard Yorùbá radio speech and tone-marked for broadcast.\n"
-        "Write in natural, conversational, everyday Nigerian radio phrasing that translates smoothly and warmly into Yorùbá — "
-        "use direct questions ('Do you see how this affects everyday families?', 'Wait, what did the governor say next?'), "
-        "warm spoken agreements ('That is truly important!', 'Honestly, people are talking about this everywhere.'), "
-        "and crisp short sentences with natural commas for breathing. Avoid Western corporate buzzwords or untranslatable idioms.\n"
+        "Write in simple, vivid, everyday Nigerian spoken phrasing that flows musically in Yorùbá — "
+        "use direct questions ('Do you see how this helps families?', 'Wait, what did the governor promise next?'), "
+        "warm spoken reactions ('That is truly important!', 'Honestly, people are talking about this everywhere.'), "
+        "and SHORT crisp sentences (8 to 15 words each) with natural commas for breathing.\n"
+        "SPEECH-CLARITY RULE: Avoid stacking obscure acronyms, technical jargon, or long chains of years/percentages in one sentence "
+        "(say 'the satellite agency' or 'more than double the revenue' instead of cramming acronyms and 4-digit years together).\n"
         "STRICT RULES:\n"
         f"1. CONTINUATION ONLY: Turns 1 and 2 have already aired. Start directly at Turn 3 with speaker '{s1}' ({n1}). Do NOT re-introduce the hosts or repeat the greeting!\n"
         f"2. LENGTH: Write EXACTLY {body_turns} alternating turns starting with '{s1}' ({s1}, {s2}, ...). "
-        "Keep EVERY turn punchy and natural: 16 to 28 words (1 to 2 crisp spoken sentences).\n"
+        "Keep EVERY turn punchy and natural: 16 to 26 words (1 to 2 short spoken sentences).\n"
         "3. FACTS ONLY: Discuss ONLY verified facts, names, places, and figures from the story below. Never invent quotes.\n"
         "4. TAKEAWAY: On your final turn, share a grounded takeaway on what Nigerians should watch next (do NOT say goodbye — the studio outro follows automatically).\n"
         "5. NO labels, NO markdown, NO stage directions like [laughs].\n"
@@ -1564,7 +1573,7 @@ def generate_yoruba_podcast_dialogue(article, duo: dict[str, Any], mode: str = '
 
     en_continuation = _call_fast_podcast_llm(sys_prompt, usr_prompt, duo, max_tokens=720, max_turns=body_turns)
     if en_continuation:
-        yo_continuation = _translate_turns_en_to_yo(en_continuation, max_words=40)
+        yo_continuation = _translate_turns_en_to_yo(en_continuation, max_words=38)
         if len(yo_continuation) >= 3:
             merged = _dedupe_yoruba_continuation(opening_turns, yo_continuation, max_turns=body_turns + 2)
             last_spk = merged[-1]['speaker'] if merged else s1
@@ -2446,27 +2455,51 @@ async def _synthesize_podcast_async(
     """
     is_intro_only = len(turns) <= 2
     is_yo_duo = duo.get('language') == 'yo'
-    intro_boundary_idx = 0 if (is_yo_duo and duo.get('engine') == 'mms_yor') else (1 if len(turns) >= 2 else 0)
-
-    # Primary genuine native Yorùbá synthesis path (Meta AI MMS-TTS-YOR ONNX)
+    cloud_yo_active = False
     if is_yo_duo and duo.get('engine') == 'mms_yor':
         try:
-            from app.utils.yoruba_tts import is_native_yoruba_tts_available, synthesize_yoruba_turn_pcm
-            if is_native_yoruba_tts_available():
-                pcm_chunks: list[bytes] = []
-                for t in turns:
-                    spk = t.get('speaker', 'A')
-                    raw_txt = t.get('text') or ''
-                    chunk_pcm = await asyncio.to_thread(synthesize_yoruba_turn_pcm, raw_txt, spk)
-                    pcm_chunks.append(chunk_pcm)
+            from app.utils.yoruba_tts import has_cloud_studio_yoruba_tts
+            cloud_yo_active = has_cloud_studio_yoruba_tts()
+        except Exception:
+            cloud_yo_active = False
+    intro_boundary_idx = 0 if (is_yo_duo and duo.get('engine') == 'mms_yor' and not cloud_yo_active) else (1 if len(turns) >= 2 else 0)
 
-                native_bc: dict[str, bytes] | None = None
-                if len(turns) >= 5:
-                    native_bc = {
-                        'A_soft': await asyncio.to_thread(synthesize_yoruba_turn_pcm, 'Bẹ́ẹ̀ ni.', 'A'),
-                        'B_warm': await asyncio.to_thread(synthesize_yoruba_turn_pcm, 'Òótọ́ ni.', 'B'),
-                        'B_soft': await asyncio.to_thread(synthesize_yoruba_turn_pcm, 'Bẹ́ẹ̀ ni.', 'B'),
-                    }
+    # Primary genuine native Yorùbá synthesis path (Studio Cloud TTS parallel OR Ohùn-Yorùbá / MMS ONNX)
+    if is_yo_duo and duo.get('engine') == 'mms_yor':
+        try:
+            from app.utils.yoruba_tts import (
+                is_native_yoruba_tts_available,
+                synthesize_yoruba_turn_pcm,
+                synthesize_yoruba_turns_cloud_parallel,
+            )
+            if cloud_yo_active or is_native_yoruba_tts_available():
+                if cloud_yo_active:
+                    pcm_chunks = await asyncio.to_thread(synthesize_yoruba_turns_cloud_parallel, turns, 4)
+                    native_bc: dict[str, bytes] | None = None
+                    if len(turns) >= 5:
+                        bc_turns = [
+                            {'speaker': 'A', 'text': 'Bẹ́ẹ̀ ni.'},
+                            {'speaker': 'B', 'text': 'Òótọ́ ni.'},
+                            {'speaker': 'B', 'text': 'Bẹ́ẹ̀ ni.'},
+                        ]
+                        bc_pcms = await asyncio.to_thread(synthesize_yoruba_turns_cloud_parallel, bc_turns, 3)
+                        if len(bc_pcms) == 3 and all(bc_pcms):
+                            native_bc = {'A_soft': bc_pcms[0], 'B_warm': bc_pcms[1], 'B_soft': bc_pcms[2]}
+                else:
+                    pcm_chunks = []
+                    for t in turns:
+                        spk = t.get('speaker', 'A')
+                        raw_txt = t.get('text') or ''
+                        chunk_pcm = await asyncio.to_thread(synthesize_yoruba_turn_pcm, raw_txt, spk)
+                        pcm_chunks.append(chunk_pcm)
+
+                    native_bc = None
+                    if len(turns) >= 5:
+                        native_bc = {
+                            'A_soft': await asyncio.to_thread(synthesize_yoruba_turn_pcm, 'Bẹ́ẹ̀ ni.', 'A'),
+                            'B_warm': await asyncio.to_thread(synthesize_yoruba_turn_pcm, 'Òótọ́ ni.', 'B'),
+                            'B_soft': await asyncio.to_thread(synthesize_yoruba_turn_pcm, 'Bẹ́ẹ̀ ni.', 'B'),
+                        }
 
                 mastered = _master_podcast_stereo_mp3(
                     turn_chunks=pcm_chunks,
@@ -2743,6 +2776,7 @@ def _build_inline_intro_payload(
         'stage': 'intro',
         'audio_url': f'data:audio/mpeg;base64,{b64}',
         'intro_duration_seconds': round(float(intro_dur), 2),
+        'intro_turns_count': len(turn_list) or 1,
         'duration_seconds': round(float(est_seconds), 1),
         'duration_label': format_duration(est_seconds),
         'waveform': [],
@@ -2910,6 +2944,7 @@ def _build_mms_yoruba_intro_payload(
         'stage': 'intro',
         'audio_url': f'data:audio/mpeg;base64,{b64}',
         'intro_duration_seconds': round(float(intro_dur), 2),
+        'intro_turns_count': 1,
         'duration_seconds': round(float(est_seconds), 1),
         'duration_label': format_duration(est_seconds),
         'waveform': [],
@@ -2934,13 +2969,14 @@ def _serve_or_store_mms_yoruba_chunked(
     upload_root: str,
     local_abs: str,
     chunk_idx: int | None = None,
+    opening_preview_builder=None,
 ) -> dict[str, Any]:
     """
     Resumable 1-turn-per-HTTP-request progressive native Yorùbá podcast streamer & assembler.
-    Each intermediate turn returns an inline stereo-mastered `chunk_audio_url` (~65 KB) so
-    the browser queues Turn 1 -> Turn 2 -> ... continuously with ZERO post-intro stall while
-    persisting `{parts_prefix}/t{N}.mp3`, then on the final turn assembles & caches the
-    permanent full stereo MP3 on Cloudflare Media CDN with exact `turn_starts` timestamps.
+    On chunk=1 (when script.json is first created), overlaps Turn 1 ONNX CPU synthesis with
+    LLM + NMT script generation (network I/O) so Turn 1 arrives ~4s earlier with ZERO stall.
+    Each intermediate turn returns an inline stereo-mastered `chunk_audio_url` (~65 KB), then
+    on the final turn assembles & caches the permanent full stereo MP3 on Cloudflare Media CDN.
     """
     import base64
     import tempfile
@@ -2956,6 +2992,9 @@ def _serve_or_store_mms_yoruba_chunked(
     turns: list[dict[str, Any]] = []
     jingle_after_idx: int | None = None
     just_created_script = False
+    pending_script_payload: bytes | None = None
+    pre_t1_spec: dict[str, str] | None = None
+    pre_t1_pcm: bytes | None = None
     raw_script = _read_part_bytes(script_key, use_cloud, upload_root)
     if raw_script:
         try:
@@ -2968,7 +3007,28 @@ def _serve_or_store_mms_yoruba_chunked(
             turns = []
 
     if not turns:
-        built = turns_builder() or []
+        # Overlap Turn 1 ONNX CPU inference with LLM+NMT network I/O when chunk=1 initializes the script!
+        if (chunk_idx is None or chunk_idx == 1) and opening_preview_builder is not None:
+            try:
+                preview_opening = opening_preview_builder() or []
+            except Exception:
+                preview_opening = []
+            if len(preview_opening) >= 2 and isinstance(preview_opening[1], dict) and str(preview_opening[1].get('text') or '').strip():
+                pre_t1_spec = {
+                    'speaker': 'B' if preview_opening[1].get('speaker') == 'B' else 'A',
+                    'text': str(preview_opening[1].get('text') or '').strip(),
+                }
+        if pre_t1_spec is not None:
+            with ThreadPoolExecutor(max_workers=1) as ex:
+                t1_fut = ex.submit(synthesize_yoruba_turn_pcm, pre_t1_spec['text'], pre_t1_spec['speaker'])
+                built = turns_builder() or []
+                try:
+                    pre_t1_pcm = t1_fut.result(timeout=25.0) or None
+                except Exception:
+                    pre_t1_pcm = None
+        else:
+            built = turns_builder() or []
+
         turns = [
             {
                 'speaker': 'B' if t.get('speaker') == 'B' else 'A',
@@ -2990,12 +3050,11 @@ def _serve_or_store_mms_yoruba_chunked(
                 )
                 turns = list(turns[:mid_pos]) + [lead_turn, ret_turn] + list(turns[mid_pos:])
                 jingle_after_idx = mid_pos
-        script_payload = json.dumps(
+        pending_script_payload = json.dumps(
             {'turns': turns, 'jingle_after_idx': jingle_after_idx},
             ensure_ascii=False,
             separators=(',', ':'),
         ).encode('utf-8')
-        _write_part_bytes(script_key, script_payload, 'application/json', use_cloud, upload_root)
         just_created_script = True
 
     total_chunks = len(turns)
@@ -3011,34 +3070,52 @@ def _serve_or_store_mms_yoruba_chunked(
     fresh_pcm: bytes | None = None
     if len(target_mp3) <= 500:
         t_obj = turns[target_idx]
-        fresh_pcm = synthesize_yoruba_turn_pcm(t_obj.get('text') or '', t_obj.get('speaker', 'A'))
+        if (
+            target_idx == 1
+            and pre_t1_pcm
+            and pre_t1_spec is not None
+            and t_obj.get('speaker') == pre_t1_spec.get('speaker')
+            and t_obj.get('text') == pre_t1_spec.get('text')
+        ):
+            fresh_pcm = pre_t1_pcm
+            pre_t1_pcm = None
+        else:
+            fresh_pcm = synthesize_yoruba_turn_pcm(t_obj.get('text') or '', t_obj.get('speaker', 'A'))
         target_mp3 = _encode_mono_pcm_mp3(fresh_pcm)
         if not target_mp3:
             raise RuntimeError(f'Native Yorùbá synthesis produced empty audio for turn {target_idx}.')
+    pre_t1_pcm = None
 
     if target_idx < total_chunks - 1:
         t_meta = turns[target_idx]
         app_obj = current_app._get_current_object()
 
-        def _persist_chunk(mp3_data: bytes) -> None:
+        def _persist_chunk_and_script(mp3_data: bytes, script_bytes: bytes | None) -> None:
             with app_obj.app_context():
+                try:
+                    if script_bytes:
+                        _write_part_bytes(script_key, script_bytes, 'application/json', use_cloud, upload_root)
+                except Exception:
+                    pass
                 try:
                     _write_part_bytes(part_key, mp3_data, 'audio/mpeg', use_cloud, upload_root)
                 except Exception:
                     pass
 
-        # Overlap persisting t{N}.mp3 with mastering the inline progressive chunk (~35 ms, ~65 KB)
+        # Overlap persisting script.json + t{N}.mp3 with mastering the inline progressive chunk (~35 ms, ~65 KB)
         chunk_mastered = None
         if fresh_pcm is not None:
             with ThreadPoolExecutor(max_workers=1) as ex:
-                up_fut = ex.submit(_persist_chunk, target_mp3)
+                up_fut = ex.submit(_persist_chunk_and_script, target_mp3, pending_script_payload)
                 chunk_mastered = _master_podcast_stereo_mp3([fresh_pcm], [t_meta], intro_boundary_idx=0, raw_pcm_turns=True)
                 try:
-                    up_fut.result(timeout=4.5)
+                    up_fut.result(timeout=5.5)
                 except Exception:
                     pass
             del fresh_pcm
         else:
+            if pending_script_payload:
+                _write_part_bytes(script_key, pending_script_payload, 'application/json', use_cloud, upload_root)
             chunk_mastered = _master_podcast_stereo_mp3([target_mp3], [t_meta], intro_boundary_idx=0, raw_pcm_turns=False)
 
         chunk_audio_url = ''
@@ -3071,6 +3148,8 @@ def _serve_or_store_mms_yoruba_chunked(
             payload['chunk_duration_seconds'] = round(float(chunk_dur), 2)
         return payload
 
+    if pending_script_payload:
+        _write_part_bytes(script_key, pending_script_payload, 'application/json', use_cloud, upload_root)
     if fresh_pcm is not None:
         del fresh_pcm
         _write_part_bytes(part_key, target_mp3, 'audio/mpeg', use_cloud, upload_root)
@@ -3314,6 +3393,7 @@ def _serve_or_store_podcast(
     chunk_idx: int | None = None,
     chunked: bool = False,
     skip_cache_check: bool = False,
+    opening_preview_builder=None,
 ) -> dict[str, Any]:
     """Shared permanent Cloudflare R2 / Supabase Storage + local fallback cache + instant intro & resumable chunked Yorùbá stage."""
     import base64
@@ -3332,9 +3412,16 @@ def _serve_or_store_podcast(
     local_abs = os.path.join(upload_root, object_key)
     parts_prefix = (object_key[:-4] if object_key.endswith('.mp3') else object_key) + '.parts'
     is_mms_yor = duo.get('engine') == 'mms_yor'
+    cloud_yo_active = False
+    if is_mms_yor:
+        try:
+            from app.utils.yoruba_tts import has_cloud_studio_yoruba_tts
+            cloud_yo_active = has_cloud_studio_yoruba_tts()
+        except Exception:
+            cloud_yo_active = False
 
     def _run_intro(cloud_flag: bool) -> dict[str, Any]:
-        if is_mms_yor:
+        if is_mms_yor and not cloud_yo_active:
             # Start cold-start ONNX model downloads concurrently while headline translation prepares Turn 0
             try:
                 from app.utils.yoruba_tts import is_native_yoruba_tts_available, prewarm_yoruba_models_parallel
@@ -3401,7 +3488,7 @@ def _serve_or_store_podcast(
             return {"ok": False, "cached": False}
         if intro_only and intro_turn_builder is not None:
             return _run_intro(True)
-        if is_mms_yor and (chunked or chunk_idx is not None):
+        if is_mms_yor and not cloud_yo_active and (chunked or chunk_idx is not None):
             from app.utils.yoruba_tts import is_native_yoruba_tts_available
             if is_native_yoruba_tts_available():
                 return _serve_or_store_mms_yoruba_chunked(
@@ -3416,11 +3503,15 @@ def _serve_or_store_podcast(
                     upload_root=upload_root,
                     local_abs=local_abs,
                     chunk_idx=chunk_idx,
+                    opening_preview_builder=opening_preview_builder,
                 )
 
         turns, mp3_bytes, duration_sec, jingle_applied = _synthesize_with_optional_jingle(
             turns_builder, duo, midroll_jingle, site_name=site_name, seed_key=object_key
         )
+        turn_starts = turns[0].get('_turn_starts') if (turns and isinstance(turns[0], dict)) else None
+        if isinstance(turn_starts, list) and turn_starts:
+            extras['turn_starts'] = turn_starts
         j_span = turns[0].get('_jingle_span') if (turns and isinstance(turns[0], dict)) else None
         if jingle_applied and midroll_jingle:
             if j_span:
@@ -3519,7 +3610,7 @@ def _serve_or_store_podcast(
         return {"ok": False, "cached": False}
     if intro_only and intro_turn_builder is not None:
         return _run_intro(False)
-    if is_mms_yor and (chunked or chunk_idx is not None):
+    if is_mms_yor and not cloud_yo_active and (chunked or chunk_idx is not None):
         from app.utils.yoruba_tts import is_native_yoruba_tts_available
         if is_native_yoruba_tts_available():
             return _serve_or_store_mms_yoruba_chunked(
@@ -3534,11 +3625,15 @@ def _serve_or_store_podcast(
                 upload_root=upload_root,
                 local_abs=local_abs,
                 chunk_idx=chunk_idx,
+                opening_preview_builder=opening_preview_builder,
             )
 
     turns, mp3_bytes, duration_sec, jingle_applied = _synthesize_with_optional_jingle(
         turns_builder, duo, midroll_jingle, site_name=site_name, seed_key=object_key
     )
+    turn_starts = turns[0].get('_turn_starts') if (turns and isinstance(turns[0], dict)) else None
+    if isinstance(turn_starts, list) and turn_starts:
+        extras['turn_starts'] = turn_starts
     j_span = turns[0].get('_jingle_span') if (turns and isinstance(turns[0], dict)) else None
     if jingle_applied and midroll_jingle:
         if j_span:
@@ -3578,6 +3673,18 @@ def _serve_or_store_podcast(
     }
 
 
+def _yoruba_cache_version_tag(prefix: str) -> str:
+    """Return versioned cache tag separating cloud studio Yorùbá voices from local Ohùn ONNX."""
+    try:
+        from app.utils.yoruba_tts import get_active_cloud_yoruba_provider
+        cloud_prov = get_active_cloud_yoruba_provider()
+    except Exception:
+        cloud_prov = ''
+    if cloud_prov:
+        return f'{prefix}-v23-yo-{cloud_prov}|'
+    return f'{prefix}-v23-yo-ohun-ami|'
+
+
 def get_or_generate_article_audio(
     article,
     voice_id: str | None = None,
@@ -3604,17 +3711,30 @@ def get_or_generate_article_audio(
     midroll = pick_midroll_jingle(placement='article', category_slug=cat_slug, seed_key=f'art:{article.id}')
     jingle_sig = f"|{midroll['sig']}" if midroll else ''
 
-    ver_prefix = 'podcast-v22-yo-ohun-ami|' if lang == 'yo' else 'podcast-v15|'
+    ver_prefix = _yoruba_cache_version_tag('podcast') if lang == 'yo' else 'podcast-v15|'
     digest = hashlib.sha1(
         f"{ver_prefix}{duo['A']['voice']}|{duo['B']['voice']}|{clean_mode}|{canonical_prose}{jingle_sig}".encode('utf-8')
     ).hexdigest()[:12]
     safe_slug = re.sub(r'[^a-z0-9-]+', '-', (article.slug or f'story-{article.id}').lower()).strip('-')[:60] or 'story'
     object_key = f"audio/podcast/{safe_slug}-{duo['id']}-{clean_mode}-{digest}.mp3"
 
+    cloud_yo_active = False
+    if lang == 'yo':
+        try:
+            from app.utils.yoruba_tts import has_cloud_studio_yoruba_tts
+            cloud_yo_active = has_cloud_studio_yoruba_tts()
+        except Exception:
+            cloud_yo_active = False
+
     intro_builder = (
-        (lambda: build_yoruba_article_opening_exchange(article, duo))
+        (lambda: build_yoruba_article_opening_exchange(article, duo, first_turn_only=(not cloud_yo_active)))
         if lang == 'yo'
         else (lambda: build_article_opening_exchange(article, duo))
+    )
+    opening_preview = (
+        (lambda: build_yoruba_article_opening_exchange(article, duo, first_turn_only=False))
+        if (lang == 'yo' and not cloud_yo_active)
+        else None
     )
     dialogue_builder = (
         (lambda: generate_yoruba_podcast_dialogue(article, duo, mode=clean_mode))
@@ -3635,6 +3755,7 @@ def get_or_generate_article_audio(
         chunk_idx=chunk_idx,
         chunked=chunked,
         skip_cache_check=skip_cache_check,
+        opening_preview_builder=opening_preview,
         extra_fields={'language': lang},
     )
 
@@ -3671,7 +3792,7 @@ def get_or_generate_daily_roundup_audio(
     )
     jingle_sig = f"|{midroll['sig']}" if midroll else ''
 
-    ver_prefix = 'roundup-v22-yo-ohun-ami|' if lang == 'yo' else 'roundup-v15|'
+    ver_prefix = _yoruba_cache_version_tag('roundup') if lang == 'yo' else 'roundup-v15|'
     digest = hashlib.sha1(
         f"{ver_prefix}{duo['A']['voice']}|{duo['B']['voice']}|{safe_desk}|{'|'.join(sig_parts)}{jingle_sig}".encode('utf-8')
     ).hexdigest()[:12]
@@ -3682,10 +3803,23 @@ def get_or_generate_daily_roundup_audio(
     else:
         show_title = f"Imole {desk_name} Podcast Round-Up" if desk_name else "Imole Daily Newsroom Podcast"
 
+    cloud_yo_active = False
+    if lang == 'yo':
+        try:
+            from app.utils.yoruba_tts import has_cloud_studio_yoruba_tts
+            cloud_yo_active = has_cloud_studio_yoruba_tts()
+        except Exception:
+            cloud_yo_active = False
+
     intro_builder = (
-        (lambda: build_yoruba_roundup_opening_exchange(top_stories, duo, desk_label=desk_name, first_turn_only=True))
+        (lambda: build_yoruba_roundup_opening_exchange(top_stories, duo, desk_label=desk_name, first_turn_only=(not cloud_yo_active)))
         if lang == 'yo'
         else (lambda: build_roundup_opening_exchange(top_stories, duo, desk_label=desk_name))
+    )
+    opening_preview = (
+        (lambda: build_yoruba_roundup_opening_exchange(top_stories, duo, desk_label=desk_name, first_turn_only=False))
+        if (lang == 'yo' and not cloud_yo_active)
+        else None
     )
     dialogue_builder = (
         (lambda: generate_yoruba_daily_roundup_dialogue(top_stories, duo, desk_label=desk_name))
@@ -3706,6 +3840,7 @@ def get_or_generate_daily_roundup_audio(
         chunk_idx=chunk_idx,
         chunked=chunked,
         skip_cache_check=skip_cache_check,
+        opening_preview_builder=opening_preview,
         extra_fields={
             'title': show_title,
             'language': lang,

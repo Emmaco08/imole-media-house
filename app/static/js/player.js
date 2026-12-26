@@ -58,6 +58,27 @@
         return p;
     }
 
+    function dataUriToBlobUrl(dataUri) {
+        if (!dataUri || !dataUri.startsWith('data:') || typeof URL === 'undefined' || !URL.createObjectURL) {
+            return dataUri;
+        }
+        try {
+            const comma = dataUri.indexOf(',');
+            if (comma < 0) return dataUri;
+            const header = dataUri.slice(5, comma);
+            const isBase64 = /;base64/i.test(header);
+            if (!isBase64) return dataUri;
+            const mime = header.split(';')[0] || 'audio/mpeg';
+            const bin = atob(dataUri.slice(comma + 1));
+            const len = bin.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+            return URL.createObjectURL(new Blob([bytes], { type: mime }));
+        } catch {
+            return dataUri;
+        }
+    }
+
     function fmtTime(seconds) {
         const s = Math.max(0, Math.floor(Number(seconds) || 0));
         const hrs = Math.floor(s / 3600);
@@ -349,35 +370,69 @@
         const trackButtons = isBriefing ? [...document.querySelectorAll('[data-track]')] : [];
         const origButtons = isBriefing ? [...document.querySelectorAll('[data-orig-audio-btn]')] : [];
 
-        const audio = new Audio();
-        audio.preload = 'auto';
-        let audioUnlocked = false;
+        const decks = [new Audio(), new Audio()];
+        decks.forEach(d => { d.preload = 'auto'; });
+        let activeDeckIdx = 0;
+        const activeAudio = () => decks[activeDeckIdx];
+        const standbyAudio = () => decks[1 - activeDeckIdx];
+        const deckUnlocked = [false, false];
+        let stagedStandbyUrl = '';
+        let stagedStandbyIdx = -1;
+        let ephemeralBlobUrls = [];
 
-        function unlockAudioForGesture() {
-            if (audioUnlocked) return;
-            audioUnlocked = true;
+        function unlockDeck(idx) {
+            if (deckUnlocked[idx]) return;
+            const d = decks[idx];
+            deckUnlocked[idx] = true;
             try {
-                if (!audio.getAttribute('src')) {
-                    audio.muted = true;
-                    audio.src = SILENT_WAV;
-                    const p = audio.play();
+                if (!d.getAttribute('src')) {
+                    d.muted = true;
+                    d.src = SILENT_WAV;
+                    const p = d.play();
                     if (p && typeof p.then === 'function') {
                         p.then(() => {
-                            if (audio.src === SILENT_WAV) {
-                                audio.pause();
-                                audio.muted = false;
+                            if (d.src === SILENT_WAV) {
+                                d.pause();
+                                d.muted = false;
                             }
                         }).catch(() => {
-                            audio.muted = false;
-                            audioUnlocked = false;
+                            d.muted = false;
+                            deckUnlocked[idx] = false;
                         });
                     } else {
-                        audio.muted = false;
+                        d.muted = false;
                     }
                 }
             } catch {
-                audio.muted = false;
-                audioUnlocked = false;
+                d.muted = false;
+                deckUnlocked[idx] = false;
+            }
+        }
+
+        function unlockAudioForGesture() {
+            unlockDeck(activeDeckIdx);
+            unlockDeck(1 - activeDeckIdx);
+        }
+
+        function toEphemeralMediaUrl(rawUrl) {
+            if (!rawUrl || !rawUrl.startsWith('data:')) return rawUrl;
+            const blobUrl = dataUriToBlobUrl(rawUrl);
+            if (blobUrl && blobUrl.startsWith('blob:')) {
+                ephemeralBlobUrls.push(blobUrl);
+                return blobUrl;
+            }
+            return rawUrl;
+        }
+
+        function clearStandbyDeck() {
+            stagedStandbyUrl = '';
+            stagedStandbyIdx = -1;
+            const sb = standbyAudio();
+            try { sb.pause(); } catch {}
+            const cur = sb.getAttribute('src') || '';
+            if (cur && cur !== SILENT_WAV) {
+                sb.removeAttribute('src');
+                try { sb.load(); } catch {}
             }
         }
 
@@ -388,6 +443,7 @@
         let currentJingle = null;
         let introMode = false;
         let introDuration = 0;
+        let introTurnsCount = 1;
         let progressiveChunks = new Map();
         let currentChunkIdx = 0;
         let chunkTimeOffset = 0;
@@ -407,6 +463,27 @@
         let playOpGen = 0; // play/pause/seek operation generation (never drops pendingFull)
         let isSeeking = false;
         let preloadedIdx = -1;
+
+        function prestageNextChunk() {
+            if (!introMode || handoffRunning) return;
+            const nextIdx = currentChunkIdx + 1;
+            const entry = progressiveChunks.get(nextIdx);
+            if (!entry || !entry.url) return;
+            if (stagedStandbyIdx === nextIdx && stagedStandbyUrl === entry.url) return;
+            const sb = standbyAudio();
+            try {
+                sb.pause();
+                sb.muted = false;
+                sb.src = entry.url;
+                sb.playbackRate = RATES[rateIdx];
+                sb.load();
+                stagedStandbyUrl = entry.url;
+                stagedStandbyIdx = nextIdx;
+            } catch {
+                stagedStandbyUrl = '';
+                stagedStandbyIdx = -1;
+            }
+        }
 
         barsWrap.innerHTML = '';
         const barElements = Array.from({length: BAR_COUNT}, () => {
@@ -462,13 +539,15 @@
 
         function activeDuration() {
             if (introMode && measuredDuration > 0) return measuredDuration;
-            return Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : measuredDuration;
+            const el = activeAudio();
+            return Number.isFinite(el.duration) && el.duration > 0 ? el.duration : measuredDuration;
         }
 
         function activeCurrentTime() {
             if (handoffRunning && pendingSeekTarget !== null) return pendingSeekTarget;
             if (activeSeekTarget !== null) return activeSeekTarget;
-            const localT = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+            const el = activeAudio();
+            const localT = Number.isFinite(el.currentTime) ? el.currentTime : 0;
             return introMode ? (chunkTimeOffset + localT) : localT;
         }
 
@@ -494,7 +573,7 @@
             sepEl.hidden = !showElapsed;
             elapsedEl.textContent = fmtTime(cur);
             totalEl.textContent = dur ? fmtTime(dur) : '–:––';
-            seekInput.disabled = !audio.readyState;
+            seekInput.disabled = !activeAudio().readyState;
 
             if (!isSeeking) {
                 seekInput.value = String(Math.round(pct * 1000));
@@ -656,15 +735,18 @@
                 await loadEpisodes(true);
                 if (waiting && nextIndex() >= 0) advance();
             }, 30000);
-            audio.addEventListener('timeupdate', () => {
-                if (!autoplay.checked || state !== 'playing' || introMode || !Number.isFinite(audio.duration) || audio.currentTime < audio.duration * .55) return;
-                const next = nextIndex();
-                if (next === -1) {
-                    if (hasMore) loadEpisodes();
-                } else if (preloadedIdx !== next) {
-                    preloadedIdx = next;
-                    fetchPodcastTrack(tracks[next].slug, 'full', true, audioLang).catch(() => {});
-                }
+            decks.forEach((el) => {
+                el.addEventListener('timeupdate', () => {
+                    if (el !== activeAudio()) return;
+                    if (!autoplay.checked || state !== 'playing' || introMode || !Number.isFinite(el.duration) || el.currentTime < el.duration * .55) return;
+                    const next = nextIndex();
+                    if (next === -1) {
+                        if (hasMore) loadEpisodes();
+                    } else if (preloadedIdx !== next) {
+                        preloadedIdx = next;
+                        fetchPodcastTrack(tracks[next].slug, 'full', true, audioLang).catch(() => {});
+                    }
+                });
             });
         }
 
@@ -804,8 +886,10 @@
         }
 
         function resetIntroState() {
+            clearStandbyDeck();
             introMode = false;
             introDuration = 0;
+            introTurnsCount = 1;
             progressiveChunks = new Map();
             currentChunkIdx = 0;
             chunkTimeOffset = 0;
@@ -816,6 +900,15 @@
             handoffRunning = false;
             currentJingle = null;
             clearSeekWatchdog();
+            if (ephemeralBlobUrls.length) {
+                const toRevoke = ephemeralBlobUrls;
+                ephemeralBlobUrls = [];
+                setTimeout(() => {
+                    for (const u of toRevoke) {
+                        try { URL.revokeObjectURL(u); } catch {}
+                    }
+                }, 2500);
+            }
         }
 
         function waitForEvent(el, events, timeoutMs) {
@@ -852,36 +945,37 @@
         async function startAudioAt(url, targetTime, shouldPlay, myTrackGen, myPlayGen) {
             clearSeekWatchdog();
             activeSeekTarget = targetTime > 0.05 ? targetTime : null;
+            const el = activeAudio();
             const isLocalScheme = url.startsWith('data:') || url.startsWith('blob:');
             const targetSrc = isLocalScheme ? url : new URL(url, window.location.origin).href;
-            const needsLoad = audio.src !== targetSrc;
-            audio.muted = false;
+            const needsLoad = el.src !== targetSrc;
+            el.muted = false;
             if (needsLoad) {
-                audio.src = url;
+                el.src = url;
             }
-            audio.playbackRate = RATES[rateIdx];
+            el.playbackRate = RATES[rateIdx];
 
-            // Fast mobile-friendly start from 0:00: invoke audio.play() directly without waiting on a separate load/loadedmetadata roundtrip
+            // Fast mobile-friendly start from 0:00: invoke el.play() directly without waiting on a separate load/loadedmetadata roundtrip
             if (targetTime <= 0.05 && shouldPlay) {
                 try {
-                    await audio.play();
+                    await el.play();
                 } catch (err) {
                     if (myTrackGen !== loadGen || myPlayGen !== playOpGen) return;
                     if (url.startsWith('blob:') && activeRemoteUrl && activeRemoteUrl !== url) {
                         blobCache.delete(activeRemoteUrl);
                         activeBlobUrl = '';
-                        audio.src = activeRemoteUrl;
-                        audio.playbackRate = RATES[rateIdx];
-                        await audio.play();
+                        el.src = activeRemoteUrl;
+                        el.playbackRate = RATES[rateIdx];
+                        await el.play();
                     } else {
                         throw err;
                     }
                 }
                 if (myTrackGen !== loadGen || myPlayGen !== playOpGen) {
-                    audio.pause();
+                    el.pause();
                     return;
                 }
-                audioUnlocked = true;
+                deckUnlocked[activeDeckIdx] = true;
                 activeSeekTarget = null;
                 root.classList.remove('is-buffering');
                 state = 'playing';
@@ -891,11 +985,11 @@
                 return;
             }
 
-            if (needsLoad || audio.readyState < 1) {
-                audio.load();
-                await waitForEvent(audio, ['loadedmetadata', 'canplay'], 14000);
+            if (needsLoad || el.readyState < 1) {
+                el.load();
+                await waitForEvent(el, ['loadedmetadata', 'canplay'], 14000);
                 if (myTrackGen !== loadGen || myPlayGen !== playOpGen) return;
-                if (audio.readyState < 1 && audio.error) {
+                if (el.readyState < 1 && el.error) {
                     if (url.startsWith('blob:') && activeRemoteUrl && activeRemoteUrl !== url) {
                         blobCache.delete(activeRemoteUrl);
                         activeBlobUrl = '';
@@ -908,27 +1002,27 @@
 
             let clampedTarget = 0;
             if (targetTime > 0.05) {
-                const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : measuredDuration;
+                const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : measuredDuration;
                 clampedTarget = dur > 0 ? Math.min(Math.max(0, targetTime), Math.max(0, dur - 0.2)) : Math.max(0, targetTime);
                 activeSeekTarget = clampedTarget;
                 if (clampedTarget > 0.05) {
-                    const seekPromise = waitForEvent(audio, ['seeked'], 1600);
-                    try { audio.currentTime = clampedTarget; } catch {}
+                    const seekPromise = waitForEvent(el, ['seeked'], 1600);
+                    try { el.currentTime = clampedTarget; } catch {}
                     await seekPromise;
                     if (myTrackGen !== loadGen || myPlayGen !== playOpGen) return;
                 }
             }
 
             if (shouldPlay) {
-                await audio.play();
+                await el.play();
                 if (myTrackGen !== loadGen || myPlayGen !== playOpGen) {
-                    audio.pause();
+                    el.pause();
                     return;
                 }
-                audioUnlocked = true;
+                deckUnlocked[activeDeckIdx] = true;
                 // Mobile Chrome anti-reset guard: if play() snapped currentTime back to 0 on a non-zero target, re-apply once
-                if (clampedTarget > 1.0 && audio.currentTime < clampedTarget - 1.5) {
-                    try { audio.currentTime = clampedTarget; } catch {}
+                if (clampedTarget > 1.0 && el.currentTime < clampedTarget - 1.5) {
+                    try { el.currentTime = clampedTarget; } catch {}
                 }
                 activeSeekTarget = null;
                 root.classList.remove('is-buffering');
@@ -950,27 +1044,28 @@
         }
 
         function currentClipDuration() {
-            if (Number.isFinite(audio.duration) && audio.duration > 0) return audio.duration;
+            const el = activeAudio();
+            if (Number.isFinite(el.duration) && el.duration > 0) return el.duration;
             if (currentChunkIdx === 0) return introDuration || 0;
             return progressiveChunks.get(currentChunkIdx)?.duration || 0;
         }
 
-        function computeFullHandoffOffset(fullPayload, nextChunkIdx, fallbackTime) {
+        function computeFullHandoffOffset(fullPayload, nextTurnIdx, fallbackTime) {
             if (!fullPayload) return Math.max(0, fallbackTime || 0);
-            // If a mid-roll sponsor jingle sits right after the chunk that just finished, jump straight to its chime!
+            // If a mid-roll sponsor jingle sits right after the turn that just finished, jump straight to its chime!
             if (
                 fullPayload.has_jingle &&
                 Number.isInteger(fullPayload.jingle_after_idx) &&
-                nextChunkIdx - 1 === fullPayload.jingle_after_idx &&
+                nextTurnIdx - 1 === fullPayload.jingle_after_idx &&
                 Number(fullPayload.jingle_start_seconds) > 0
             ) {
                 return Number(fullPayload.jingle_start_seconds);
             }
-            if (Array.isArray(fullPayload.turn_starts) && nextChunkIdx < fullPayload.turn_starts.length) {
-                const exact = Number(fullPayload.turn_starts[nextChunkIdx]);
+            if (Array.isArray(fullPayload.turn_starts) && nextTurnIdx < fullPayload.turn_starts.length) {
+                const exact = Number(fullPayload.turn_starts[nextTurnIdx]);
                 if (Number.isFinite(exact) && exact >= 0) return exact;
             }
-            if (nextChunkIdx === 1 && Number(fullPayload.intro_duration_seconds) > 0) {
+            if (nextTurnIdx === introTurnsCount && Number(fullPayload.intro_duration_seconds) > 0) {
                 return Number(fullPayload.intro_duration_seconds);
             }
             return Math.max(0, fallbackTime || 0);
@@ -984,7 +1079,48 @@
             const myPlayGen = ++playOpGen;
             currentChunkIdx = nextIdx;
             try {
+                // Gapless double-buffered deck swap: if standby deck already decoded & buffered this Blob chunk, play it in <15ms!
+                const sb = standbyAudio();
+                const standbyReady = (
+                    stagedStandbyIdx === nextIdx &&
+                    stagedStandbyUrl === entry.url &&
+                    sb.src === entry.url
+                );
+                if (standbyReady) {
+                    const prevDeck = activeAudio();
+                    activeDeckIdx = 1 - activeDeckIdx;
+                    const nextDeck = activeAudio();
+                    stagedStandbyUrl = '';
+                    stagedStandbyIdx = -1;
+                    try { prevDeck.pause(); } catch {}
+                    nextDeck.muted = false;
+                    nextDeck.playbackRate = RATES[rateIdx];
+                    try {
+                        await nextDeck.play();
+                    } catch {
+                        if (myTrackGen !== loadGen || myPlayGen !== playOpGen) return;
+                        // Fallback to primary unlocked deck if browser policy blocked standby play()
+                        activeDeckIdx = 1 - activeDeckIdx;
+                        await startAudioAt(entry.url, 0, true, myTrackGen, myPlayGen);
+                        prestageNextChunk();
+                        return;
+                    }
+                    if (myTrackGen !== loadGen || myPlayGen !== playOpGen) {
+                        nextDeck.pause();
+                        return;
+                    }
+                    deckUnlocked[activeDeckIdx] = true;
+                    activeSeekTarget = null;
+                    root.classList.remove('is-buffering');
+                    state = 'playing';
+                    statusEl.textContent = '';
+                    syncUI();
+                    startRaf();
+                    prestageNextChunk();
+                    return;
+                }
                 await startAudioAt(entry.url, 0, true, myTrackGen, myPlayGen);
+                prestageNextChunk();
             } catch {
                 if (myTrackGen !== loadGen) return;
                 transitionIntroToFull(chunkTimeOffset, true);
@@ -998,32 +1134,34 @@
             const clipDur = currentClipDuration();
             const nextOffset = chunkTimeOffset + clipDur;
             const nextIdx = currentChunkIdx + 1;
+            const nextTurnIdx = currentChunkIdx === 0 ? introTurnsCount : nextIdx;
 
             // 1. Complete stereo MP3 is already ready -> hand off cleanly at the exact turn boundary!
             if (holder.payload) {
-                const targetAt = computeFullHandoffOffset(holder.payload, nextIdx, nextOffset);
+                const targetAt = computeFullHandoffOffset(holder.payload, nextTurnIdx, nextOffset);
                 transitionIntroToFull(targetAt, shouldPlay);
                 return;
             }
 
-            // 2. Next progressive turn MP3 is already buffered in RAM -> play immediately with 0ms gap!
+            // 2. Next progressive turn MP3 is already buffered in RAM -> swap pre-staged deck with <15ms gap!
             if (progressiveChunks.has(nextIdx)) {
                 chunkTimeOffset = nextOffset;
                 if (shouldPlay) {
                     playProgressiveChunk(nextIdx, myTrackGen);
                 } else {
                     currentChunkIdx = nextIdx;
+                    prestageNextChunk();
                     updateProgressUI();
                 }
                 return;
             }
 
-            // 3. Yorùbá chunked stream still synthesizing next turn -> wake the millisecond it arrives!
-            if (audioLang === 'yo') {
+            // 3. Local ONNX Yorùbá chunked stream still synthesizing next turn -> wake the millisecond it arrives!
+            if (audioLang === 'yo' && introTurnsCount === 1) {
                 chunkTimeOffset = nextOffset;
                 waitingForChunkIdx = nextIdx;
                 stopRaf();
-                audio.pause();
+                activeAudio().pause();
                 state = 'loading';
                 statusEl.textContent = 'Ń tẹ̀síwájú ìjíròrò Yorùbá…';
                 syncUI();
@@ -1058,6 +1196,7 @@
                 }).catch(() => {});
             }
 
+            clearStandbyDeck();
             resetIntroState();
             setRecording(fullPayload);
             if (fullPayload.hosts) currentHosts = fullPayload.hosts;
@@ -1088,13 +1227,13 @@
             waitingForChunkIdx = null;
             const myPlayGen = ++playOpGen;
             const fallbackOffset = chunkTimeOffset + currentClipDuration();
-            const nextChunkForHandoff = currentChunkIdx + 1;
+            const nextTurnForHandoff = currentChunkIdx === 0 ? introTurnsCount : (currentChunkIdx + 1);
 
             try {
                 let fullPayload = holder.payload;
                 if (!fullPayload) {
                     stopRaf();
-                    audio.pause();
+                    activeAudio().pause();
                     state = 'loading';
                     statusEl.textContent = pendingSeekTarget !== null
                         ? `Jumping to ${fmtTime(pendingSeekTarget)}…`
@@ -1114,7 +1253,7 @@
                 }
                 const targetAt = pendingSeekTarget !== null
                     ? pendingSeekTarget
-                    : computeFullHandoffOffset(fullPayload, nextChunkForHandoff, fallbackOffset);
+                    : computeFullHandoffOffset(fullPayload, nextTurnForHandoff, fallbackOffset);
                 await swapToFull(fullPayload, targetAt, shouldPlay, myTrackGen, myPlayGen);
             } catch {
                 handoffRunning = false;
@@ -1166,7 +1305,7 @@
             const introEntry = introCache.get(cacheKey);
             const hasIntroCached = Boolean(introEntry && Date.now() < introEntry.until);
 
-            // Unlock mobile Chrome/Safari media element synchronously only when a network fetch precedes audio.play()
+            // Unlock both double-buffered media decks synchronously inside the user tap gesture
             if (!hasFullCached) {
                 unlockAudioForGesture();
             }
@@ -1178,14 +1317,17 @@
             const onChunkProgress = (info) => {
                 if (myTrackGen !== loadGen || !info) return;
                 if (Number.isInteger(info.chunk) && info.chunk_audio_url) {
+                    const chunkBlobUrl = toEphemeralMediaUrl(info.chunk_audio_url);
                     progressiveChunks.set(info.chunk, {
-                        url: info.chunk_audio_url,
+                        url: chunkBlobUrl,
                         duration: Number(info.chunk_duration_seconds) || 0,
                     });
                     if (introMode && waitingForChunkIdx === info.chunk && !handoffRunning) {
                         playProgressiveChunk(info.chunk, myTrackGen);
                         return;
                     }
+                    // Pre-decode & pre-stage next turn onto standby deck while current turn plays!
+                    prestageNextChunk();
                 }
                 if (!info.total_chunks) return;
                 if (state === 'loading' || handoffRunning) {
@@ -1231,12 +1373,13 @@
                     return;
                 }
 
-                // Stage 1: Play inline opening immediately while progressive turns & full episode stream in background
+                // Stage 1: Play inline opening immediately (decoded to binary Blob URL) while progressive turns & full episode stream in background
                 introMode = true;
                 currentChunkIdx = 0;
                 chunkTimeOffset = 0;
                 waitingForChunkIdx = null;
                 introDuration = Number(introPayload.intro_duration_seconds) || 0;
+                introTurnsCount = Math.max(1, Number(introPayload.intro_turns_count) || (langNow === 'yo' ? 1 : 2));
                 if (introPayload.hosts) currentHosts = introPayload.hosts;
                 setRecording(introPayload);
 
@@ -1275,10 +1418,13 @@
                     }
                 });
 
-                await startAudioAt(introPayload.audio_url, 0, true, myTrackGen, myPlayGen);
+                const introBlobUrl = toEphemeralMediaUrl(introPayload.audio_url);
+                await startAudioAt(introBlobUrl, 0, true, myTrackGen, myPlayGen);
+                prestageNextChunk();
             } catch (err) {
                 if (myTrackGen !== loadGen) return;
-                if (err && err.name === 'NotAllowedError' && audio.getAttribute('src') && audio.getAttribute('src') !== SILENT_WAV) {
+                const curSrc = activeAudio().getAttribute('src') || '';
+                if (err && err.name === 'NotAllowedError' && curSrc && curSrc !== SILENT_WAV) {
                     state = 'paused';
                     statusEl.textContent = 'Tap play once more to start audio.';
                     syncUI();
@@ -1296,7 +1442,7 @@
             playOpGen++;
             clearSeekWatchdog();
             stopRaf();
-            audio.pause();
+            decks.forEach(d => { try { d.pause(); } catch {} });
             if (state === 'playing' || state === 'loading') {
                 state = 'paused';
                 statusEl.textContent = '';
@@ -1307,6 +1453,7 @@
         function resumePlayback() {
             claimExclusive();
             const myPlayGen = ++playOpGen;
+            const el = activeAudio();
             if (introMode && pendingFull) {
                 if (waitingForChunkIdx !== null) {
                     const targetIdx = waitingForChunkIdx;
@@ -1326,15 +1473,15 @@
                     return;
                 }
                 const clipDur = currentClipDuration();
-                if (audio.ended || (clipDur > 0 && audio.currentTime >= clipDur - 0.35)) {
+                if (el.ended || (clipDur > 0 && el.currentTime >= clipDur - 0.35)) {
                     advanceProgressiveOrFull(true);
                     return;
                 }
             }
-            if (audio.src && audio.src !== SILENT_WAV && audio.readyState >= 1) {
-                audio.muted = false;
-                audio.playbackRate = RATES[rateIdx];
-                audio.play().then(() => {
+            if (el.src && el.src !== SILENT_WAV && el.readyState >= 1) {
+                el.muted = false;
+                el.playbackRate = RATES[rateIdx];
+                el.play().then(() => {
                     if (myPlayGen !== playOpGen) return;
                     activeSeekTarget = null;
                     root.classList.remove('is-buffering');
@@ -1362,8 +1509,8 @@
             activeRemoteUrl = '';
             activeBlobUrl = '';
             stopRaf();
-            audio.pause();
-            try { audio.currentTime = 0; } catch {}
+            decks.forEach(d => { try { d.pause(); } catch {} });
+            try { activeAudio().currentTime = 0; } catch {}
             state = 'idle';
             statusEl.textContent = '';
             if (activeController === controller) {
@@ -1397,9 +1544,10 @@
                 activeBlobUrl = '';
                 setRecording();
                 playingRoundup = true;
-                audio.pause();
-                audio.removeAttribute('src');
-                audio.load();
+                const el = activeAudio();
+                el.pause();
+                el.removeAttribute('src');
+                el.load();
                 state = 'idle';
             }
             playCurrent(0);
@@ -1436,9 +1584,10 @@
                 duration_seconds: activeOriginal.duration,
                 waveform: buildStudioWaveform(`${id}:${activeOriginal.title}`),
             });
-            audio.pause();
-            audio.removeAttribute('src');
-            audio.load();
+            const el = activeAudio();
+            el.pause();
+            el.removeAttribute('src');
+            el.load();
             state = 'idle';
             syncUI();
             playCurrent(0);
@@ -1449,6 +1598,7 @@
             const maxAllowed = totalDur > 0 ? Math.max(0, totalDur - 0.15) : Math.max(0, rawTarget);
             const target = Math.max(0, Math.min(maxAllowed, rawTarget));
             const wasPlaying = state === 'playing' || state === 'loading';
+            const el = activeAudio();
 
             // Case 1: Still playing Turn 0 or a progressive Yorùbá turn clip
             if (introMode) {
@@ -1460,7 +1610,7 @@
                     !handoffRunning &&
                     waitingForChunkIdx === null
                 ) {
-                    try { audio.currentTime = Math.max(0, target - chunkTimeOffset); } catch {}
+                    try { el.currentTime = Math.max(0, target - chunkTimeOffset); } catch {}
                     updateProgressUI();
                     return;
                 }
@@ -1468,26 +1618,27 @@
                 return;
             }
 
-            if (!audio.src) return;
+            if (!el.src) return;
             const myTrackGen = loadGen;
             const myPlayGen = ++playOpGen;
 
             // Case 2: Full episode already hydrated to RAM Blob URL -> instant 0ms seek with zero network stall!
-            if (activeBlobUrl && audio.src !== activeBlobUrl) {
+            if (activeBlobUrl && el.src !== activeBlobUrl) {
                 startAudioAt(activeBlobUrl, target, wasPlaying, myTrackGen, myPlayGen).catch(() => {});
                 return;
             }
 
             clearSeekWatchdog();
             activeSeekTarget = target;
-            try { audio.currentTime = target; } catch {}
+            try { el.currentTime = target; } catch {}
             updateProgressUI();
 
             // Watchdog: if streaming over network stalls on seek (>1.2s), seamlessly upgrade to RAM Blob URL at exact target!
-            if (activeRemoteUrl && (!audio.src || !audio.src.startsWith('blob:'))) {
+            if (activeRemoteUrl && (!el.src || !el.src.startsWith('blob:'))) {
                 seekWatchdog = setTimeout(async () => {
+                    const curEl = activeAudio();
                     if (myTrackGen !== loadGen || myPlayGen !== playOpGen) return;
-                    if (!audio.seeking && audio.readyState >= 3 && !root.classList.contains('is-buffering')) {
+                    if (!curEl.seeking && curEl.readyState >= 3 && !root.classList.contains('is-buffering')) {
                         activeSeekTarget = null;
                         return;
                     }
@@ -1502,7 +1653,7 @@
         }
 
         function skipBy(deltaSeconds) {
-            if (!audio.src && !introMode) return;
+            if (!activeAudio().src && !introMode) return;
             const baseTime = (handoffRunning && pendingSeekTarget !== null)
                 ? pendingSeekTarget
                 : activeCurrentTime();
@@ -1528,102 +1679,111 @@
             playingRoundup = false;
             currentIdx = next;
             preloadedIdx = -1;
-            audio.pause();
-            audio.removeAttribute('src');
-            audio.load();
+            const el = activeAudio();
+            el.pause();
+            el.removeAttribute('src');
+            el.load();
             state = 'idle';
             syncUI();
             if (autoplay) playCurrent(0);
         }
 
-        audio.addEventListener('loadedmetadata', () => {
-            if (Number.isFinite(audio.duration) && audio.duration > 0) {
-                if (!introMode) {
-                    measuredDuration = audio.duration;
-                    if (activeOriginal && activeOriginal.card) {
-                        const pill = activeOriginal.card.querySelector('.orig-pod-dur');
-                        if (pill) {
-                            pill.textContent = fmtTime(audio.duration);
+        decks.forEach((el) => {
+            el.addEventListener('loadedmetadata', () => {
+                if (el !== activeAudio()) return;
+                if (Number.isFinite(el.duration) && el.duration > 0) {
+                    if (!introMode) {
+                        measuredDuration = el.duration;
+                        if (activeOriginal && activeOriginal.card) {
+                            const pill = activeOriginal.card.querySelector('.orig-pod-dur');
+                            if (pill) {
+                                pill.textContent = fmtTime(el.duration);
+                                pill.hidden = false;
+                            }
+                        } else if (!playingRoundup && trackButtons[currentIdx]) {
+                            const pill = trackButtons[currentIdx].closest('li').querySelector('.audio-ep-dur-pill');
+                            pill.textContent = fmtTime(el.duration);
                             pill.hidden = false;
                         }
-                    } else if (!playingRoundup && trackButtons[currentIdx]) {
-                        const pill = trackButtons[currentIdx].closest('li').querySelector('.audio-ep-dur-pill');
-                        pill.textContent = fmtTime(audio.duration);
-                        pill.hidden = false;
+                    } else if (currentChunkIdx === 0 && !introDuration) {
+                        introDuration = el.duration;
                     }
-                } else if (currentChunkIdx === 0 && !introDuration) {
-                    introDuration = audio.duration;
+                    updateProgressUI();
                 }
-                updateProgressUI();
-            }
-        });
+            });
 
-        audio.addEventListener('waiting', () => {
-            if (state === 'playing' && (!audio.src || !audio.src.startsWith('blob:'))) {
-                if (activeBlobUrl && audio.src !== activeBlobUrl && !introMode) {
-                    const resumeAt = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
-                    const myTrackGen = loadGen;
-                    const myPlayGen = ++playOpGen;
-                    startAudioAt(activeBlobUrl, resumeAt, true, myTrackGen, myPlayGen).catch(() => {});
+            el.addEventListener('waiting', () => {
+                if (el !== activeAudio()) return;
+                if (state === 'playing' && (!el.src || !el.src.startsWith('blob:'))) {
+                    if (activeBlobUrl && el.src !== activeBlobUrl && !introMode) {
+                        const resumeAt = Number.isFinite(el.currentTime) ? el.currentTime : 0;
+                        const myTrackGen = loadGen;
+                        const myPlayGen = ++playOpGen;
+                        startAudioAt(activeBlobUrl, resumeAt, true, myTrackGen, myPlayGen).catch(() => {});
+                        return;
+                    }
+                    root.classList.add('is-buffering');
+                }
+            });
+
+            el.addEventListener('playing', () => {
+                if (el !== activeAudio()) return;
+                clearSeekWatchdog();
+                activeSeekTarget = null;
+                root.classList.remove('is-buffering');
+            });
+
+            el.addEventListener('seeked', () => {
+                if (el !== activeAudio()) return;
+                clearSeekWatchdog();
+                activeSeekTarget = null;
+                root.classList.remove('is-buffering');
+                updateProgressUI();
+            });
+
+            el.addEventListener('ended', async () => {
+                if (el !== activeAudio()) return;
+                if (introMode && pendingFull) {
+                    advanceProgressiveOrFull(true);
                     return;
                 }
-                root.classList.add('is-buffering');
-            }
-        });
-
-        audio.addEventListener('playing', () => {
-            clearSeekWatchdog();
-            activeSeekTarget = null;
-            root.classList.remove('is-buffering');
-        });
-
-        audio.addEventListener('seeked', () => {
-            clearSeekWatchdog();
-            activeSeekTarget = null;
-            root.classList.remove('is-buffering');
-            updateProgressUI();
-        });
-
-        audio.addEventListener('ended', async () => {
-            if (introMode && pendingFull) {
-                advanceProgressiveOrFull(true);
-                return;
-            }
-            stopRaf();
-            if (activeOriginal) {
-                state = 'idle';
-                try { audio.currentTime = 0; } catch {}
-                syncUI();
-                return;
-            }
-            if (autoplay?.checked) {
-                advance();
-            } else {
-                state = 'idle';
-                try { audio.currentTime = 0; } catch {}
-                syncUI();
-            }
-        });
-
-        audio.addEventListener('error', () => {
-            const curSrc = audio.getAttribute('src') || '';
-            if (!curSrc || curSrc === SILENT_WAV) return;
-            if (curSrc.startsWith('blob:') && activeRemoteUrl) {
-                blobCache.delete(activeRemoteUrl);
-                activeBlobUrl = '';
-                const resumeAt = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
-                const myTrackGen = loadGen;
-                const myPlayGen = ++playOpGen;
-                startAudioAt(activeRemoteUrl, resumeAt, state === 'playing' || state === 'loading', myTrackGen, myPlayGen).catch(() => {});
-                return;
-            }
-            if (state === 'playing' || state === 'loading') {
-                resetIntroState();
                 stopRaf();
-                state = 'idle';
-                statusEl.textContent = 'Stream interrupted. Tap play to reconnect.';
-                syncUI();
-            }
+                if (activeOriginal) {
+                    state = 'idle';
+                    try { el.currentTime = 0; } catch {}
+                    syncUI();
+                    return;
+                }
+                if (autoplay?.checked) {
+                    advance();
+                } else {
+                    state = 'idle';
+                    try { el.currentTime = 0; } catch {}
+                    syncUI();
+                }
+            });
+
+            el.addEventListener('error', () => {
+                if (el !== activeAudio()) return;
+                const curSrc = el.getAttribute('src') || '';
+                if (!curSrc || curSrc === SILENT_WAV) return;
+                if (curSrc.startsWith('blob:') && activeRemoteUrl) {
+                    blobCache.delete(activeRemoteUrl);
+                    activeBlobUrl = '';
+                    const resumeAt = Number.isFinite(el.currentTime) ? el.currentTime : 0;
+                    const myTrackGen = loadGen;
+                    const myPlayGen = ++playOpGen;
+                    startAudioAt(activeRemoteUrl, resumeAt, state === 'playing' || state === 'loading', myTrackGen, myPlayGen).catch(() => {});
+                    return;
+                }
+                if (state === 'playing' || state === 'loading') {
+                    resetIntroState();
+                    stopRaf();
+                    state = 'idle';
+                    statusEl.textContent = 'Stream interrupted. Tap play to reconnect.';
+                    syncUI();
+                }
+            });
         });
 
         playBtn.addEventListener('click', togglePlay);
@@ -1631,7 +1791,7 @@
         speedBtn.addEventListener('click', () => {
             rateIdx = (rateIdx + 1) % RATES.length;
             saveRateIndex(rateIdx);
-            audio.playbackRate = RATES[rateIdx];
+            decks.forEach(d => { d.playbackRate = RATES[rateIdx]; });
             syncUI();
         });
 
@@ -1644,7 +1804,7 @@
             const generation = loadGen;
             const play = state === 'playing' || state === 'loading';
             if (direction < 0 && (playingRoundup || activeOriginal || currentIdx === 0)) {
-                if (audio.src) seekToSeconds(0);
+                if (activeAudio().src) seekToSeconds(0);
                 return;
             }
             const index = (playingRoundup || activeOriginal) ? 0 : currentIdx + direction;

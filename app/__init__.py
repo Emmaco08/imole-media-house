@@ -306,6 +306,30 @@ def create_app(config_name=None):
     app.register_blueprint(live_bp, url_prefix='/live')
     app.register_blueprint(account_bp, url_prefix='/account')
 
+    _LANG_PROPAGATE_ENDPOINTS = frozenset({
+        'main.index', 'main.article', 'main.category', 'main.topic', 'main.author',
+        'main.audio', 'main.podcast_detail', 'main.search', 'main.about_us',
+        'main.contact', 'main.privacy_policy', 'main.terms_of_service',
+        'main.editorial_policy', 'main.corrections', 'main.advertise', 'main.subscribe',
+    })
+
+    @app.url_defaults
+    def _propagate_active_lang_param(endpoint, values):
+        if endpoint not in _LANG_PROPAGATE_ENDPOINTS or 'lang' in values or values.get('_external'):
+            return
+        if not request or request.endpoint not in _LANG_PROPAGATE_ENDPOINTS:
+            return
+        raw_q = (request.args.get('lang') or '').strip().lower()
+        if raw_q in ('normal', 'english', 'yoruba', 'en', 'yo'):
+            from app.utils.i18n import normalize_site_language_mode
+            values['lang'] = normalize_site_language_mode(raw_q)
+            return
+        from flask import g
+        eff = getattr(g, 'imole_lang_mode', None)
+        adm = getattr(g, 'imole_admin_lang_mode', None)
+        if eff and adm and eff != adm and request.cookies.get('imole_lang'):
+            values['lang'] = eff
+
     @app.context_processor
     def inject_ads():
         from app.models.ad import Advertisement
@@ -348,13 +372,16 @@ def create_app(config_name=None):
         if request.args.get('partial') == '1':
             from flask import g
             p_settings = SiteSetting.get_all()
+            p_admin = normalize_site_language_mode(p_settings.get('site_language_mode', 'normal'))
             p_lang = resolve_effective_language_mode(p_settings, request)
+            g.imole_admin_lang_mode = p_admin
             g.imole_lang_mode = p_lang
             return {
                 'site_name': app.config['SITE_NAME'],
                 'categories': [],
                 'breaking': [],
                 'site_language_mode': p_lang,
+                'admin_language_mode': p_admin,
                 'ui_t': get_ui_strings(p_lang),
             }
 
@@ -363,6 +390,7 @@ def create_app(config_name=None):
         settings = SiteSetting.get_all()
         admin_lang_mode = normalize_site_language_mode(settings.get('site_language_mode', 'normal'))
         lang_mode = resolve_effective_language_mode(settings, request)
+        g.imole_admin_lang_mode = admin_lang_mode
         g.imole_lang_mode = lang_mode
         ui_t = get_ui_strings(lang_mode)
 
